@@ -18,10 +18,32 @@ compatibility, long-run, fault-matrix and install/upgrade/removal acceptance is 
 functional development. Historical unchecked acceptance stays visible without blocking unrelated
 implementation; do not relabel deferred tests as passed or add more suffixed preparation checkpoints.
 
-**Current functional delivery:** installed meeting package → selected Library sources → Host review
-→ Codex execution and interactions/cancel → visible retained result → saved/reopened Library notes.
-Implement the remaining C06c/C06d/C06e parts together with the C07 behavior and C09 caller needed by
-this flow. Preserve the rest of C07–C09, R01–R15 and T01–T08; the change moves broad tests, not features.
+**Current functional delivery:** versioned package → isolated page/command/service → private state
+and Host services → independent stop/removal, exercised by music and game packages. The preceding
+meeting, retained-result and independent-delegation paths have development/core evidence below;
+their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
+remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
+
+**Format-2 authoring and inspection — 0.19.0 development/core tests (R01):** the canonical schema,
+native inspector, import dialog and independently exported packer now share separate archive, API,
+package and data versions. Pages are optional; commands, Jobs and services have static descriptions.
+Declared binary assets remain separate files. Import inspects metadata without evaluating package
+code and displays unavailable activation until R02/R03 are connected. Both the native installer and
+renderer reject attempts to use the legacy loader for format 2. Existing v1 installation is retained.
+
+Core checks: four native format-2 cases and six existing installer cases pass. Coverage includes
+headless/service manifests, preserved binary bytes, unsupported requirements, invalid schemas,
+undeclared files, path/link/name collisions and expansion limits. A discovered ZIP-library behavior
+collapsed exact duplicate names; raw central-directory counting now rejects those archives. Two
+exported-kit cases and two format-2 packer cases pass. One browser flow verifies the actual import
+dialog's static metadata and disabled activation using synthetic IPC; it is not native containment
+evidence. Logs: `/tmp/nooki-format2-{native,kit,ui}.log`. Contract: 0.18.0; kit: 0.17.0.
+Desktop build (native release: 41.75s), required reinstall and strict deep signature verification pass.
+Installed app: 0.19.0; executable SHA-256:
+`a0a7d2ad075d6207d2af8462a8cc44a5f082439a35ad70518d160e712b13d40c`.
+Build/install logs: `/tmp/nooki-format2-desktop-{build,install}.log`.
+R02/R03 production caller isolation and runtime activation are next; broad malformed-archive,
+platform and lifecycle matrices remain in final acceptance.
 
 **Independent Host delegation — 0.18.0 development/core tests:** `board.requestDelegation`
 now connects the public SDK, Host review dialog and the existing native Codex Goal worker. A package
@@ -1565,7 +1587,10 @@ Keep the trusted-only limitation explicit. Record the next eligible task, R01.
 
 ## Phase 2: varied forms, retained artifacts and enforceable removal
 
-### [ ] R01 — Introduce the versioned archive with optional pages and passive assets
+### [x] R01 — Introduce the versioned archive with optional pages and passive assets
+
+**Development/core tests complete:** see the 0.19.0 entry in Active development above. This closes
+static authoring/inspection only; isolated activation and K4 acceptance remain pending.
 
 **Depends on:** C09, P02. **Size:** M.
 **Deliver:** Separate archive/API/data versions, static entry descriptions and validated asset paths,

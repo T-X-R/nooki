@@ -53,3 +53,11 @@ the returned receipt; uncertainty retries the same input/key. Optional `sourceRu
 terminal. Never migrate a live package run or assume that draft creation starts execution. The
 independent task uses the existing Codex task-board worker and continues after package removal;
 view progress, questions and cancellation on the task board. Preview explicitly refuses execution.
+
+Format 2 (Nooki 0.19.0+) is available for static authoring, inspection and ZIP packaging, not activation
+yet. Read the canonical `assets/starter/contract/archive-v2.schema.json` and the archive section of
+`references/contract.md`. Use separately versioned metadata, static page/command/Job/service maps,
+and declared passive assets; headless commands need no dummy Page or Job. The format-2 packer copies
+already-built JavaScript/CSS and assets without importing package code. Run `scripts/check.mjs` and
+`scripts/package-capability.mjs` on that directory. Do not load these archives through the legacy
+shared-realm loader or claim executable verification before the isolated runtime is implemented.

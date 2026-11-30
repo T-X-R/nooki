@@ -1,0 +1,68 @@
+// Format-2 inputs are built JavaScript/CSS plus declared passive assets. Never import package code.
+import Ajv from 'ajv/dist/2020.js'
+import {readFile,lstat,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises'
+import {resolve,join,dirname} from 'node:path'
+import {tmpdir} from 'node:os'
+import {execFileSync} from 'node:child_process'
+const schema=JSON.parse(await readFile(new URL('../packages/capability-contract/src/archive-v2.schema.json',import.meta.url),'utf8'))
+const ajv=new Ajv({strict:false,allErrors:false,validateFormats:false}),validate=ajv.compile(schema)
+export const hostApi='1.0.0'
+const numeric=value=>typeof value==='string'&&/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value)?value.split('.').map(Number):null
+const compare=(a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]
+export function validateArchiveManifest(manifest){
+ if(Buffer.byteLength(JSON.stringify(manifest))>65536||!validate(manifest))throw new Error(`Invalid format-2 manifest: ${ajv.errorsText(validate.errors)}`)
+ if(manifest.id.startsWith('workbench.')||!manifest.name.trim())throw new Error('Invalid package identity')
+ const api=numeric(manifest.hostApi),minimum=numeric(manifest.minPlatformVersion)
+ if(!api||api[0]!==1||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
+ if(!numeric(manifest.version)||!minimum||compare(minimum,[0,19,0])<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
+ for(const name of manifest.requiredServices){
+  if(!['environment','storage'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
+  if(manifest.optionalServices.includes(name))throw new Error('A service cannot be both required and optional')
+ }
+ if(manifest.requiredServices.includes('storage')&&!manifest.permissions.includes('storage'))throw new Error('Storage requires its permission')
+ for(const entry of Object.values(manifest.entries).flatMap(group=>Object.values(group))){
+  for(const name of ['inputSchema','outputSchema','parametersSchema'])if(entry[name]){
+   if(Buffer.byteLength(JSON.stringify(entry[name]))>16384)throw new Error('Entry schema exceeds 16 KiB')
+   // Synchronous compilation cannot load remote refs. A fresh instance avoids cross-entry $id reuse.
+   new Ajv({strict:false,validateFormats:false}).compile(entry[name])
+  }
+ }
+ for(const command of Object.values(manifest.entries.commands??{})){
+  if(command.execution==='job'?!manifest.entries.jobs?.[command.job]:command.job!==undefined)throw new Error('Command must reference a declared Job or be immediate')
+ }
+ return manifest
+}
+const media={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',wav:'audio/wav',mp3:'audio/mpeg',ogg:'audio/ogg',woff2:'font/woff2',json:'application/json',txt:'text/plain',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}
+export async function archiveFiles(directory,manifest){
+ validateArchiveManifest(manifest)
+ const declared=new Map([['manifest.json','application/json']])
+ for(const entry of Object.values(manifest.entries).flatMap(group=>Object.values(group))){declared.set(entry.entry,'text/javascript');if(entry.styles)declared.set(entry.styles,'text/css')}
+ for(const [path,type] of Object.entries(manifest.assets)){
+  if(!path.startsWith('assets/')||media[path.split('.').at(-1)]!==type||declared.has(path))throw new Error('Invalid passive asset declaration')
+  declared.set(path,type)
+ }
+ if(declared.size>256||new Set([...declared.keys()].map(path=>path.toLowerCase())).size!==declared.size)throw new Error('Too many files or case-conflicting paths')
+ let total=0;const files=[]
+ for(const [path,type] of declared){
+  let current=resolve(directory)
+  for(const segment of path.split('/')){current=join(current,segment);const stat=await lstat(current);if(stat.isSymbolicLink())throw new Error(`Linked package resource: ${path}`)}
+  const stat=await lstat(current);if(!stat.isFile()||stat.size>16*1024*1024)throw new Error(`Invalid or oversized file: ${path}`)
+  total+=stat.size;if(total>64*1024*1024)throw new Error('Expanded package exceeds 64 MiB')
+  if(type.startsWith('text/')||type==='application/json'){
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(await readFile(current))
+   if(['text/javascript','text/css'].includes(type)&&!text.trim())throw new Error(`Empty entry: ${path}`)
+  }
+  files.push({path,source:current})
+ }
+ return files
+}
+export async function packFormat2(directory,output,manifest){
+ const files=await archiveFiles(directory,manifest),temporary=await mkdtemp(join(tmpdir(),'nooki-format2-'))
+ try{
+  const list=join(temporary,'files.json');await writeFile(list,JSON.stringify(files));await mkdir(output,{recursive:true})
+  const archive=join(output,`${manifest.id}-${manifest.version}.capability.zip`)
+  execFileSync('python3',['-c','import json,sys,zipfile,os\nwith zipfile.ZipFile(sys.argv[2],"w",zipfile.ZIP_DEFLATED) as z:\n for f in json.load(open(sys.argv[1])): z.write(f["source"],f["path"])\nif os.path.getsize(sys.argv[2])>32*1024*1024:\n os.remove(sys.argv[2]); raise ValueError("Archive exceeds 32 MiB")',list,archive])
+  console.log(`Package: ${archive}\nFormat 2: static packaging only; isolated runtime activation is not available yet.`)
+  return archive
+ }finally{await rm(temporary,{recursive:true,force:true})}
+}

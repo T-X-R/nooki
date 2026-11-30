@@ -6,6 +6,7 @@ import ts from 'typescript'
 import postcss from 'postcss'
 
 export function validateManifest(manifest) {
+  if (manifest.formatVersion !== undefined && manifest.formatVersion !== 1) throw new Error('Use the format-2 static packer for a versioned archive')
   const fail = (condition, message) => { if (!condition) throw new Error(message) }
   fail(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(manifest.id), 'Use a reverse-domain capability ID')
   fail(!manifest.id.startsWith('workbench.'), 'The workbench namespace is reserved')
@@ -35,7 +36,10 @@ export function validateStyle(source, name) {
 
 export async function check(directory = process.cwd()) {
   const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'))
-  validateManifest(manifest)
+  if (manifest.formatVersion === 2) {
+    const { archiveFiles } = await import('./package-format2.mjs')
+    await archiveFiles(directory, manifest)
+  } else validateManifest(manifest)
   const kit = JSON.parse(await readFile(join(directory, 'workbench.json'), 'utf8'))
   const version = (value) => value.split('.').map(Number)
   const minimum = version(manifest.minPlatformVersion), supported = version(kit.platformVersion)
@@ -43,6 +47,7 @@ export async function check(directory = process.cwd()) {
     if (minimum[index] > supported[index]) throw new Error(`Kit targets Nooki ${kit.platformVersion}; requested minimum is newer`)
     if (minimum[index] < supported[index]) break
   }
+  if (manifest.formatVersion === 2) { console.log(`Checked ${manifest.id} format 2; isolated runtime activation is unavailable.`); return }
   const visit = async (path) => {
     for (const item of await readdir(path, { withFileTypes: true })) {
       if (['node_modules', 'dist', 'preview', 'scripts', '.git'].includes(item.name)) continue

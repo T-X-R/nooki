@@ -41,6 +41,7 @@ pub mod native_agent_sessions;
 pub mod native_background;
 pub mod user_data;
 pub mod package_installer;
+pub mod package_v2;
 pub mod task_execution;
 pub mod developer_integration;
 pub mod skill_pool;
@@ -614,8 +615,11 @@ fn capability_broker_respond(id: String, response: serde_json::Value, bridge: ta
 }
 
 #[tauri::command]
-fn capability_package_inspect(bytes: Vec<u8>) -> Result<package_installer::PackagePayload, String> {
-  package_installer::inspect_archive(&bytes)
+fn capability_package_inspect(bytes: Vec<u8>) -> Result<serde_json::Value, String> {
+  match package_v2::format(&bytes)? {
+    2=>serde_json::to_value(package_v2::inspect(&bytes)?).map_err(|e|e.to_string()),
+    _=>serde_json::to_value(package_installer::inspect_archive(&bytes)?).map_err(|e|e.to_string()),
+  }
 }
 
 #[tauri::command]

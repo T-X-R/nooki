@@ -20,17 +20,17 @@ phase or suffixed qualification checkpoints are added.
 
 | Order | Complete functional path to implement | Existing task coverage |
 | --- | --- | --- |
-| **1 — in progress** | Package request → Host review → Codex execution → observable progress/questions/cancel → retained result → saved/reopened meeting notes. Reopening observes the same run. | C06c–C06e, the required C07 behavior, and the C09 package caller developed together |
+| 1 | Package request → Host review → Codex execution → observable progress/questions/cancel → retained result → saved/reopened meeting notes. Reopening observes the same run. | C06c–C06e, the required C07 behavior, and the C09 package caller developed together |
 | 2 | Attach results to existing/new tasks, hand drafts to chat, and explicitly delegate independent Host work that survives package removal. | Remaining C07–C09 |
-| 3 | Versioned packages and isolated runtime, immediate commands and continuing services, transactional update/removal, local music and non-AI game packages. | R01–R06, R10–R12, R14 |
+| **3 — in progress** | Versioned packages and isolated runtime, immediate commands and continuing services, transactional update/removal, local music and non-AI game packages. | R01–R06, R10–R12, R14 |
 | 4 | Presentation generation/export, retained binary assets, cross-package selection, editor reopening and headless/chat invocation. | R07–R09, R13, R15 |
 | 5 | Complete exported development Skill/kit and developer workflow, supported compatibility behavior, schedules/weekly reports and legacy migration. | T01–T07 |
 | **6 — consolidated acceptance** | Run the complete assembled toolbox through the remaining desktop, lifecycle, compatibility, fault and upgrade scenarios; fix failures and record final acceptance. | Pending K2–K11 verification, C06e/C09 and reference-package acceptance, T08 |
 
-Reuse the existing journal, Codex transport, selected snapshots, Library publication and document
-views. The immediate engineering work is the actual Host-owned launch and result reconciliation,
-connected to its review/status/cancel UI and exported SDK/package caller in the same functional
-path. Internal commits are allowed; an adapter-only commit or standalone probe is not a completed
+Steps 1–2 have development/core evidence in the checklist; their installed/authenticated acceptance
+remains pending. Reuse the existing journal, Codex transport, selected snapshots, Library publication
+and document views when connecting the isolated runtime. Internal commits are allowed; an
+adapter-only commit or standalone probe is not a completed
 user feature. Keep all original service/lifecycle requirements, including Host questions/approvals,
 structured results, cancellation parentage, independent handoff and retained artifacts.
 

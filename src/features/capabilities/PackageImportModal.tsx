@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { CheckCircledIcon, Cross2Icon, CubeIcon, FileIcon, UploadIcon } from '@radix-ui/react-icons'
+import { isIsolatedArchive } from '../../platform/package-loader.ts'
 import { getRuntimeInstalledCapability, inspectCapabilityArchive, installCapabilityArchive } from '../../platform/capability-runtime.ts'
 
 export function PackageImportModal({ language, onClose, onInstalled }: { language: 'zh' | 'en'; onClose(): void; onInstalled(): Promise<void> }) {
@@ -30,6 +31,7 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
   }
   const previous = candidate && getRuntimeInstalledCapability(candidate.payload.manifest.id)
   const addedPermissions = candidate?.payload.manifest.permissions.filter((permission) => !previous?.manifest.permissions.includes(permission)) ?? []
+  const isolated = candidate && isIsolatedArchive(candidate.payload) ? candidate.payload : null
   const manifest = candidate?.payload.manifest
   const name = manifest?.locales?.[language]?.name ?? manifest?.name
   const description = manifest?.locales?.[language]?.description ?? manifest?.description
@@ -65,10 +67,11 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
           <h3 id="package-permissions-title">{zh ? '请求的权限' : 'Requested permissions'}<span>{manifest.permissions.length}</span></h3>
           {manifest.permissions.length ? <ul>{manifest.permissions.map(permission => <li key={permission}><span>{permissionNames[permission]}</span>{previous && addedPermissions.includes(permission) && <small>{zh ? '新增' : 'New'}</small>}</li>)}</ul> : <p className="package-no-permissions"><CheckCircledIcon />{zh ? '此能力未请求额外权限' : 'This capability requests no additional permissions'}</p>}
         </section>
-        <div className="package-consent"><label><input type="checkbox" checked={trusted} onChange={event => setTrusted(event.target.checked)} disabled={busy} /><span>{zh ? '我信任此包的来源，并同意授予上述权限' : 'I trust this source and agree to grant the permissions above'}</span></label><p>{zh ? '能力包与 Nooki 在同一环境运行，不提供不可信代码隔离。' : 'Capabilities run alongside Nooki, without isolation for untrusted code.'}</p></div>
-      </> : <button className="package-picker" disabled={busy} onClick={() => input.current?.click()}><span className="package-picker-icon"><UploadIcon /></span><strong>{busy ? (zh ? '正在检查能力包…' : 'Checking package…') : (zh ? '选择能力包文件' : 'Choose a capability file')}</strong><span>{zh ? '.capability.zip 格式 · 最大 12 MB' : '.capability.zip format · Up to 12 MB'}</span></button>}
+        {isolated && <section className="package-permissions"><h3>{zh ? '包信息' : 'Package information'}</h3><p>{zh ? '格式' : 'Format'} 2 · Host API {isolated.manifest.hostApi} · {zh ? '数据版本' : 'Data version'} {isolated.manifest.dataVersion}</p><p>{Object.entries(isolated.manifest.entries).map(([kind, entries]) => `${kind}: ${Object.keys(entries ?? {}).join(', ')}`).join(' · ')}</p><p>{isolated.files.length} {zh ? '个文件，解压后' : 'files, expanded'} {(isolated.expandedBytes / 1024).toFixed(1)} KiB</p><p role="status">{zh ? '已完成静态检查，未执行包代码。此版本尚未接通新格式的隔离运行时，暂不可安装运行。' : isolated.activationReason}</p></section>}
+        {!isolated && <div className="package-consent"><label><input type="checkbox" checked={trusted} onChange={event => setTrusted(event.target.checked)} disabled={busy} /><span>{zh ? '我信任此包的来源，并同意授予上述权限' : 'I trust this source and agree to grant the permissions above'}</span></label><p>{zh ? '能力包与 Nooki 在同一环境运行，不提供不可信代码隔离。' : 'Capabilities run alongside Nooki, without isolation for untrusted code.'}</p></div>}
+      </> : <button className="package-picker" disabled={busy} onClick={() => input.current?.click()}><span className="package-picker-icon"><UploadIcon /></span><strong>{busy ? (zh ? '正在检查能力包…' : 'Checking package…') : (zh ? '选择能力包文件' : 'Choose a capability file')}</strong><span>{zh ? '.capability.zip 格式 · 最大 32 MiB（旧格式 12 MiB）' : '.capability.zip format · Up to 32 MiB (legacy: 12 MiB)'}</span></button>}
       {error && <p className="package-import-error" role="alert">{error}</p>}
-      <div className="modal-footer"><button className="secondary-button" disabled={busy} onClick={onClose}>{zh ? '取消' : 'Cancel'}</button><button className="primary-button" disabled={!candidate || !trusted || busy} onClick={() => void install()}>{busy && candidate ? (zh ? '正在安装…' : 'Installing…') : zh ? (previous ? '确认更新' : '确认安装') : previous ? 'Confirm update' : 'Confirm installation'}</button></div>
+      <div className="modal-footer"><button className="secondary-button" disabled={busy} onClick={onClose}>{zh ? '取消' : 'Cancel'}</button><button className="primary-button" disabled={!candidate || !trusted || busy || !!isolated} onClick={() => void install()}>{busy && candidate ? (zh ? '正在安装…' : 'Installing…') : zh ? (previous ? '确认更新' : '确认安装') : previous ? 'Confirm update' : 'Confirm installation'}</button></div>
     </section>
   </div>
 }

@@ -9,7 +9,7 @@ import { invalidateAgentClients } from './capability-agents.ts'
 async function invalidateCapabilityClients(id: string) {
   await Promise.all([invalidateBoardClients(id), invalidateLibraryClients(id), invalidateBoardSelections(id), invalidateHandoffs(id), invalidateDelegations(id), invalidateAgentClients(id)])
 }
-import { applyPackageStyles, loadPackageModule, removePackageStyles, type PackagePayload } from './package-loader.ts'
+import { applyPackageStyles, loadPackageModule, removePackageStyles, isIsolatedArchive, type PackageInspection, type PackagePayload } from './package-loader.ts'
 import {
   installCapability as installNativeCapability,
   listCapabilities as listNativeCapabilities,
@@ -185,16 +185,17 @@ export async function getInstalledCapabilityPackagesWithState(): Promise<Install
   return installed
 }
 
-export async function inspectCapabilityArchive(file: File): Promise<{ bytes: number[]; payload: PackagePayload; expectedVersion: string | null }> {
+export async function inspectCapabilityArchive(file: File): Promise<{ bytes: number[]; payload: PackageInspection; expectedVersion: string | null }> {
   if (!isDesktopHost()) throw new Error('独立能力包安装需要桌面版 Nooki / Desktop Nooki required')
-  if (file.size > 12 * 1024 * 1024) throw new Error('能力包不能超过 12 MB / Package exceeds 12 MB')
+  if (file.size > 32 * 1024 * 1024) throw new Error('能力包不能超过 32 MiB / Package exceeds 32 MiB')
   const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
-  const payload = await invoke<PackagePayload>('capability_package_inspect', { bytes })
+  const payload = await invoke<PackageInspection>('capability_package_inspect', { bytes })
   return { bytes, payload, expectedVersion: runtimeInstalled.get(payload.manifest.id)?.manifest.version ?? null }
 }
 
 export async function installCapabilityArchive(candidate: Awaited<ReturnType<typeof inspectCapabilityArchive>>): Promise<void> {
   const { payload, bytes, expectedVersion } = candidate
+  if (isIsolatedArchive(payload)) throw new Error(payload.activationReason)
   await taskRunner.withCapabilityStopped(payload.manifest.id, async () => {
     // Validate executable exports before changing the durable registry pointer.
     const module = await loadPackageModule(payload)

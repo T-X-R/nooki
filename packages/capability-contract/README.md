@@ -4,9 +4,9 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.18.0's Host contract and legacy archive format. There is no
-separate negotiated Host API version yet; record the kit version from `workbench.json` alongside the
-tested Nooki version. The toolbox design describes future services, not methods available in this kit.
+The exported kit targets Nooki 0.19.0. Legacy archives retain their existing Host contract. Format 2
+adds separately versioned static metadata and passive assets; inspection and packaging are available,
+but isolated execution is not yet activated. Record `workbench.json` alongside the tested app version. The toolbox design describes future services, not methods available in this kit.
 The canonical types include the current document references, selected snapshots, publications and
 conversation attachment inputs and reviewed chat handoff. Reviewed observable Agent runs are available through the bindings below. `ai.invoke` is the existing model gateway, not an agent-run handle.
 
@@ -31,6 +31,67 @@ synthetic-success fallback.
 | `conversations.handoff` | Host-reviewed retained draft, explicit adoption/send in native chat | `UNSUPPORTED_SERVICE`; no simulated approval |
 | `agents` | Reviewed execution bindings and scoped retained snapshots; availability requires an enabled native component | Empty available list; all execution/observation methods return `UNSUPPORTED_SERVICE` |
 | Board update, other chat operations, scheduling, binary artifacts, services | Not exported yet | Not exported |
+
+### Archive format 2: static inspection and packaging (Nooki 0.19.0+)
+
+The canonical [JSON Schema](src/archive-v2.schema.json) and `ArchiveManifestV2` describe the archive.
+The four versions are independent: `version` identifies the package release, `formatVersion: 2`
+identifies the archive layout, `hostApi` is the minimum compatible Host API version (currently
+`1.0.0`, same major and no newer than the Host), and positive integer `dataVersion` identifies the
+private-data schema. `minPlatformVersion` remains the minimum app requirement. Format 2 must not
+be evaluated by the legacy loader. This release reports `activationAvailable: false` after successful
+inspection; installation stays unavailable until the isolated runtime is connected and qualified.
+
+`entries` contains one or more nonempty maps: `pages`, `commands`, `jobs`, or `services`. Map keys
+are stable entry IDs. A page is optional; immediate commands need no fake page or Job, and services
+are not represented as Jobs. Each entry names a built `.js` file; pages may also name `.css` and a
+parameter schema. Commands declare title, description, input/output schemas, effect, confirmation and
+`execution: "immediate"` or `execution: "job"` with a declared `job` ID. Jobs/services declare their
+input/output schemas. All metadata is readable without importing these files. Entry schemas use
+JSON Schema 2020-12, local references only, at most 16 KiB each.
+
+`requiredServices` currently recognizes `environment` and `storage` for the initial isolated SDK;
+other required services fail inspection. This is a compatibility declaration, not a claim that this
+release activates an isolated runtime. Unknown optional services can be declared for future fallback.
+Permission declarations remain necessary; required storage also needs `storage` permission.
+
+`assets` maps package-relative paths under `assets/` to validated passive MIME types: PNG/JPEG/WebP/GIF,
+WAV/MP3/OGG, WOFF2, JSON/text, and PPTX templates. Assets remain separate binary files. Only declared
+entry/style files, declared assets and `manifest.json` belong in the ZIP. Native inspection rejects
+links/special files, unsafe paths, case-colliding or duplicate names, missing/extra files and wrong
+extensions/types. No native executable or install hook is supported. Content-type declarations do
+not claim a media decoder has accepted a file; actual media use is checked by its consuming service.
+
+Limits: 32 MiB compressed, 64 MiB expanded, 16 MiB per file, 256 files and 64 KiB manifest. Native
+inspection reserves the advertised expansion before decompression and allows one format-2 inspection
+at a time. Its result contains archive/file digests, media types and byte counts, never executable
+source or binary payloads in the main renderer. Legacy archives retain their 12 MiB limit.
+
+To package already-built entries using the exported kit:
+
+```sh
+node scripts/check.mjs
+node scripts/package-capability.mjs . dist
+```
+
+The format-2 packer validates the canonical schema and copies only the declared files without
+importing code. It does not compile JSX/TypeScript or supply the future isolated runtime bootstrap.
+A minimal headless manifest:
+
+```json
+{
+  "formatVersion": 2,
+  "id": "example.quick", "name": "Quick", "version": "1.0.0",
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.19.0",
+  "permissions": [], "requiredServices": ["environment"], "optionalServices": [],
+  "entries": { "commands": { "roll": {
+    "entry": "roll.js", "title": "Roll", "description": "Return a number",
+    "inputSchema": { "type": "object" }, "outputSchema": { "type": "integer" },
+    "effect": "read", "confirmation": "never", "execution": "immediate"
+  } } },
+  "assets": {}
+}
+```
 
 ### Independent task execution (Nooki 0.18.0+)
 

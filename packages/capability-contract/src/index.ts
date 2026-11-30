@@ -330,3 +330,20 @@ export type CapabilityModule = {
   jobs?: Record<string, CapabilityJob>
   commands?: Record<string, CapabilityCommand>
 }
+
+/** Static archive format 2. This declaration is inspectable without importing any executable. */
+export type ArchiveEntry = { entry: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown> }
+export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'description' | 'locales' | 'version' | 'permissions' | 'minPlatformVersion'> & {
+  formatVersion: 2
+  hostApi: string
+  dataVersion: number
+  requiredServices: string[]
+  optionalServices: string[]
+  entries: {
+    pages?: Record<string, { entry: string; styles?: string; parametersSchema?: Record<string, unknown> }>
+    commands?: Record<string, ArchiveEntry & { title: string; description: string; effect: 'read' | 'draft' | 'write' | 'external'; confirmation: 'never' | 'when-needed' | 'always' } & ({ execution: 'immediate'; job?: never } | { execution: 'job'; job: string })>
+    jobs?: Record<string, ArchiveEntry>
+    services?: Record<string, ArchiveEntry>
+  }
+  assets: Record<string, string>
+}
