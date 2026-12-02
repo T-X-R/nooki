@@ -7,7 +7,7 @@ export type AiInvocationResult = {
 }
 
 export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
-export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.read' | 'board.update' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected' | 'media.play-local'
+export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.read' | 'board.update' | 'board.attach-delivery' | 'conversations.handoff' | 'conversations.create' | 'conversations.continue' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected' | 'media.play-local'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
 
@@ -246,6 +246,13 @@ export type BoardCreateInput = {
   sources?: DocumentReference[]
 }
 
+export type ConversationReference = Readonly<{ kind: 'conversation'; id: string; title?: string }>
+export type ConversationContinueInput = { target: Pick<ConversationReference, 'kind' | 'id'>; message: string; sources?: DocumentReference[] }
+export type ConversationRunSnapshot = Readonly<{
+  id: string; target: ConversationReference; status: 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled'; updatedAt: string
+  result: { threadId: string; turnId: string; text: string } | null; error: string | null
+}>
+export type ConversationContinueResult = { status: 'dismissed' } | { status: 'started'; run: ConversationRunSnapshot }
 export type ConversationHandoffInput = { title: string; text: string; sources?: DocumentReference[] }
 export type ConversationHandoffTarget = { kind: 'new' } | { kind: 'conversation'; id: string }
 export type ConversationHandoffReceipt = { draftId: string; target: ConversationHandoffTarget }
@@ -291,6 +298,13 @@ export type CapabilityHost = {
   }
 
   conversations: {
+    /** Format 2, Nooki 0.39+: creates an empty Codex chat; never sends a message. */
+    create(input: { title: string }, options: IdempotencyOptions): Promise<ConversationReference>
+    /** Host confirmation delegates this message as independent user-owned chat work. */
+    continue(input: ConversationContinueInput, options: IdempotencyOptions): Promise<ConversationContinueResult>
+    /** Only this package's approved turn, never the conversation's other history. */
+    get(id: string): Promise<ConversationRunSnapshot>
+    subscribe(id: string, listener: (run: ConversationRunSnapshot) => void, onError: (error: HostServiceError) => void): () => void
     /** Nooki 0.11.0+: user-reviewed draft offer. Never sends a turn. Retry unchanged on uncertainty. */
     handoff(input: ConversationHandoffInput, options: IdempotencyOptions): Promise<ConversationHandoffResult>
   }

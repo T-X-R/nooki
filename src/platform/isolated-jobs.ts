@@ -12,6 +12,16 @@ export function observeIsolatedJobs() {
     if (busy || stopped) return
     busy = true
     try {
+      const chats = await invoke<{ id: string; input: unknown }[]>('capability_conversation_pending')
+      for (const chat of chats) {
+        if (stopped) break
+        try {
+          await taskRunner.start('workbench.conversations', 'respond', chat.input, undefined, { id: `chat-${chat.id}`, context: chat.id, admission: { label: 'conversation-host', requestId: chat.id } })
+        } catch (error) {
+          console.error('Approved conversation could not start', error)
+          await invoke('capability_conversation_dispatch_failed', { id: chat.id }).catch(() => {})
+        }
+      }
       const requests = await invoke<Request[]>('isolated_jobs_pending')
       for (const request of requests) {
         if (stopped) break

@@ -7,7 +7,7 @@ use super::*;
 pub(crate) struct Request { id:String, method:String, input:Value, task_id:String, context:String, parent:Option<String>, effect:Option<String>, result:Option<Value> }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-pub struct Admission { label:String, request_id:String }
+pub struct Admission { pub(crate) label:String, pub(crate) request_id:String }
 
 pub(crate) fn context_stamp(context:&InvocationContext,restored:&Option<String>)->Result<String,String> {
     Ok(crate::artifact_store::digest(&serde_json::to_vec(&(context,restored)).map_err(|e|e.to_string())?))

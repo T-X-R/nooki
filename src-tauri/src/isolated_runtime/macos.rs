@@ -110,7 +110,7 @@ impl CapabilityReceiver {
                     if migration::is_migration(&app,&owner)? { app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes) }
                     else if request.method.starts_with("media."){tauri::async_runtime::block_on(media::dispatch(&app,&owner,request))}
                     else if request.method.starts_with("continuing."){tauri::async_runtime::block_on(continuing::dispatch(&app,&owner,request))}
-                    else if services::handles(&request.method){tauri::async_runtime::block_on(services::dispatch(&app.state::<PlatformState>(),&app.state::<Runtimes>(),&app.state::<crate::capability_agent_host::AgentHost>(),&owner,request))}
+                    else if services::handles(&request.method){tauri::async_runtime::block_on(services::dispatch(&app.state::<PlatformState>(),&app.state::<Runtimes>(),&app.state::<crate::capability_agent_host::AgentHost>(),Some(&app.state::<crate::conversation_host::ConversationHost>()),&owner,request))}
                     else{app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes)}
                 })();
                 let reply=match result {Ok(value)=>match serde_json::to_vec(&json!({"value":value})){Ok(bytes) if bytes.len()<=WIRE_BYTES=>response(200,"application/json",bytes),_=>error_reply("RESOURCE_LIMIT: response")},Err(error)=>error_reply(&error)};

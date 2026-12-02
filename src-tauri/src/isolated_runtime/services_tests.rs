@@ -21,7 +21,7 @@ async fn scoped_workflow_reuses_real_board_grants_and_retained_handoff_without_m
         }
     });
     async fn call(state:&PlatformState,runtimes:&Runtimes,agents:&AgentHost,label:&str,method:&str,input:Value)->Result<Value,String> {
-        let response=dispatch(state,runtimes,agents,label,Request{method:method.into(),input}).await?;
+        let response=dispatch(state,runtimes,agents,None,label,Request{method:method.into(),input}).await?;
         let all=runtimes.0.lock().unwrap();let (_,bytes)=all[label].services.transfer.as_ref().unwrap();
         assert_eq!(response["bytes"],bytes.len());serde_json::from_slice(bytes).map_err(|e|e.to_string())
     }

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.38.0"
+version = "0.39.0"
 description = "Nooki, a local-first space for ideas, documents, and capabilities"
 authors = ["you"]
 license = ""

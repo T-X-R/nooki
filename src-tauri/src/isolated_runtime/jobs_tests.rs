@@ -13,7 +13,7 @@ fn page_jobs_admit_exact_intent_reopen_scope_and_retry_without_duplicate_records
     let call=|label:&str,method:&str,input:Value|->Result<Value,String>{
         let transfer={let mut all=runtimes.0.lock().unwrap();dispatch(&state,all.get_mut(label).unwrap(),method,&input)?};
         let mut bytes=Vec::new();let host=crate::capability_agent_host::AgentHost::default();
-        for offset in (0..transfer["bytes"].as_u64().unwrap() as usize).step_by(CHUNK_BYTES){let part=tauri::async_runtime::block_on(services::dispatch(&state,&runtimes,&host,label,services::Request{method:"services.read".into(),input:json!({"id":transfer["id"],"offset":offset})}))?;bytes.extend(decode(part["hex"].as_str().unwrap())?);}
+        for offset in (0..transfer["bytes"].as_u64().unwrap() as usize).step_by(CHUNK_BYTES){let part=tauri::async_runtime::block_on(services::dispatch(&state,&runtimes,&host,None,label,services::Request{method:"services.read".into(),input:json!({"id":transfer["id"],"offset":offset})}))?;bytes.extend(decode(part["hex"].as_str().unwrap())?);}
         Ok(serde_json::from_slice(&bytes).unwrap())
     };
     assert!(call("page","jobs.start",json!({"job":"unknown","key":"one","input":{}})).is_err());

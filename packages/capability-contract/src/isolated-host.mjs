@@ -163,7 +163,27 @@ export async function createIsolatedHost(call = request) {
     requestSelection: input => review('board.requestSelection', input),
     requestDelegation: (input, options) => review('board.requestDelegation', keyed(input, options)),
   })
-  const conversations = Object.freeze({ handoff: (input, options) => review('conversations.handoff', keyed({ ...input, sources: input.sources ?? [] }, options)) })
+  const conversations = Object.freeze({
+    create: (input, options) => service('conversations.create', keyed(input, options)),
+    handoff: (input, options) => review('conversations.handoff', keyed({ ...input, sources: input.sources ?? [] }, options)),
+    continue: (input, options) => review('conversations.continue', keyed({ ...input, sources: input.sources ?? [] }, options)),
+    get: id => service('conversations.get', { id }),
+    subscribe(id, listener, onError) {
+      let stopped = false, timer, previous
+      const stop = () => { stopped = true; clearTimeout(timer) }
+      const poll = async () => {
+        try {
+          const run = await conversations.get(id)
+          if (stopped) return
+          const encoded = JSON.stringify(run)
+          if (encoded !== previous) { previous = encoded; listener(run) }
+          if (!['queued', 'running'].includes(run.status)) { stop(); return }
+          timer = setTimeout(poll, 1000)
+        } catch (error) { if (!stopped) { stop(); onError(error) } }
+      }
+      void poll(); return stop
+    },
+  })
   const agents = Object.freeze({
     listAvailable: () => service('agents.available'),
     async start(input, options) {

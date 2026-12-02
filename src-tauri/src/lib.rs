@@ -12,6 +12,7 @@ pub mod codex_conversations;
 mod codex_background;
 pub mod conversation_documents;
 pub mod conversation_host;
+pub mod capability_conversations;
 pub mod conversation_handoffs;
 pub mod conversation_handoff_selection;
 pub mod conversation_handoff_host;
@@ -546,7 +547,7 @@ fn tasks_read(state: tauri::State<'_, PlatformState>) -> Result<Vec<serde_json::
 
 #[tauri::command]
 fn tasks_write(records: Vec<serde_json::Value>, admission: Option<isolated_runtime::jobs::Admission>, state: tauri::State<'_, PlatformState>, runtimes: tauri::State<'_, isolated_runtime::Runtimes>) -> Result<(), String> {
-  if let Some(admission)=admission {isolated_runtime::jobs::write(&state,&runtimes,&admission,&records)} else {state.write_tasks(&records)}
+  if let Some(admission)=admission {if admission.label=="conversation-host" {return capability_conversations::write(&state,&admission.request_id,&records);}isolated_runtime::jobs::write(&state,&runtimes,&admission,&records)} else {state.write_tasks(&records)}
 }
 
 #[tauri::command]
@@ -812,6 +813,7 @@ pub fn run() {
       conversation_handoff_host::conversation_handoff_targets, conversation_handoff_host::conversation_handoff_commit,
       conversation_handoff_host::conversation_handoff_drafts, conversation_handoff_host::conversation_handoff_read,
       conversation_handoff_host::conversation_handoff_sources,
+      capability_conversations::capability_conversation_pending, capability_conversations::capability_conversation_dispatch_failed, capability_conversations::capability_conversation_sources, capability_conversations::capability_conversation_result,
       conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
       library_capture_sources, library_read_snapshot,
       library_management::library_organization, library_management::library_change,

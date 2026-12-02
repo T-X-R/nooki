@@ -14,7 +14,8 @@ export const respond: TaskJob = {
     const input = value as ConversationInput
     return step('codex-turn', async (): Promise<ConversationResult> => {
       signal.throwIfAborted()
-      return invoke('conversation_reconnect', { threadId: input.threadId, requestId: executionId.split(':')[0], executionId })
+      const result = await invoke<ConversationResult>('conversation_reconnect', { threadId: input.threadId, requestId: executionId.split(':')[0], executionId })
+      return input.capabilityTurnId ? invoke('capability_conversation_result', { threadId: result.threadId, turnId: result.turnId }) : result
     })
   },
   async run(value, { step, executionId, signal }) {
@@ -24,6 +25,7 @@ export const respond: TaskJob = {
     validateAttachments(input.uploads ?? [], input.documentIds.length)
     if (input.handoffId !== undefined && (!/^[a-f0-9]{64}$/.test(input.handoffId) || input.boardTask)) throw new Error('Invalid conversation handoff input')
     const documents = await step('sources', async (): Promise<SelectedDocument[]> => {
+      if (input.capabilityTurnId !== undefined) return invoke('capability_conversation_sources', { id: input.capabilityTurnId })
       if (input.handoffId !== undefined) {
         signal.throwIfAborted()
         if (!window.__TAURI_INTERNALS__) throw new Error('Conversation handoff requires desktop Nooki')
@@ -43,7 +45,8 @@ export const respond: TaskJob = {
     return step('codex-turn', async (): Promise<ConversationResult> => {
       signal.throwIfAborted()
       if (!window.__TAURI_INTERNALS__) throw new Error('请在桌面 App 中连接 agent / Desktop Nooki and an installed agent are required')
-      return invoke('conversation_run', { request: { threadId: input.threadId, message: input.message, context, snapshotId: input.snapshotId, uploads: input.uploads ?? [], skills: input.skills ?? [], taskBoard: !!input.boardTask, requestId: executionId.split(':')[0], executionId } })
+      const result = await invoke<ConversationResult>('conversation_run', { request: { threadId: input.threadId, message: input.message, context, snapshotId: input.snapshotId, uploads: input.uploads ?? [], skills: input.skills ?? [], taskBoard: !!input.boardTask, requestId: executionId.split(':')[0], executionId } })
+      return input.capabilityTurnId ? invoke('capability_conversation_result', { threadId: result.threadId, turnId: result.turnId }) : result
     })
   },
 }

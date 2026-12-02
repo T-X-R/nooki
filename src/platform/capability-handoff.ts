@@ -69,6 +69,6 @@ export function createHandoffClient(config:{
       finally{if(requestId)await release(requestId);running=false;controller=undefined;if(closed&&!requests.size)clients.delete(client);restore?.()}
       active();if(navigate&&result.status==='handedOff')config.onCommitted(result.receipt.draftId);return result
     },
-  }) satisfies CapabilityHost['conversations'],async dispose(){closed=true;config.onDispose();controller?.abort();await Promise.all([...requests].map(release));if(!running&&!requests.size)clients.delete(client)}}
+  }) satisfies Pick<CapabilityHost['conversations'], 'handoff'>,async dispose(){closed=true;config.onDispose();controller?.abort();await Promise.all([...requests].map(release));if(!running&&!requests.size)clients.delete(client)}}
   clients.add(client);return client
 }

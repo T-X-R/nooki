@@ -55,6 +55,8 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
     'services.run': zh ? '申请离开页面后继续运行的服务' : 'Request services that continue after leaving the page',
     'agents.run': zh ? '申请经你批准的 Agent 运行' : 'Request Agent runs for your approval',
     'board.request-delegation': zh ? '请求你确认后交给 Codex 独立执行' : 'Request your approval for independent Codex execution',
+    'conversations.create': zh ? '创建空白 Codex 聊天（不会发送）' : 'Create an empty Codex chat (without sending)',
+    'conversations.continue': zh ? '经你确认后发送到 Codex 聊天，并读取该轮回复' : 'Send to Codex after your confirmation and read that turn’s reply',
     'conversations.handoff': zh ? '经你审核后保存聊天草稿（不会发送）' : 'Save a chat draft after your review (without sending)',
     'board.attach-delivery': zh ? '请求为你选择的任务附加成果（不会执行或验收）' : 'Request attachment access to tasks you select (without executing or accepting)',
   }

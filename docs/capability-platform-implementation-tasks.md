@@ -24,6 +24,42 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Reviewed Codex chat and retained replies — 0.39.0 development/core tests (R02):**
+Chat notes 1.0 selects Library notes, creates an empty Codex chat, requests Host confirmation for
+one message, observes its reply after reopening and publishes the answer to Library. Separate
+`conversations.create` / `conversations.continue` permissions and version gates keep creation,
+draft handoff and sending distinct. The review identifies the actual destination and explains
+that the shared reply can use existing chat context and tools.
+
+The native receipt store captures exact selected sources and accepted intent. Creation is journaled
+before remote submission; an uncertain creation never triggers automatic resubmission. Repeating
+an approved send returns its existing turn. Confirmation delegates independent user-owned work
+to the existing conversation task runner, with durable start admission, cancellation in Tasks and
+observation-only recovery. Closing/removing the package does not cancel accepted work. Restored
+pending approvals are not started. Package `get`/`subscribe` exposes only its approved turn, never
+unrelated conversation history. Legacy/browser-preview hosts report these operations unavailable.
+
+Core evidence: one native flow verifies permission checks, uncertain creation/replay, no task before
+approval, exact approved send/replay, foreign result refusal, changed-intent refusal and independent
+Host admission after package disable. The existing native board/handoff service flow also passes
+(re-run with local socket access after sandbox denial). Twenty-two focused SDK/review/task-runner tests and TypeScript
+pass. The actual reference page and Host dialog pass a synthetic-data browser flow: choose notes,
+create without sending, dismiss, confirm, lose the reply, reopen/retry without another send, retain
+and publish the result. This is development/core evidence, not authenticated Codex acceptance.
+
+Contract 0.34.0 / kit 0.37.0 include the API, preview behavior, guidance and example. The exported kit
+independently checks and packs Chat notes outside the checkout using local dependencies. ZIP:
+`docs/local/isolated-chat/example.chat-notes-1.0.0.capability.zip`. Logs:
+`/tmp/nooki-conversations-{core,js,types,ui,export}.log`. Installed/authenticated Codex calls, restart,
+upgrade/removal combinations and broader concurrency remain in consolidated final acceptance.
+R02 remains open for the remaining ordered subscription/recovery contract work.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep signature verification pass for
+installed Nooki 0.39.0 (699.81 MiB; native release compilation 44.89s). Installed executable SHA-256:
+`98fd83ff779dc2c241a3014f4b3975bbc2463de1a34418451fe5eccb0f589944`. Built and installed executable code
+matches after accounting for installation signing. Logs: `/tmp/nooki-conversations-desktop-{build,install}.log`
+and `/tmp/nooki-conversations-installed-identity.log`.
+
 **Dependent Jobs and complete parent cancellation — 0.38.0 development/core tests (R02):**
 Note bundles 1.1 now runs a dependent `assemble` Job to read selected snapshots and return text;
 the parent checkpoints that result and publishes the retained collection. Its page shows both
@@ -2293,8 +2329,10 @@ adapter. 0.21.0 adds reviewed Library selection, approved reads, publication and
 opening. 0.22.0 connects task selection/create/attachment/delegation, reviewed chat and Codex execution
 with the complete notes/follow-up reference package. 0.34.0 completes approved document grant listing,
 package-scoped activity writes/reads, publication facts and the usable notes/history path. 0.36.0
-adds scoped task list/get/update and the independent Task notes flow. Complete the remaining
-conversation and package Job surfaces before closing this task; consolidated acceptance remains pending.
+adds scoped task list/get/update and the independent Task notes flow. 0.37–0.38 add page and dependent
+Jobs with cancellation lineage. 0.39 adds empty Codex chat creation, reviewed independent sends and
+turn-only reply observation/publication. Ordered subscription/recovery contracts remain open;
+consolidated acceptance remains pending.
 
 **Depends on:** R01, C01, P02. **Size:** M.
 **Deliver:** The selected transport with host-issued caller/generation identity and a typed SDK adapter.

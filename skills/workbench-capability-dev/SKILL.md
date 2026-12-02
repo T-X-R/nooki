@@ -232,3 +232,15 @@ A repeated child start key finds the same child across parent retries; retrying 
 be explicit. Parent stop/end cancels dependent work and pending remote cancellation blocks retry. Host service permissions
 and reviews still apply inside Jobs. `assets/isolated-job-notes` demonstrates the full
 Library collection workflow. Read the canonical contract for scope and snapshot semantics.
+
+## Reviewed chat work
+
+On Nooki 0.39.0+, use format 2 and the separate `conversations.create` / `conversations.continue`
+permissions. Creation returns an empty Codex chat and sends no turn. Continuation presents the exact
+message, target and selected sources in Host review; confirmation delegates independent user-owned
+chat work and shares only that turn's reply. The reply can reflect existing chat context. Closing or
+removing a package does not cancel accepted chat work; Host Tasks owns stopping/recovery. Preserve
+pending intent before submission and retry the exact key. Never create a replacement after an
+uncertain creation without the user checking Host chats. Use `get`/`subscribe` to observe the retained
+turn after reopening, and ordinary document publication to retain an answer. `assets/isolated-chat`
+is the complete reference package. Read the canonical contract for limits and supported targets.

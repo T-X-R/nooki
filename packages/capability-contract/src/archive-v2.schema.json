@@ -84,6 +84,8 @@
           "board.attach-delivery",
           "board.request-delegation",
           "conversations.handoff",
+          "conversations.create",
+          "conversations.continue",
           "agents.run",
           "services.run",
           "artifacts.publish",

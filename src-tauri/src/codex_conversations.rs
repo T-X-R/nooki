@@ -232,6 +232,12 @@ impl CodexConversations {
   }
   pub async fn create(&self) -> Result<Value, String> { self.create_thread(None).await }
 
+  pub async fn create_named(&self,title:&str)->Result<Value,String>{
+    let mut thread=self.create().await?;
+    let client=self.connect().await?;
+    let _=client.request("thread/name/set",json!({"threadId":thread["id"],"name":title})).await;
+    thread["name"]=json!(title);Ok(thread)
+  }
   pub async fn create_board_thread(&self, title: &str) -> Result<Value, String> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 120 { return Err("Invalid task title".into()); }

@@ -26,6 +26,7 @@ import { CapabilityErrorBoundary, CapabilityPage } from '../features/capabilitie
 import { LibraryPage } from '../features/library/LibraryPage.tsx'
 import { LibrarySelectionDialog } from '../features/library/LibrarySelectionDialog.tsx'
 import { ConversationHandoffDialog } from '../features/conversation/ConversationHandoffDialog.tsx'
+import { ConversationContinueDialog } from '../features/conversation/ConversationContinueDialog.tsx'
 import { TaskDelegationDialog } from '../features/task-board/TaskDelegationDialog.tsx'
 import { TaskSelectionDialog } from '../features/task-board/TaskSelectionDialog.tsx'
 import { SettingsPage } from '../features/settings/SettingsPage.tsx'
@@ -209,6 +210,7 @@ function App() {
       <LibrarySelectionDialog language={language} />
       <TaskSelectionDialog language={language} />
       <ConversationHandoffDialog language={language} />
+      <ConversationContinueDialog language={language} />
       <TaskDelegationDialog language={language} />
       <AgentReviewDialog language={language} />
       <AgentQuestions language={language} />

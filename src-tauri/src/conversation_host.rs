@@ -165,6 +165,7 @@ impl ConversationHost {
         self.save(&catalog)?;
         Ok(Self::view(&session))
     }
+    pub async fn create_capability_thread(&self,title:&str)->Result<Value,String>{self.codex.create_named(title).await}
     pub async fn create_board_thread(&self, title: &str) -> Result<Value, String> {
         self.codex.create_board_thread(title).await
     }

@@ -1276,3 +1276,41 @@ committed state instead of repeating a move. Its original card-back image is a d
 The separate runtime fixture exports the existing containment/stop scenario for a synthetic profile;
 Host-side observations, not the package's own assertions, establish the result. Neither package adds
 a Host service or gives game code task, Agent, network or shared-document authority.
+
+### Reviewed conversation sends (Nooki 0.39.0+, format 2)
+
+Declare `conversations.create` to create an empty **Codex** conversation with
+`conversations.create({ title }, { idempotencyKey })`. It returns `{ kind: 'conversation', id, title }`
+and sends no turn. Creation is journaled before remote submission. Repeating a confirmed key returns
+its reference; an uncertain creation is not automatically repeated. Check Host chats before abandoning
+that intent. Changed input with the same key conflicts. Titles are limited to 120 characters.
+
+Declare `conversations.continue` to call
+`conversations.continue({ target: { kind: 'conversation', id }, message, sources }, { idempotencyKey })`.
+Use a reference from creation or a reviewed handoff to an existing conversation. A proposed ID grants
+no access: the Host resolves the ordinary Codex target and displays the exact message and selected
+source revisions. Confirmation authorizes sending that message with the chat's existing context/tool
+permissions and sharing its reply with this package. The reply can contain information from prior chat
+context; the review explains this. Other history is not directly returned. Task-owned conversations
+and other adapters are excluded. Dismissal sends nothing. Messages are limited to 20,000 characters;
+message plus captured source content must fit 90 KB and the runtime request must fit 64 KiB.
+
+The result is `{ status: 'dismissed' }` or `{ status: 'started', run }`. An accepted turn is independent,
+user-owned Host work: the existing conversation task runner owns execution, cancellation and recovery.
+It can continue after the initiating page/Job ends or the package is removed. Stop it from Tasks.
+This is explicit delegation, not automatic parentage transfer. Recovery observes the original Codex
+request rather than submitting a replacement. A queued approval survives app closure, but restored
+pending approvals do not start automatically. A dispatch failure remains visible; it is not silently
+retried as a new intent. Existing chat availability and provider authentication are still required.
+
+`conversations.get(id)` and `subscribe(id, listener, onError)` expose only this installation/restore
+scope's approved turn. Snapshots contain `id`, `target`, `status`, `updatedAt`, `error` and a terminal
+`result: { threadId, turnId, text } | null`. Replies are bounded to 1 MB. Subscriptions send serial fresh
+snapshots (including the initial state), deduplicate unchanged snapshots and stop at a terminal state.
+They do not claim ordered event replay. Unsubscribing never cancels work. The package receives no
+credentials, other chat history or source-grant tokens from the resulting turn.
+
+Keep exact pending intent before submission; replaying an approved key returns its existing turn.
+Creation, draft handoff and sending remain distinct operations. Legacy and browser preview Hosts
+report these new operations unavailable. [Chat notes](../../examples/isolated-chat/README.md) demonstrates
+selection, creation, confirmation, reply observation after reopening and publication to Library.

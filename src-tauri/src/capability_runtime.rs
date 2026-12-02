@@ -82,6 +82,10 @@ pub enum CapabilityPermission {
   BoardRequestDelegation,
   #[serde(rename = "conversations.handoff")]
   ConversationsHandoff,
+  #[serde(rename = "conversations.create")]
+  ConversationsCreate,
+  #[serde(rename = "conversations.continue")]
+  ConversationsContinue,
   #[serde(rename = "agents.run")]
   AgentsRun,
   #[serde(rename = "services.run")]
@@ -675,6 +679,8 @@ impl CapabilityPermission {
       Self::BoardAttachDelivery => "board.attach-delivery",
       Self::BoardRead => "board.read",
       Self::BoardUpdate => "board.update",
+      Self::ConversationsCreate => "conversations.create",
+      Self::ConversationsContinue => "conversations.continue",
       Self::ConversationsHandoff => "conversations.handoff",
       Self::AgentsRun => "agents.run",
       Self::ServicesRun => "services.run",
@@ -733,6 +739,7 @@ pub fn validate_manifest(manifest: &CapabilityManifest) -> Result<(), String> {
   if manifest.permissions.contains(&CapabilityPermission::BoardRequestDelegation) && minimum < semver::Version::new(0, 18, 0) {
     return Err("board.request-delegation requires minPlatformVersion 0.18.0 or newer".into());
   }
+  if manifest.permissions.iter().any(|p|matches!(p,CapabilityPermission::ConversationsCreate|CapabilityPermission::ConversationsContinue)) && minimum < semver::Version::new(0,39,0) {return Err("Conversation creation/continuation requires Nooki 0.39.0".into());}
   if manifest.permissions.contains(&CapabilityPermission::ConversationsHandoff) && minimum < semver::Version::new(0, 11, 0) {
     return Err("conversations.handoff requires minPlatformVersion 0.11.0 or newer".into());
   }

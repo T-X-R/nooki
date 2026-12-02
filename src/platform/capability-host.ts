@@ -151,7 +151,12 @@ export function createCapabilityHost(capabilityId: string, permissions?: Capabil
   const cancel = () => { void dispose().catch(() => console.warn('Capability invocation release failed')) }
   execution?.signal.addEventListener('abort', cancel, { once: true })
   const host: CapabilityHost = Object.freeze({
-    conversations: handoff.conversations,
+    conversations: { ...handoff.conversations,
+      create: async () => { throw Object.assign(new Error('Conversation creation requires a format-2 package'), { code: 'UNSUPPORTED_SERVICE' }) },
+      continue: async () => { throw Object.assign(new Error('Conversation continuation requires a format-2 package'), { code: 'UNSUPPORTED_SERVICE' }) },
+      get: async () => { throw Object.assign(new Error('Conversation results require a format-2 package'), { code: 'UNSUPPORTED_SERVICE' }) },
+      subscribe: (_id, _listener, onError) => { queueMicrotask(() => onError(Object.assign(new Error('Conversation results require a format-2 package'), { code: 'UNSUPPORTED_SERVICE' as const }))); return () => {} },
+    },
     agents: agent.agents,
     library: library.library,
     board: Object.freeze({ ...client.board, ...selection.board, ...delegation.board }),
