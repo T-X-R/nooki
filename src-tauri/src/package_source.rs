@@ -21,6 +21,7 @@ pub struct PackageSourceReview {
   pub requires_replacement: bool,
   pub retained_data: bool,
   pub compatibility_error: Option<String>,
+  pub migration_from: Option<u64>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -48,9 +49,9 @@ impl PlatformState {
   pub fn package_source_review(&self, bytes: &[u8], label: &str) -> Result<PackageSourceReview, String> {
     let (id, source) = candidate(bytes, label)?;
     let registry = self.registry.read().map_err(|_| "RESOURCE_UNAVAILABLE: registry")?;
-    self.source_review(&registry, &id, source)
+    self.source_review(&registry, &id, source, bytes)
   }
-  fn source_review(&self, registry: &CapabilityRegistry, id: &str, source: ApprovedSource) -> Result<PackageSourceReview, String> {
+  fn source_review(&self, registry: &CapabilityRegistry, id: &str, source: ApprovedSource, bytes: &[u8]) -> Result<PackageSourceReview, String> {
     let installed = registry.capabilities.iter().find(|item| item.manifest.id == id);
     let previous = registry.sources.get(id).cloned();
     let private = self.data_dir.join("capability-private").join(id).try_exists().map_err(|e| e.to_string())?;
@@ -59,16 +60,21 @@ impl PlatformState {
     let retained_data = installed.is_some() || previous.is_some() || private;
     let same_payload = previous.as_ref().is_some_and(|old| old.payload_sha256 == source.payload_sha256);
     let old_format = installed.map(|item| if item.archive.is_some() { 2 } else { 1 }).or(previous.as_ref().map(|old| old.format_version));
-    let old_data = installed.and_then(|item| item.archive.as_ref()).and_then(|archive| archive["manifest"]["dataVersion"].as_u64()).or(previous.as_ref().and_then(|old| old.data_version));
+    let recorded_data = installed.and_then(|item| item.archive.as_ref()).and_then(|archive| archive["manifest"]["dataVersion"].as_u64()).or(previous.as_ref().and_then(|old| old.data_version));
+    let old_data = update::data_version(&self.data_dir,id)?.or(if crate::user_data::restored_id(&self.data_dir)?.is_none() { recorded_data } else { None });
+    let migration_from = if source.format_version == 2 && old_data != source.data_version {
+      let manifest = crate::package_v2::inspect(bytes)?.manifest;
+      old_data.filter(|from| manifest["migrations"][from.to_string()]["entry"].is_string())
+    } else { None };
     let compatibility_error = if retained_data && old_format.is_some_and(|format| format != source.format_version) {
       Some("INCOMPATIBLE_VERSION: changing package format requires private-data migration".into())
-    } else if retained_data && source.format_version == 2 && old_data != source.data_version {
+    } else if retained_data && source.format_version == 2 && old_data != source.data_version && migration_from.is_none() {
       Some("INCOMPATIBLE_VERSION: retained data requires a compatible dataVersion or a private-data migration".into())
     } else { None };
     let requires_replacement = !same_payload && (retained_data || source.format_version == 1);
     let mut review = PackageSourceReview { id: String::new(), source, previous_source: previous,
       expected_version: installed.map(|item| item.manifest.version.clone()),
-      requires_replacement, retained_data, compatibility_error };
+      requires_replacement, retained_data, compatibility_error, migration_from };
     let basis = serde_json::json!({"package":id,"review":review,"installed":installed,"generation":registry.generations.get(id),"restore":crate::user_data::restored_id(&self.data_dir)?});
     review.id = digest(&serde_json::to_vec(&basis).map_err(|e| e.to_string())?);
     Ok(review)
@@ -76,7 +82,7 @@ impl PlatformState {
   pub(super) fn approved_source(&self, registry: &CapabilityRegistry, bytes: &[u8], consent: &PackageInstallConsent) -> Result<ApprovedSource, String> {
     if load_registry(&self.data_dir)? != *registry { return Err("CONFLICT: installation changed; reload the Host".into()); }
     let (id, source) = candidate(bytes, &consent.source_label)?;
-    let review = self.source_review(registry, &id, source)?;
+    let review = self.source_review(registry, &id, source, bytes)?;
     if review.id != consent.review_id { return Err("CONFLICT: package or installation changed; inspect the ZIP again".into()); }
     if !consent.grant_permissions || review.requires_replacement && !consent.allow_replacement {
       return Err("PERMISSION_DENIED: approve the local source, retained-data access and requested permissions first".into());
@@ -96,9 +102,14 @@ impl PlatformState {
     self.approved_source(&registry, bytes, consent).map(|_| ())
   }
   pub fn install_reviewed_package(&self, bytes: &[u8], expected: Option<String>, consent: &PackageInstallConsent) -> Result<InstalledCapability, String> {
-    let _data = crate::task_worker::data_lock(&self.data_dir)?.ok_or("RESOURCE_BUSY: user data is changing")?;
-    crate::user_data::ensure_restore_complete(&self.data_dir)?;
-    if crate::package_v2::format(bytes)? == 2 { self.activate_archive_inner(bytes, expected, Some(consent)) }
-    else { self.activate_package_inner(crate::package_installer::inspect_archive(bytes)?, expected, false, Some((bytes, consent))) }
+    if crate::package_v2::format(bytes)? == 2 {
+      let prepared = self.prepare_archive_update(bytes.to_vec(), expected, consent.clone())?;
+      if prepared.migration.is_some() { return Err("UNSUPPORTED_SERVICE: use the isolated migration installer".into()); }
+      self.finish_archive_update(&prepared)
+    } else {
+      let _data = crate::task_worker::data_lock(&self.data_dir)?.ok_or("RESOURCE_BUSY: user data is changing")?;
+      crate::user_data::ensure_restore_complete(&self.data_dir)?;
+      self.activate_package_inner(crate::package_installer::inspect_archive(bytes)?, expected, false, Some((bytes, consent)))
+    }
   }
 }

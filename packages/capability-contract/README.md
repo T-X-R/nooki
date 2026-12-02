@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.29.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.30.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -46,7 +46,7 @@ identifies the archive layout, `hostApi` is the minimum compatible Host API vers
 private-data schema. `minPlatformVersion` remains the minimum app requirement. Format 2 must not
 be evaluated by the legacy loader. Nooki 0.19.0 inspected these archives without activation. Nooki 0.20.0 exposes page activation only
 on the qualified runtime; unsupported systems report `activationAvailable: false` without a legacy
-fallback. Format-2 updates/rollback remain unavailable until the transactional updater ships.
+fallback. Nooki 0.25.0 adds same-schema updates; 0.30.0 adds isolated migration and compatible rollback.
 
 `entries` contains one or more nonempty maps: `pages`, `commands`, `jobs`, or `services`. Map keys
 are stable entry IDs. A page is optional; immediate commands need no fake page or Job, and services
@@ -877,11 +877,10 @@ Source records survive uninstall. Format-2 updates preserve enabled state and pr
 previous and new declared data versions match, then invalidate the old runtime generation and stop
 its views/services. Invalid or declined replacements leave the old installation and data intact.
 
-A changed package format, incompatible data version or unknown retained format-2 data schema is
-blocked until the planned migration flow is available. This delivery does not add migration execution
-or format-2 rollback. The later transactional migration milestone must provide compatible code/data
-pairs and explicit review before rollback discards private edits. Published Host documents are never
-rewound by package replacement.
+A changed package format or unknown retained format-2 schema is blocked. From Nooki 0.30.0, a
+changed known `dataVersion` requires a declared migration from that exact retained version; see
+[private-data migration](#private-data-migration-and-rollback-nooki-0300). Published Host documents
+and files are never rewound by package replacement.
 
 ## Retained binary files (Nooki 0.26.0)
 
@@ -1048,3 +1047,55 @@ The independent [Text editor](../../examples/isolated-editor/README.md) uses pri
 metadata. Opening an older result does not overwrite another draft or its original file. Its source
 is included as `assets/isolated-editor` in the portable kit. Complete installed chat/Codex and broader
 lifecycle acceptance remain part of the final consolidated pass.
+
+## Private-data migration and rollback (Nooki 0.30.0)
+
+Declare `storage`, `minPlatformVersion: "0.30.0"`, the new `dataVersion`, and a `migrations` map
+whose keys are supported **source data versions**, not package versions:
+
+```json
+"dataVersion": 2,
+"migrations": { "1": { "entry": "migrate-v1.js" } }
+```
+
+Each declared JavaScript module is included by the static packer. Export an asynchronous migration;
+await every write before returning. Migrations run once from the actual retained version to the new
+version (no implicit chaining). They also apply when reinstalling after removal. Example:
+
+```js
+export async function migrate({ storage, fromVersion, toVersion }) {
+  const notes = await storage.get('notes') ?? []
+  await storage.set('notes', notes.map(text => ({ text, archived: false })))
+  await storage.set('schema', toVersion)
+}
+```
+
+The context contains only `storage` (`get`, `set`, `remove`) and the two version numbers. Keys and
+JSON value limits are unchanged; keep a package-owned key index if dynamic records need enumeration.
+There is no general Host object. The native receiver permits only staged private-storage operations
+and migration bookkeeping; network, Agent, board, publication, selection, navigation and continuing
+service effects are unavailable even if the package declares those permissions. A fresh isolated
+view runs against a disposable copy after source/data-access approval. Failure, stop or the fixed
+60-second deadline discards the copy. The installed pair stays unchanged. Imports use declared
+archive paths; no remote modules or native APIs are available.
+
+Activation compares the installation, restore identity and original private values again. Concurrent
+edits reject activation rather than overwrite those edits; inspect and retry. The durable transaction
+switches code, private data, source approval and installation generation together. An interrupted
+transaction blocks effects until startup recovery selects the old pair before the registry commit or
+the new pair after it. Restart Nooki if the installer reports interrupted recovery is required. After
+an unknown durability acknowledgement, inspect installed state before retrying.
+
+A successful update keeps one previous compatible code/data pair. Package management's Roll back
+shows both versions, the number of private values that will change and how many of those were edited since the
+update. Confirmation is bound to the current values; new edits require a new review. Rollback
+restores that snapshot, rotates generation and consumes this rollback opportunity. It cannot
+silently preserve newer edits in an older schema. Published Library documents/files, task results
+and independent Host work are untouched. Missing code/snapshots or a data restore block unsafe
+rollback. A further successful update replaces the retained rollback pair.
+
+Private schema markers travel with user-data backups. Restoring older data does not downgrade
+installed executable code: storage access fails explicitly if its schema differs until a compatible
+package migration is installed. Restore invalidates local rollback snapshots and grants. A repair
+update does not offer rollback to code that was already incompatible with the restored data.
+Legacy format changes and unknown schema recovery remain blocked instead of guessing a migration.

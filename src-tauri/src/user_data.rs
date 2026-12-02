@@ -41,6 +41,7 @@ pub fn capture(root: &Path, local_storage: BTreeMap<String, String>, capabilitie
   let _tasks = crate::task_worker::data_lock(root)?.ok_or("Task state is changing; try the backup again")?;
   let _library_fence = library_management::fence(root)?;
   let _guard = DATA_LOCK.lock().map_err(|_| "Data unavailable")?;
+  ensure_restore_complete(root)?;
   let mut files = BTreeMap::new();
   for name in ROOTS { collect(root, &root.join(name), &mut files)?; }
   let backup = Backup { format: "workbench-user-data".into(), version: 1, created_at: chrono::Local::now().to_rfc3339(), files, local_storage, capabilities };
@@ -192,6 +193,7 @@ pub fn restored_id(root: &Path) -> Result<Option<String>, String> {
 }
 // Caller holds task-data.lock. Another live process may outlast a crashed restore owner.
 pub(crate) fn ensure_restore_complete(root: &Path) -> Result<(), String> {
+  crate::capability_runtime::update::ensure_ready(root)?;
   let marker = root.join(".data-restore/prepared.json");
   if marker.try_exists().map_err(|e| e.to_string())? {
     let id: String = serde_json::from_slice(&fs::read(marker).map_err(|e| e.to_string())?)
@@ -212,6 +214,7 @@ pub fn restore(root: &Path, backup: &Backup, transaction: &str) -> Result<(), St
     }
   }
   let _guard = DATA_LOCK.lock().map_err(|_| "Data unavailable")?;
+  crate::capability_runtime::update::ensure_ready(root)?;
   validate(backup)?;
   if transaction.is_empty() || transaction.len() > 100 || !transaction.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid restore transaction".into()); }
   recover_unlocked(root)?;
@@ -220,6 +223,7 @@ pub fn restore(root: &Path, backup: &Backup, transaction: &str) -> Result<(), St
   let directory = root.join(".data-restore");
   let next = directory.join("next");
   write_files(&next, &backup.files)?;
+  crate::capability_runtime::update::restore_schema_markers(&next, &backup.capabilities)?;
   crate::capability_agent_runs::mark_restored(&next)?;
   if let Some(board) = backup.files.get("task-board.json") {
     let mut board: serde_json::Value = serde_json::from_str(board).map_err(|_| "Invalid task board")?;

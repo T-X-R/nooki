@@ -135,6 +135,25 @@
           "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         ]
       }
+    },
+    "migrations": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "pattern": "^[1-9][0-9]{0,9}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entry"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/$defs/js"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -205,7 +224,17 @@
           "styles": {
             "$ref": "#/$defs/css"
           },
-          "resourceKinds": { "type": "array", "maxItems": 2, "uniqueItems": true, "items": { "enum": ["document", "artifact"] } },
+          "resourceKinds": {
+            "type": "array",
+            "maxItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "document",
+                "artifact"
+              ]
+            }
+          },
           "parametersSchema": {
             "type": "object"
           }

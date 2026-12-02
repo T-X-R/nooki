@@ -57,6 +57,10 @@ pub fn validate(value:&Value)->Result<(),String> {
     let api=semver::Version::parse(value["hostApi"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid Host API version")?;
     if api.major!=1 || api>semver::Version::parse(HOST_API).unwrap() {return Err(format!("INCOMPATIBLE_VERSION: Host API {HOST_API} does not satisfy the package"));}
     let minimum=semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid minimum platform version")?;
+    if let Some(migrations) = value["migrations"].as_object() {
+        if minimum < semver::Version::new(0,30,0) || !value["permissions"].as_array().unwrap().iter().any(|p|p=="storage") { return Err("INCOMPATIBLE_VERSION: migrations require Nooki 0.30.0 and storage permission".into()); }
+        for from in migrations.keys() { if from.parse::<u64>().ok().is_none_or(|from|from>2147483647 || Some(from)==value["dataVersion"].as_u64()) { return Err("INVALID_INPUT: migration source version".into()); } }
+    }
     if minimum<semver::Version::new(0,29,0) && (value["entries"]["pages"].as_object().is_some_and(|pages|pages.values().any(|page|page.get("resourceKinds").is_some())) || value["requiredServices"].as_array().unwrap().iter().any(|service|service=="page"||service=="navigation")){return Err("INCOMPATIBLE_VERSION: page resource navigation requires Nooki 0.29.0 or later".into());}
     if minimum<semver::Version::new(0,19,0) {return Err("INCOMPATIBLE_VERSION: format 2 requires Nooki 0.19.0 or later".into());}
     if value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish")&&minimum<semver::Version::new(0,26,0){return Err("INCOMPATIBLE_VERSION: artifacts.publish requires Nooki 0.26.0 or later".into());}
@@ -135,6 +139,9 @@ pub fn inspect(bytes:&[u8])->Result<Inspection,String> {
     for entry in value["entries"].as_object().unwrap().values().flat_map(|group|group.as_object().unwrap().values()) {
         declared.insert(entry["entry"].as_str().unwrap().into(),"text/javascript".into());
         if let Some(path)=entry["styles"].as_str() {declared.insert(path.into(),"text/css".into());}
+    }
+    for migration in value["migrations"].as_object().into_iter().flat_map(|m|m.values()) {
+        declared.insert(migration["entry"].as_str().unwrap().into(),"text/javascript".into());
     }
     for (path,mime) in value["assets"].as_object().unwrap() {
         if !path.starts_with("assets/") || media_type(path)!=mime.as_str() || declared.contains_key(path) {return Err("INVALID_INPUT: asset type or location is invalid".into());}

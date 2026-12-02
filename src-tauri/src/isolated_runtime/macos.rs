@@ -101,7 +101,8 @@ impl CapabilityReceiver {
                 let result=(|| {
                     if bytes.len()>WIRE_BYTES{return Err("RESOURCE_LIMIT: request exceeds 64 KiB".into());}
                     let request:services::Request=serde_json::from_slice(&bytes).map_err(|_|"INVALID_INPUT: runtime request")?;
-                    if request.method.starts_with("continuing."){tauri::async_runtime::block_on(continuing::dispatch(&app,&owner,request))}
+                    if migration::is_migration(&app,&owner)? { app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes) }
+                    else if request.method.starts_with("continuing."){tauri::async_runtime::block_on(continuing::dispatch(&app,&owner,request))}
                     else if services::handles(&request.method){tauri::async_runtime::block_on(services::dispatch(&app.state::<PlatformState>(),&app.state::<Runtimes>(),&app.state::<crate::capability_agent_host::AgentHost>(),&owner,request))}
                     else{app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes)}
                 })();
@@ -142,7 +143,7 @@ pub fn open(app:&tauri::AppHandle,label:&str,bounds:Bounds,styles:Option<String>
         let style=styles.map(|path|format!("<link rel=\"stylesheet\" href=\"/{path}\"> ")).unwrap_or_default();
         let html=format!("<!doctype html><html><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">{style}</head><body><div id=\"root\"></div><script type=\"module\" src=\"/__nooki/bootstrap.js\"></script></body></html>");
         runtime.files.insert("__nooki/index.html".into(),("text/html".into(),html.into_bytes()));
-        let bootstrap=if runtime.continuing.is_some(){include_str!("continuing.js")}else if runtime.execution.is_some(){include_str!("execution.js")}else{include_str!("bootstrap.js")}.replace("__ENTRY_JSON__",&serde_json::to_string(&format!("/{}",runtime.entry)).unwrap());
+        let bootstrap=if runtime.migration.is_some(){include_str!("migration.js")}else if runtime.continuing.is_some(){include_str!("continuing.js")}else if runtime.execution.is_some(){include_str!("execution.js")}else{include_str!("bootstrap.js")}.replace("__ENTRY_JSON__",&serde_json::to_string(&format!("/{}",runtime.entry)).unwrap());
         runtime.files.insert("__nooki/bootstrap.js".into(),("text/javascript".into(),bootstrap.into_bytes()));
         runtime.files.insert("__nooki/sdk.js".into(),("text/javascript".into(),include_bytes!("../../../packages/capability-contract/src/isolated-host.mjs").to_vec()));
     }
@@ -152,9 +153,10 @@ pub fn open(app:&tauri::AppHandle,label:&str,bounds:Bounds,styles:Option<String>
     let window=app.get_window("main").ok_or("RESOURCE_UNAVAILABLE: main window")?;
     let view=window.add_child(builder,tauri::LogicalPosition::new(bounds.x,bounds.y),tauri::LogicalSize::new(bounds.width,bounds.height)).map_err(|e|e.to_string())?;
     view.with_webview(|native|{let view=unsafe{&*(native.inner() as *const WKWebView)};unsafe{view.configuration().userContentController().removeScriptMessageHandlerForName(&NSString::from_str("ipc"));}}).map_err(|e|e.to_string())?;
-    if app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.get(label).is_some_and(|r|r.execution.is_some()||r.continuing.is_some()){view.hide().map_err(|e|e.to_string())?;}
+    if app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.get(label).is_some_and(|r|r.execution.is_some()||r.continuing.is_some()||r.migration.is_some()){view.hide().map_err(|e|e.to_string())?;}
     let context=app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.get(label).ok_or("PERMISSION_DENIED: removed runtime")?.context.clone();
-    app.state::<PlatformState>().with_isolated_context(&context,|_|view.navigate("nooki://localhost/__nooki/index.html".parse().unwrap()).map_err(|e|e.to_string()))?;
+    if migration::is_migration(app,label)? { view.navigate("nooki://localhost/__nooki/index.html".parse().unwrap()).map_err(|e|e.to_string())?; }
+    else { app.state::<PlatformState>().with_isolated_context(&context,|_|view.navigate("nooki://localhost/__nooki/index.html".parse().unwrap()).map_err(|e|e.to_string()))?; }
     Ok(())
 }
 pub fn close(app:&tauri::AppHandle,label:&str)->Result<(),String> {

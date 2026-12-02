@@ -4,6 +4,40 @@ use serde_json::json;
 use std::{io::{Cursor,Write},sync::atomic::{AtomicUsize,Ordering},path::PathBuf};
 struct TestState {root:PathBuf,unguarded:AtomicUsize}
 #[tauri::command]
+async fn smoke_migration(view:tauri::Webview,app:tauri::AppHandle)->Result<serde_json::Value,String>{
+    use tauri::Manager; use sha2::{Digest,Sha256};
+    if view.label()!="main" {return Err("Host only".into());}
+    let state=app.state::<PlatformState>();
+    let value=state.data_dir().join("capability-private/example.first").join(format!("{:x}.json",Sha256::digest(b"note")));
+    std::fs::create_dir_all(value.parent().unwrap()).map_err(|e|e.to_string())?;std::fs::write(&value,br#""Original""#).map_err(|e|e.to_string())?;
+    let manifest=json!({"formatVersion":2,"id":"example.first","name":"Migration smoke","version":"2.0.0","hostApi":"1.0.0","dataVersion":2,"minPlatformVersion":"0.30.0","permissions":["storage"],"requiredServices":["storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"}}},"migrations":{"1":{"entry":"migrate.js"}},"assets":{}});
+    let migration=r#"export async function migrate({storage,fromVersion,toVersion}){
+      if(fromVersion!==1||toVersion!==2)throw new Error('Wrong migration context');
+      for(const method of ['agents.start','documents.publishBegin','continuing.begin','board.create']){
+        const response=await fetch('nooki://localhost/rpc',{method:'POST',body:JSON.stringify({method,input:{}})});
+        const result=await response.json();if(result.error?.code!=='PERMISSION_DENIED')throw new Error('Migration exposed '+method);
+      }
+      const text=await storage.get('note');if(text!=='Original')throw new Error('Wrong private input');
+      await storage.set('note',{text,version:toVersion});
+    }"#;
+    for fail in [true,false] {
+        let code=if fail {"export async function migrate({storage}){await storage.set('note','Changed in failed copy');throw new Error('Synthetic migration failure')}"}else{migration};
+        let mut zip=zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for(name,text)in[("manifest.json",manifest.to_string()),("main.js","export function mount(){}".into()),("migrate.js",code.into())]{zip.start_file(name,zip::write::SimpleFileOptions::default()).map_err(|e|e.to_string())?;zip.write_all(text.as_bytes()).map_err(|e|e.to_string())?;}
+        let bytes=zip.finish().map_err(|e|e.to_string())?.into_inner();let review=state.package_source_review(&bytes,"synthetic-migration.zip")?;
+        let prepared=state.prepare_archive_update(bytes,review.expected_version,app_lib::capability_runtime::PackageInstallConsent{review_id:review.id,source_label:"synthetic-migration.zip".into(),grant_permissions:true,allow_replacement:true})?;
+        let result=isolated_runtime::migration::run(&app,&prepared).await;
+        if std::fs::read(&value).map_err(|e|e.to_string())?!=br#""Original""#{return Err("Migration modified live private data".into());}
+        if fail { if !result.is_err_and(|error|error.contains("Synthetic migration failure")){return Err("Expected isolated migration failure".into());} }
+        else { result?;state.finish_archive_update(&prepared)?; }
+    }
+    let migrated:serde_json::Value=serde_json::from_slice(&std::fs::read(&value).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+    if migrated!=json!({"text":"Original","version":2}){return Err("Migrated pair did not activate".into());}
+    let review=state.inspect_archive_rollback("example.first")?;state.rollback_archive("example.first",&review.id)?;
+    if std::fs::read(&value).map_err(|e|e.to_string())?!=br#""Original""#{return Err("Rollback did not recover original private data".into());}
+    Ok(json!({"ok":true,"isolatedMigration":true,"failedMigrationPreservesOriginal":true,"effectsDenied":true,"originalUntouchedUntilCommit":true,"compatibleRollback":true}))
+}
+#[tauri::command]
 fn unguarded(state:tauri::State<TestState>)->bool {state.unguarded.fetch_add(1,Ordering::Relaxed);true}
 #[tauri::command]
 fn smoke_finish(view:tauri::Webview,app:tauri::AppHandle,result:serde_json::Value,state:tauri::State<TestState>) {
@@ -124,10 +158,10 @@ fn main() {
     state.activate_archive(&archive("example.first",false),None).unwrap();state.activate_archive(&archive("example.peer",true),None).unwrap();
     let mut context=tauri::generate_context!();context.config_mut().app.windows.clear();
     tauri::Builder::default().register_uri_scheme_protocol("nookismoke",|_,_|tauri::http::Response::builder().header("Content-Type","text/html").body(b"<!doctype html><html><body>Native runtime core test</body></html>".to_vec()).unwrap()).manage(state).manage(Runtimes::default()).manage(TestState{root,unguarded:AtomicUsize::new(0)})
-      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,isolated_runtime::execution::isolated_execution_open,isolated_runtime::execution::isolated_execution_checkpoint,isolated_runtime::continuing::isolated_services_state,isolated_runtime::continuing::isolated_service_review,isolated_runtime::continuing::isolated_service_stop,app_lib::artifact_store::library_artifacts_list,isolated_runtime::library::isolated_library_confirm,smoke_artifact_retention,smoke_retained_document,smoke_remove_producer,smoke_editor_outputs,isolated_runtime::page::capability_page_inspect,isolated_runtime::page::isolated_page_leave,unguarded,smoke_tasks,smoke_view_exists,smoke_finish];handler(invoke)})
+      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,isolated_runtime::execution::isolated_execution_open,isolated_runtime::execution::isolated_execution_checkpoint,isolated_runtime::continuing::isolated_services_state,isolated_runtime::continuing::isolated_service_review,isolated_runtime::continuing::isolated_service_stop,app_lib::artifact_store::library_artifacts_list,isolated_runtime::library::isolated_library_confirm,smoke_migration,smoke_artifact_retention,smoke_retained_document,smoke_remove_producer,smoke_editor_outputs,isolated_runtime::page::capability_page_inspect,isolated_runtime::page::isolated_page_leave,unguarded,smoke_tasks,smoke_view_exists,smoke_finish];handler(invoke)})
       .setup(|app| {
         let view=tauri::WebviewWindowBuilder::new(app,"main",tauri::WebviewUrl::External("nookismoke://localhost/index.html".parse().unwrap())).title("Nooki isolated page core test").inner_size(1000.0,700.0).incognito(true).build()?;
-        let initial=if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("editor"){include_str!("isolated_editor_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifact-selection"){include_str!("isolated_artifact_selection_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("dependencies"){include_str!("isolated_dependencies_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts"){include_str!("isolated_artifacts_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("services"){include_str!("isolated_services_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){include_str!("isolated_commands_smoke.js")}else{r#"
+        let initial=if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("migration"){r#"setTimeout(async()=>{const invoke=(name,args)=>window.__TAURI_INTERNALS__.invoke(name,args);try{await invoke('smoke_finish',{result:await invoke('smoke_migration')});}catch(error){await invoke('smoke_finish',{result:{ok:false,error:String(error)}});}},200)"#}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("editor"){include_str!("isolated_editor_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifact-selection"){include_str!("isolated_artifact_selection_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("dependencies"){include_str!("isolated_dependencies_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts"){include_str!("isolated_artifacts_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("services"){include_str!("isolated_services_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){include_str!("isolated_commands_smoke.js")}else{r#"
           setTimeout(async()=>{
             const invoke=(name,args)=>window.__TAURI_INTERNALS__.invoke(name,args);
             const sleep=ms=>new Promise(r=>setTimeout(r,ms));

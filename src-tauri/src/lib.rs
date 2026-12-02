@@ -646,10 +646,15 @@ fn capability_package_authorize(view: tauri::Webview, bytes: Vec<u8>, consent: c
 }
 
 #[tauri::command]
-fn capability_package_install(view: tauri::Webview, app: tauri::AppHandle, bytes: Vec<u8>, expected_version: Option<String>, consent: capability_runtime::PackageInstallConsent, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
+async fn capability_package_install(view: tauri::Webview, app: tauri::AppHandle, bytes: Vec<u8>, expected_version: Option<String>, consent: capability_runtime::PackageInstallConsent) -> Result<InstalledCapability, String> {
   if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
-  if package_v2::format(&bytes)? == 2 { isolated_runtime::availability()?; }
-  let installed = state.install_reviewed_package(&bytes, expected_version, &consent)?;
+  let state = app.state::<PlatformState>();
+  let installed = if package_v2::format(&bytes)? == 2 {
+    isolated_runtime::availability()?;
+    let prepared = state.prepare_archive_update(bytes, expected_version, consent)?;
+    isolated_runtime::migration::run(&app, &prepared).await?;
+    state.finish_archive_update(&prepared)?
+  } else { state.install_reviewed_package(&bytes, expected_version, &consent)? };
   isolated_runtime::stop_package(&app, &installed.manifest.id).map_err(|error| format!("OUTCOME_UNKNOWN: installation changed; runtime cleanup: {error}"))?;
   Ok(installed)
 }
@@ -663,6 +668,19 @@ fn capability_package_read(id: String, previous: bool, state: tauri::State<'_, P
 fn capability_package_rollback(id: String, expected_version: String, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
   let package = state.package_payload(&id, true)?;
   state.activate_package(package, Some(expected_version), true)
+}
+
+#[tauri::command]
+fn capability_archive_rollback_review(view: tauri::Webview, id: String, state: tauri::State<'_, PlatformState>) -> Result<capability_runtime::update::RollbackReview, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  state.inspect_archive_rollback(&id)
+}
+#[tauri::command]
+fn capability_archive_rollback(view: tauri::Webview, app: tauri::AppHandle, id: String, review: String, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  let installed = state.rollback_archive(&id, &review)?;
+  isolated_runtime::stop_package(&app, &id).map_err(|error| format!("OUTCOME_UNKNOWN: rollback activated; runtime cleanup: {error}"))?;
+  Ok(installed)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -809,6 +827,8 @@ pub fn run() {
       capability_package_authorize,
       capability_package_read,
       capability_package_rollback,
+      capability_archive_rollback_review,
+      capability_archive_rollback,
       agent_tools,
       capability_agent,
       set_capability_agent,

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRightIcon, CodeIcon, PlusIcon } from '@radix-ui/react-icons'
 import type { InstalledCapability } from '../../platform/capability-host.ts'
-import { getCapabilityLoadError, installCapabilityPackage, listAvailableCapabilities, rollbackCapabilityPackage, setCapabilityPackageEnabled, uninstallCapabilityPackage } from '../../platform/capability-runtime.ts'
+import { getCapabilityLoadError, inspectCapabilityRollback, type CapabilityRollbackReview, installCapabilityPackage, listAvailableCapabilities, rollbackCapabilityPackage, setCapabilityPackageEnabled, uninstallCapabilityPackage } from '../../platform/capability-runtime.ts'
 import { useWorkbench } from '../../platform/preferences.ts'
 import { CapabilityIcon, capabilityCopy } from './capability-presentation.tsx'
 import { DeveloperCenterModal } from './DeveloperCenterModal.tsx'
@@ -16,6 +16,9 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
   const { language } = useWorkbench()
   const [importOpen, setImportOpen] = useState(false)
   const [integrationOpen, setIntegrationOpen] = useState(false)
+  const [rollbackTarget, setRollbackTarget] = useState<{ id: string; review: CapabilityRollbackReview } | null>(null)
+  const [rollbackBusy, setRollbackBusy] = useState(false)
+  const [rollbackError, setRollbackError] = useState('')
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const available = listAvailableCapabilities()
   const installedById = new Map(installed.map((capability) => [capability.manifest.id, capability]))
@@ -52,8 +55,19 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
   }
 
   const rollback = async (id: string) => {
-    try { await rollbackCapabilityPackage(id); await onRefresh() }
+    try {
+      if (installedById.get(id)?.archive) { setRollbackTarget({ id, review: await inspectCapabilityRollback(id) }); setRollbackError(''); return }
+      await rollbackCapabilityPackage(id); await onRefresh()
+    }
     catch (error) { onNotice(String(error)) }
+  }
+
+  const confirmRollback = async () => {
+    if (!rollbackTarget || rollbackBusy) return
+    setRollbackBusy(true); setRollbackError('')
+    try { await rollbackCapabilityPackage(rollbackTarget.id, rollbackTarget.review); setRollbackTarget(null) }
+    catch (error) { setRollbackError(String(error)) }
+    finally { setRollbackBusy(false); await onRefresh() }
   }
 
   const uninstall = async (id: string) => {
@@ -102,6 +116,14 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
         </div>
       </section>
 
+      {rollbackTarget && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="rollback-title" aria-busy={rollbackBusy}>
+        <div className="modal-header"><h2 id="rollback-title">{language === 'zh' ? '回退代码和包内数据' : 'Roll back code and private data'}</h2></div>
+        <p>{rollbackTarget.review.fromVersion} → {rollbackTarget.review.toVersion}</p>
+        <p>{language === 'zh' ? `将恢复更新前的数据快照，${rollbackTarget.review.changedValues} 个包内数据项会改变；其中 ${rollbackTarget.review.editsSinceUpdate} 个数据项在更新后发生了修改。回退会丢弃这些修改。` : `Restore the pre-update snapshot: ${rollbackTarget.review.changedValues} private values will change; ${rollbackTarget.review.editsSinceUpdate} values were edited since the update. These edits will be discarded.`}</p>
+        <p>{language === 'zh' ? '已发布的文档、文件成果和任务会保留。此次回退不能自动撤销。' : 'Published documents, generated files and tasks are retained. This rollback cannot be automatically undone.'}</p>
+        {rollbackError && <p role="alert">{rollbackError}</p>}
+        <div className="modal-footer"><button className="secondary-button" disabled={rollbackBusy} onClick={() => setRollbackTarget(null)}>{language === 'zh' ? '取消' : 'Cancel'}</button><button className="primary-button" disabled={rollbackBusy || !!rollbackError} onClick={() => void confirmRollback()}>{language === 'zh' ? '确认回退并丢弃上述修改' : 'Confirm rollback and discard these edits'}</button></div>
+      </section></div>}
       <AnimatePresence>
         {integrationOpen && <DeveloperCenterModal language={language} onClose={() => setIntegrationOpen(false)} />}
         {importOpen && <PackageImportModal language={language} onClose={() => setImportOpen(false)} onInstalled={async () => { await onRefresh(); onNotice(t('capabilityInstalled')) }} />}

@@ -4,7 +4,7 @@ import type { ArchiveManifestV2, CapabilityManifest, CapabilityModule } from '..
 
 export type PackagePayload = { manifest: CapabilityManifest; entry: string; styles: string }
 export type ApprovedPackageSource = { sourceLabel: string; payloadSha256: string; version: string; formatVersion: number; dataVersion: number | null }
-export type PackageSourceReview = { id: string; source: ApprovedPackageSource; previousSource: ApprovedPackageSource | null; expectedVersion: string | null; requiresReplacement: boolean; retainedData: boolean; compatibilityError: string | null }
+export type PackageSourceReview = { id: string; source: ApprovedPackageSource; previousSource: ApprovedPackageSource | null; expectedVersion: string | null; requiresReplacement: boolean; retainedData: boolean; compatibilityError: string | null; migrationFrom?: number | null }
 export type PackageInspection = (PackagePayload | {
   formatVersion: 2; manifest: ArchiveManifestV2; archiveSha256: string; expandedBytes: number
   files: { path: string; mediaType: string; bytes: number; sha256: string }[]

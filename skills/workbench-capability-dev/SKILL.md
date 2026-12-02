@@ -145,3 +145,11 @@ save and discard before enabling editing; report dirty state truthfully and awai
 Keep unknown publication outcomes on the original intent. Use `assets/isolated-editor` as the complete
 reference. Missing editors must leave retained output accessible; never put grant tokens or code URLs
 in reopen links, or rely on JavaScript continuing after navigation destroys a page.
+
+For private schema changes on Nooki 0.30.0+, declare `migrations: { "<sourceDataVersion>": { entry } }`
+and export `migrate({ storage, fromVersion, toVersion })`. Use only the supplied private storage,
+await every write, and finish within 60 seconds. The Host stages a copy after source approval and
+activates compatible code/data together; no network, Agent, board or publication effects are allowed.
+Keep a key index for dynamic records. Do not transform data during page mount or fake migration
+success. The Host owns rollback loss review and retains one compatible prior pair; published work
+is independent. Read the contract for restored/unknown schema and concurrent-edit behavior.

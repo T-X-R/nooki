@@ -15,6 +15,10 @@ export function validateArchiveManifest(manifest){
  const api=numeric(manifest.hostApi),minimum=numeric(manifest.minPlatformVersion)
  if(!api||api[0]!==1||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
  if(!numeric(manifest.version)||!minimum||compare(minimum,[0,19,0])<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
+ if(manifest.migrations){
+  if(compare(minimum,[0,30,0])<0||!manifest.permissions.includes('storage'))throw new Error('Migrations require Nooki 0.30.0 and storage permission')
+  for(const from of Object.keys(manifest.migrations))if(Number(from)>2147483647||Number(from)===manifest.dataVersion)throw new Error('Invalid migration source version')
+ }
  if(manifest.permissions.includes('artifacts.read-selected')&&compare(minimum,[0,28,0])<0)throw new Error('artifacts.read-selected requires Nooki 0.28.0 or later')
  if(manifest.permissions.includes('artifacts.publish')&&compare(minimum,[0,26,0])<0)throw new Error('artifacts.publish requires Nooki 0.26.0 or later')
  if(manifest.requiredServices.includes('artifacts')&&!manifest.permissions.some(p=>['artifacts.publish','artifacts.read-selected'].includes(p)))throw new Error('artifacts requires a publish or selected-read permission')
@@ -43,6 +47,7 @@ export async function archiveFiles(directory,manifest){
  validateArchiveManifest(manifest)
  const declared=new Map([['manifest.json','application/json']])
  for(const entry of Object.values(manifest.entries).flatMap(group=>Object.values(group))){declared.set(entry.entry,'text/javascript');if(entry.styles)declared.set(entry.styles,'text/css')}
+ for(const migration of Object.values(manifest.migrations??{}))declared.set(migration.entry,'text/javascript')
  for(const [path,type] of Object.entries(manifest.assets)){
   if(!path.startsWith('assets/')||media[path.split('.').at(-1)]!==type||declared.has(path))throw new Error('Invalid passive asset declaration')
   declared.set(path,type)

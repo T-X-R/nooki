@@ -24,6 +24,39 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Transactional private-data migration and compatible rollback — 0.30.0 development/core tests (R11):**
+format-2 packages can declare migrations from exact source data versions. After source approval, the
+Host copies private JSON values into a disposable store and runs the migration module in the existing
+isolated runtime. Its native receiver permits staged storage and migration bookkeeping only; Agent,
+board, publication, navigation and service operations are denied. Thrown errors, stop and the
+60-second deadline preserve the installed pair. A final installation/restore/data comparison rejects
+concurrent edits instead of overwriting them.
+
+A durable journal switches the private store and registry code/source/generation together. Other
+readers reject an unresolved journal; startup recovery keeps the old pair before the registry commit
+or the new pair after it. Each update retains one compatible prior code/data snapshot. The package
+manager displays rollback versions and private-value/edited-value loss counts, requires confirmation
+and rejects a review if private data changes. Rollback consumes that snapshot, preserves enabled
+state, revokes old runtime generations and never rewinds published documents/files or Host tasks.
+Private schema markers survive backup/restore; mismatched restored data blocks storage access until
+a compatible migration is installed. Restore invalidates local rollback authority, and a repair
+update cannot offer a rollback to an already incompatible code/data pair.
+
+Core evidence: two focused native tests cover activation, stale-data rejection, loss-review binding,
+retained Host output, schema-aware restore/repair and recovery on both sides of the registry commit.
+The existing scoped-storage/revocation/backup path is checked for this changed storage surface. The
+production native smoke executes both a throwing migration and a successful migration in fresh
+synthetic views, verifies denied non-storage effects, independently reads the unchanged original
+before activation and verifies the restored original after rollback. Five kit/packer cases pass,
+including static migration packaging without code execution; TypeScript passes. Contract and
+exported kit 0.28.0 include the migration interface and developer guidance. Logs:
+`/tmp/nooki-migration-{core,storage,native,kit,types}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.30.0. Native release compilation: 48.58s; bundle: 698.58 MiB. Installed executable SHA-256: `c0854ea97dbc06c5c52c62b89b592767ff1a035e2fbfdcab4138215ff8539b45`.
+Build/install logs: `/tmp/nooki-migration-desktop-{build,install}.log`. Broad installed update/reinstall,
+ordered fault permutations and handoff/removal races remain in consolidated acceptance. Next:
+R12 local-file music, then complete presentation and non-AI game workflows. Scope is unchanged.
+
 **Editor reopening and draft preservation — 0.29.0 development/core tests (R10):** isolated pages
 now receive schema-validated parameters, a stable private-draft context key and recipient-authorized
 artifact/document resources. Artifact publication can retain a declared producer editor target.
@@ -2111,15 +2144,18 @@ incompatible package offers retained preview/export; links carry no grants and e
 (new), public page contract, reopen/draft tests.
 **Verification:** Focused V-UI and V-N for save/discard/cancel, return navigation and removed targets.
 
-### [ ] R11 — Activate compatible code and private data transactionally
+### [x] R11 — Activate compatible code and private data transactionally
 
-**Depends on:** R06, R08, C08. **Size:** M; split transaction and recovery slices if necessary.
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.30.0 entry above.
+
+**Depends on:** R06, R08, C08. **Size:** M.
 **Deliver:** Staged private-data migration and a compatible rollback pair with explicit loss review.
 **Acceptance:** Migration has no agent/network/board/publication effects; crashes before/after activation
 leave a recoverable code/data pair; rollback never rewinds user artifacts or silently discards private edits.
 **Likely files:** `src-tauri/src/capability_runtime.rs`, migration state/store (new), installer UI,
 registry schema, crash/rollback tests.
-**Verification:** V-P, ordered fault injection, V-N rollback/reinstall and handoff-versus-removal race.
+**Verification:** Focused V-P and native migration/rollback are complete. Ordered fault permutations,
+installed rollback/reinstall and handoff-versus-removal races remain in consolidated acceptance.
 
 ### [ ] R12 — Play a user-selected local file through the music package
 

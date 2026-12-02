@@ -27,15 +27,17 @@ pub fn write(root:&Path,owner:&str,key:&str,bytes:&[u8])->Result<(),String> {
     for directory in fs::read_dir(base).map_err(error)? {
         let directory=directory.map_err(error)?;
         if !directory.file_type().map_err(error)?.is_dir() {return Err("RESOURCE_UNAVAILABLE: invalid private store".into());}
-        stores+=1;if stores>16 {return Err("RESOURCE_LIMIT: private store count".into());}
+        let before_files=files;
         for file in fs::read_dir(directory.path()).map_err(error)? {
             let file=file.map_err(error)?;let metadata=file.metadata().map_err(error)?;
             if !file.file_type().map_err(error)?.is_file() {return Err("RESOURCE_UNAVAILABLE: linked private data".into());}
+            if file.file_name()==".schema.json" {continue;}
             files+=1;total+=metadata.len();if directory.path()==parent {own_files+=1;own+=metadata.len();}
             if files>1024 || total>64*1024*1024 {return Err("RESOURCE_LIMIT: private profile quota".into());}
         }
+        if files>before_files {stores+=1;if stores>16 {return Err("RESOURCE_LIMIT: private store count".into());}}
     }
-    if (!parent.exists() && stores>=16) || (files>=1024 || !target.exists() && own_files>=256)
+    if (own_files==0 && stores>=16) || (files>=1024 || !target.exists() && own_files>=256)
         || total+bytes.len() as u64>64*1024*1024 || own+bytes.len() as u64>16*1024*1024 {
         return Err("RESOURCE_LIMIT: private data quota; remove unused data before saving".into());
     }

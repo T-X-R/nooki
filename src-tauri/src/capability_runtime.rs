@@ -9,6 +9,8 @@ use std::{
 
 #[path = "package_source.rs"]
 mod source;
+#[path = "package_update.rs"]
+pub mod update;
 pub use source::{ApprovedSource, PackageSourceReview, PackageInstallConsent};
 
 const SETTINGS_FILE: &str = "platform-settings.json";
@@ -106,6 +108,8 @@ struct CapabilityRegistry {
   generations: BTreeMap<String, String>,
   #[serde(default)]
   sources: BTreeMap<String, ApprovedSource>,
+  #[serde(default)]
+  rollbacks: BTreeMap<String, update::Rollback>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,6 +146,12 @@ impl PlatformState {
     // Startup serializes with an already admitted worker effect, then invalidates all old handles.
     #[cfg(unix)]
     let _fence = crate::capability_authority::fence(&data_dir)?;
+    // Recovery changes private files. The nonblocking data lock also excludes backup/restore;
+    // never wait for it while holding the authority fence.
+    let _recovery_data = if data_dir.join(".capability-update/transaction.json").try_exists().map_err(|e|e.to_string())? {
+      Some(crate::task_worker::data_lock(&data_dir)?.ok_or("RESOURCE_BUSY: wait for user-data operations before recovering the package update")?)
+    } else { None };
+    update::recover(&data_dir)?;
     let registry = load_registry(&data_dir)?;
     #[cfg(unix)]
     crate::capability_authority::Authority::default().save(&data_dir)?;
@@ -436,10 +446,10 @@ impl PlatformState {
   }
 
   pub fn activate_archive(&self, bytes: &[u8], expected: Option<String>) -> Result<InstalledCapability, String> {
-    self.activate_archive_inner(bytes, expected, None)
+    self.activate_archive_inner(bytes, expected, None, None)
   }
 
-  fn activate_archive_inner(&self, bytes: &[u8], expected: Option<String>, consent: Option<&PackageInstallConsent>) -> Result<InstalledCapability, String> {
+  fn activate_archive_inner(&self, bytes: &[u8], expected: Option<String>, consent: Option<&PackageInstallConsent>, prepared: Option<&update::Prepared>) -> Result<InstalledCapability, String> {
     let inspection = crate::package_v2::inspect(bytes)?;
     let mut display = inspection.manifest.clone();
     let entries = display["entries"].as_object().unwrap().keys().map(|kind| match kind.as_str() {
@@ -473,13 +483,14 @@ impl PlatformState {
       fs::File::open(path.parent().unwrap()).and_then(|dir|dir.sync_all()).map_err(|e|e.to_string())?;
     }
     let installed = InstalledCapability { package_version:Some(manifest.version.clone()), manifest,
-      enabled:previous.map(|item| item.enabled).unwrap_or(true), previous_package_version:None, archive:Some(serde_json::json!({"formatVersion":2,"manifest":inspection.manifest,"archiveSha256":inspection.archive_sha256})) };
+      enabled:previous.map(|item| item.enabled).unwrap_or(true), previous_package_version:previous.map(|item| item.manifest.version.clone()), archive:Some(serde_json::json!({"formatVersion":2,"manifest":inspection.manifest,"archiveSha256":inspection.archive_sha256})) };
     let mut next = registry.clone();
     if let Some(source) = source { next.sources.insert(installed.manifest.id.clone(), source); }
     next.capabilities.retain(|item| item.manifest.id != installed.manifest.id);
     next.capabilities.push(installed.clone());
-    self.commit_registry(&mut registry, next, &installed.manifest.id)?;
-    Ok(installed)
+    if let Some(prepared) = prepared { self.commit_private_pair(&mut registry, next, &installed.manifest.id, prepared)?; }
+    else { self.commit_registry(&mut registry, next, &installed.manifest.id)?; }
+    Ok(registry.capabilities.iter().find(|item|item.manifest.id==installed.manifest.id).unwrap().clone())
   }
 
   pub fn isolated_context(&self, id:&str, version:&str) -> Result<crate::capability_authority::InvocationContext,String> {
@@ -746,6 +757,10 @@ fn persist_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
 }
 
 fn load_registry(root: &Path) -> Result<CapabilityRegistry, String> {
+  update::ensure_ready(root)?;
+  load_registry_raw(root)
+}
+fn load_registry_raw(root: &Path) -> Result<CapabilityRegistry, String> {
   let installed = root.join(INSTALLED_CAPABILITIES_DIR).join(REGISTRY_FILE);
   let path = if installed.try_exists().map_err(|e| e.to_string())? { installed } else { root.join(REGISTRY_FILE) };
   load_json(&path)

@@ -227,7 +227,20 @@ export async function installCapabilityArchive(candidate: Awaited<ReturnType<typ
   })
 }
 
-export async function rollbackCapabilityPackage(id: string): Promise<void> {
+export type CapabilityRollbackReview = { id: string; fromVersion: string; toVersion: string; changedValues: number; editsSinceUpdate: number }
+export function inspectCapabilityRollback(id: string): Promise<CapabilityRollbackReview> {
+  return invoke('capability_archive_rollback_review', { id })
+}
+export async function rollbackCapabilityPackage(id: string, review?: CapabilityRollbackReview): Promise<void> {
+  if (runtimeInstalled.get(id)?.archive) {
+    if (!review) throw new Error('Review the code and private-data rollback first')
+    await taskRunner.withCapabilityStopped(id, async () => {
+      await invoke('capability_archive_rollback', { id, review: review.id })
+      await invalidateCapabilityClients(id)
+    })
+    await getInstalledCapabilityPackagesWithState()
+    return
+  }
   await taskRunner.withCapabilityStopped(id, async () => {
     const payload = await invoke<PackagePayload>('capability_package_read', { id, previous: true })
     const module = await loadPackageModule(payload)

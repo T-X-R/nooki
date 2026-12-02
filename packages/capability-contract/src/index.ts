@@ -339,6 +339,7 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
   formatVersion: 2
   hostApi: string
   dataVersion: number
+  migrations?: Record<string, { entry: string }>
   requiredServices: string[]
   optionalServices: string[]
   entries: {
@@ -349,6 +350,8 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
   }
   assets: Record<string, string>
 }
+
+export type CapabilityMigration = (context: Readonly<{ storage: CapabilityStorage; fromVersion: number; toVersion: number }>) => void | Promise<void>
 
 /** Services currently available inside the independent format-2 view. */
 export type CapabilityServiceSnapshot = Readonly<{

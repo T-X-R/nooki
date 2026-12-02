@@ -33,3 +33,15 @@ test('format-2 packer rejects unsupported requirements, invalid commands and lin
   await symlink(join(root,'real.js'),join(root,'roll.js'));await assert.rejects(archiveFiles(root,manifest),/Linked/)
  }finally{await rm(root,{recursive:true,force:true})}
 })
+test('migration entries are statically packaged and require the migration contract',async()=>{
+ const next={...manifest,dataVersion:2,minPlatformVersion:'0.30.0',permissions:['storage'],assets:{},migrations:{'1':{entry:'migrate.js'}}}
+ validateArchiveManifest(next)
+ assert.throws(()=>validateArchiveManifest({...next,minPlatformVersion:'0.29.0'}),/Migrations require/)
+ assert.throws(()=>validateArchiveManifest({...next,migrations:{'2':{entry:'migrate.js'}}}),/migration source/)
+ const root=await mkdtemp(join(tmpdir(),'nooki-migration-kit-'))
+ try{
+  await writeFile(join(root,'manifest.json'),JSON.stringify(next));await writeFile(join(root,'roll.js'),'export function run(){return 1}')
+  await writeFile(join(root,'migrate.js'),"throw new Error('Static packaging must not execute migration code')")
+  assert.deepEqual((await archiveFiles(root,next)).map(file=>file.path).sort(),['manifest.json','migrate.js','roll.js'])
+ }finally{await rm(root,{recursive:true,force:true})}
+})
