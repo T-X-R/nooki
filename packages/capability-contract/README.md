@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.27.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.28.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -27,14 +27,15 @@ synthetic-success fallback.
 | Environment snapshot/subscription | Host language/theme | Controlled in-memory simulation |
 | `storage` | Package-private persistent JSON, permission checked | Empty per instance; JSON copies and permission checks; resets on reload |
 | Jobs, document grants/publication/open, activity writes, AI and Codex sources | Existing scoped Host operations | Explicit unavailable error; no empty-success responses |
-| `library.requestSelection` | Host-owned document picker; explicit selection or dismissal | `UNSUPPORTED_SERVICE`; no simulated grants |
+| `library.requestSelection` | Host-owned document/file picker for isolated packages; explicit selection or dismissal | `UNSUPPORTED_SERVICE`; no simulated grants |
 | `board.create` | Permission-checked durable draft creation with an idempotency key | `UNSUPPORTED_SERVICE`; no simulated success |
 | `board.attachDelivery` | Retain authorized documents on an exact selected task revision, with idempotent replay | `UNSUPPORTED_SERVICE`; no simulated write |
 | `board.requestSelection` | Host-owned approval of exact task revisions for attachment | `UNSUPPORTED_SERVICE`; no simulated approval |
 | `board.requestDelegation` | Host-reviewed independent Codex Goal with retained task inputs and a replay receipt | `UNSUPPORTED_SERVICE`; no simulated approval |
 | `conversations.handoff` | Host-reviewed retained draft, explicit adoption/send in native chat | `UNSUPPORTED_SERVICE`; no simulated approval |
 | `agents` | Reviewed execution bindings and scoped retained snapshots; availability requires an enabled native component | Empty available list; all execution/observation methods return `UNSUPPORTED_SERVICE` |
-| Board update, other chat operations, scheduling, binary artifacts, services | Not exported yet | Not exported |
+| Isolated `artifacts` / `services` | Retained binary publication, selected revision reads, reviewed continuing services | Not exported by the legacy preview |
+| Board update, other chat operations, scheduling | Not exported yet | Not exported |
 
 ### Archive format 2: static inspection and packaging (Nooki 0.19.0+)
 
@@ -721,9 +722,10 @@ unsaved editor drafts are not included. Existing snapshots remain immutable when
 
 `LibrarySelectionRequest` and `LibrarySelectionResult` are canonical exported types. Purpose must
 contain 1–1,000 Unicode scalar values and cannot be blank; limit is 1–50, default 1. Kinds must be a
-nonempty array. This version implements only `document` and `text/markdown`; artifact requests or
-other media types return `UNSUPPORTED_SERVICE` rather than silently ignoring filters. Unknown fields
-return `INVALID_INPUT`. The existing 50-document / 8 MB grant bounds still apply.
+nonempty array. Legacy Hosts implement only `document` and `text/markdown`; unsupported kinds or
+filters fail explicitly. Isolated Hosts additionally accept `["artifact"]` with exact MIME filters
+(see selected file access below); mixed document/file requests are not supported. Unknown fields
+return `INVALID_INPUT`. The existing 50-document / 8 MB document grant bounds still apply.
 
 One picker can be open at a time; a competing request returns `RESOURCE_BUSY`. Pages and jobs may
 request selection; ending the caller lifetime closes its pending picker and prevents late result
@@ -908,7 +910,7 @@ the existing 128 MB backup limit. Staging is excluded from listing and backup.
 Open **Library → Generated files** to see metadata and export through the Host save dialog. Cancellation
 returns no success. Export verifies the exact stored revision and bytes, without depending on the
 producer's installation. Files and their revisions survive producer disable/removal and are included
-in user-data backup/restore. Markdown image dependencies use the publication binding below; cross-package selected artifact reads remain in R09.
+in user-data backup/restore. Markdown image dependencies use the publication binding below; cross-package selected artifact reads use the grant binding below.
 
 The independent [Sound files example](../../examples/isolated-files/README.md), exported in the kit as
 `assets/isolated-files`, generates an original one-second WAV, persists its exact save intent, and
@@ -948,3 +950,40 @@ The presentation generator milestone still owns creation of valid self-contained
 The independent [Illustrated report example](../../examples/isolated-report/README.md), exported as
 `assets/isolated-report`, generates an original PNG at build time and publishes a report with this
 binding. It uses only synthetic values, private draft storage and document publication.
+
+## Selected file access (isolated Host, Nooki 0.28.0)
+
+Declare `artifacts.read-selected`, require `library` and `artifacts`, and set
+`minPlatformVersion` to `0.28.0` or newer. Use the shared Host picker:
+
+```ts
+const selected = await host.library.requestSelection({
+  purpose: 'Inspect a retained sound', kinds: ['artifact'], mediaTypes: ['audio/wav'], limit: 1,
+})
+if (selected.status === 'selected' && 'artifacts' in selected.grant) {
+  const file = selected.grant.artifacts[0]
+  const { artifact, bytes } = await host.artifacts.readSelected(selected.grant.id, file.reference)
+  // bytes is a Uint8Array containing the original file; artifact contains its verified metadata.
+}
+```
+
+Omit `mediaTypes` to show all supported retained files. Filters are exact MIME strings, not globs;
+up to 16 filters and 50 selected files are accepted. This release selects one kind per request.
+The Host shows recipient, purpose and file metadata before confirmation. It never gives the package
+a list of unselected files. The grant binds the receiving installation generation, data-restore
+identity and immutable file revisions. Store its ID and references privately to read again after
+reopening. Disabling/updating/reinstalling the recipient or restoring user data invalidates access;
+removing the producer does not. A public `ArtifactReference` alone grants no read authority.
+
+`readSelected(grantId, reference, { signal? })` verifies permission, ownership and revision before
+opening the native read transfer, checks revocation before each bounded chunk, and releases the
+buffer on completion/cancellation. One transfer per runtime is retained, with five-minute inactivity
+expiry and the existing 16 MiB file limit. Reads never overwrite the original. Cancellation cannot
+retract bytes already received. Native lifecycle/command-effect checks remain in force.
+
+Library → Generated files lists recipients and purposes and lets the user revoke future reads.
+Grant records are local authority, excluded from portable backups; retained file content remains
+backed up. Revocation cannot erase copies already made by an authorized recipient. The legacy Host
+and preview do not export binary reads. The independent [File reader](../../examples/isolated-file-reader/README.md)
+shows WAV metadata, raster images and bounded text excerpts; combine it with Sound files to read
+an output after its creator is removed. No export/re-import, Agent or network is required.

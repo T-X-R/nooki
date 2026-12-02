@@ -15,8 +15,9 @@ export function validateArchiveManifest(manifest){
  const api=numeric(manifest.hostApi),minimum=numeric(manifest.minPlatformVersion)
  if(!api||api[0]!==1||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
  if(!numeric(manifest.version)||!minimum||compare(minimum,[0,19,0])<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
+ if(manifest.permissions.includes('artifacts.read-selected')&&compare(minimum,[0,28,0])<0)throw new Error('artifacts.read-selected requires Nooki 0.28.0 or later')
  if(manifest.permissions.includes('artifacts.publish')&&compare(minimum,[0,26,0])<0)throw new Error('artifacts.publish requires Nooki 0.26.0 or later')
- if(manifest.requiredServices.includes('artifacts')&&!manifest.permissions.includes('artifacts.publish'))throw new Error('artifacts requires artifacts.publish permission')
+ if(manifest.requiredServices.includes('artifacts')&&!manifest.permissions.some(p=>['artifacts.publish','artifacts.read-selected'].includes(p)))throw new Error('artifacts requires a publish or selected-read permission')
  if(manifest.permissions.includes('services.run')&&compare(minimum,[0,24,0])<0)throw new Error('services.run requires Nooki 0.24.0 or later')
  for(const name of manifest.requiredServices){
   if(!['environment','storage','library','documents','board','conversations','agents','services','artifacts'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)

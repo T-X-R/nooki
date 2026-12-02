@@ -116,8 +116,7 @@ Persist the exact input/byte recipe and key before calling; retry unknown outcom
 Use the exported `assets/isolated-files` example for generation, cancellation and retained intent.
 The Host owns complete file commits and Library export; never supply a filesystem destination or
 claim that a returned reference grants another package access. Respect the 16 MiB file limit and
-supported passive types. Dependent publication assets and selected cross-package reads are separate
-milestones. Preview mocks do not establish native retention or export.
+supported passive types. Use the dependency and selected-file bindings below for self-contained output and cross-package reuse. Preview mocks do not establish native retention or export.
 
 For Markdown reports with bundled images on Nooki 0.27.0+, use the isolated publication's
 `dependencies: { chart: 'assets/chart.png' }` and `![Chart]({{asset:chart}})` placeholder. Declare the
@@ -126,3 +125,12 @@ missing/disallowed images or expanded-size failures publish no new revision. Kee
 images within 512 KiB and the expanded document within 2 MB. Use `assets/isolated-report` and run its
 `create-chart.mjs` before checking/packing. Binary outputs must be self-contained (for example, embed
 PPTX media in its archive); do not leave published work dependent on an installed package directory.
+
+For selected file reuse on Nooki 0.28.0+, declare `artifacts.read-selected` and require `library` /
+`artifacts`. Request `library.requestSelection({ purpose, kinds: ['artifact'], mediaTypes?, limit? })`.
+After a selected result, read `grant.artifacts` through `artifacts.readSelected(grant.id, reference,
+{ signal? })`. Persist only the approved grant/reference when later rereads are needed. A reference
+without a grant is not authority; never enumerate files or supply filesystem paths. Surface dismissal
+and revoked/inactive access so the user can select again. Use `assets/isolated-file-reader` with the
+Sound files producer for independent reuse. The Host owns approval and revoke controls; packages
+must not simulate either. The existing legacy preview deliberately does not claim native binary access.

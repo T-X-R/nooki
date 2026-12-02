@@ -59,7 +59,8 @@ pub fn validate(value:&Value)->Result<(),String> {
     let minimum=semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid minimum platform version")?;
     if minimum<semver::Version::new(0,19,0) {return Err("INCOMPATIBLE_VERSION: format 2 requires Nooki 0.19.0 or later".into());}
     if value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish")&&minimum<semver::Version::new(0,26,0){return Err("INCOMPATIBLE_VERSION: artifacts.publish requires Nooki 0.26.0 or later".into());}
-    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="artifacts")&&!value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish"){return Err("INVALID_INPUT: artifacts requires artifacts.publish permission".into());}
+    if value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.read-selected")&&minimum<semver::Version::new(0,28,0){return Err("INCOMPATIBLE_VERSION: artifacts.read-selected requires Nooki 0.28.0 or later".into());}
+    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="artifacts")&&!value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish"||v=="artifacts.read-selected"){return Err("INVALID_INPUT: artifacts requires a publish or selected-read permission".into());}
     if value["permissions"].as_array().unwrap().iter().any(|v|v=="services.run")&&minimum<semver::Version::new(0,24,0){return Err("INCOMPATIBLE_VERSION: services.run requires Nooki 0.24.0 or later".into());}
     // These are the initial isolated SDK surfaces. Others remain optional until their adapters ship.
     for service in value["requiredServices"].as_array().unwrap() {

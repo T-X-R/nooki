@@ -24,6 +24,41 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Selected cross-package file reuse — 0.28.0 development/core tests (R09):** the shared Library
+picker now accepts isolated artifact selections with exact MIME filters. Host confirmation creates a
+recipient-installation / restore / immutable-revision grant; the package receives only selected file
+metadata. `artifacts.read-selected` is separate from publication. `artifacts.readSelected` transfers
+verified original bytes through bounded chunks and checks revocation during the read. It supports
+cancellation and releases its native buffer; references alone confer no authority or write access.
+
+Library → Generated files exposes recipient/purpose records and revoke controls. Grant authority is
+local and excluded from portable backups; restoring data invalidates existing access. Producer removal
+keeps the output readable, while recipient lifecycle changes require a new selection. One file read
+per runtime is retained with five-minute inactivity expiry and the existing 16 MiB file limit.
+Document and file selection share the dialog but use separate requests; mixed-kind selection is not
+supported. Existing document selection and legacy document clients retain their contracts.
+
+The independent [File reader](../examples/isolated-file-reader/README.md) displays WAV metadata,
+raster previews and bounded text/JSON excerpts. It saves the selected grant/reference for explicit
+rereads, reports cancellation/revocation and never modifies the source. Contract/kit 0.26.0 include
+this example alongside Sound files. The exported kit at `/tmp/nooki-artifact-selection-kit-v872em/reader`
+checks and packages `docs/local/isolated-file-reader/example.isolated-file-reader-1.0.0.capability.zip`
+(ignored; not installed in a user profile).
+
+Core evidence: one native selection case covers producer removal, repeated confirmation, recipient
+and revision scope, denied publication from a read-only recipient, unrelated-file denial and revocation
+between chunks without changing the original. The existing native document adapter case still passes.
+Twelve focused SDK/document-client cases, four kit/packer cases and TypeScript pass. A browser flow
+uses the actual File reader, shared picker and revoke UI with synthetic IPC. The production native
+smoke uses two independent archives: publish the original WAV, uninstall its producer, approve the
+recipient and read the original 64,044 bytes through its isolated SDK. No personal data or Agent is used.
+Logs: `/tmp/nooki-artifact-selection-{core,doc-regression,sdk,kit,ui,native,types}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.28.0. Native release compilation: 47.01s; bundle: 698.27 MiB. Installed executable SHA-256: `eaaadc5ea60e1195808b8e6c2cb7d41a4612f6c9d23ae8a43b4790106a47745e`.
+Build/install logs: `/tmp/nooki-artifact-selection-desktop-{build,install}.log`.
+Broad installed/lifecycle acceptance remains in the consolidated final pass. Next: R10 editor reopening and draft preservation, then R11 migration and complete
+music/PPT/game workflows. Codex remains the sole Agent adapter; no remaining feature scope is removed.
+
 **Self-contained illustrated reports — 0.27.0 development/core tests (R08):** isolated document
 publication accepts named package-image dependencies and `{{asset:name}}` placeholders. The native
 Host resolves only declared package files under `assets/`, validates raster type/count/size, and
@@ -2005,7 +2040,9 @@ dependency copy publishes nothing; retained revisions protect dependencies from 
 document presentation resolver, retained-dependency tests.
 **Verification:** V-D/V-N including package removal, copy failure and retained-old-revision access.
 
-### [ ] R09 — Select a retained artifact for another capability
+### [x] R09 — Select a retained artifact for another capability
+
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.28.0 entry above.
 
 **Depends on:** R07, R08, C02. **Size:** M.
 **Deliver:** The artifact branch of the shared Library picker with recipient/revision-scoped read grants.

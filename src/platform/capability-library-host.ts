@@ -1,4 +1,4 @@
-import type { CapabilityHost, DocumentGrant, HostErrorCode, HostServiceError, LibrarySelectionRequest, LibrarySelectionResult } from '../../packages/capability-contract/src/index.ts'
+import type { CapabilityHost, DocumentGrant, HostErrorCode, HostServiceError, LibrarySelectionRequest, LibrarySelectionResult, IsolatedLibrarySelectionResult } from '../../packages/capability-contract/src/index.ts'
 import type { LibraryPickerRequest } from './library-picker.ts'
 
 const error = (code: HostErrorCode, message: string): HostServiceError => Object.assign(new Error(message), { code })
@@ -30,7 +30,7 @@ export function createLibraryClient(config: {
   id: string; version: string; name: string; permission: boolean; desktop: boolean
   assertActive(): void; onDispose(): void
   invoke(command: string, args: Record<string, unknown>): Promise<unknown>
-  open(request: LibraryPickerRequest): Promise<LibrarySelectionResult>
+  open(request: LibraryPickerRequest): Promise<IsolatedLibrarySelectionResult>
   captureFocus?(): () => void
 }) {
   let closed = false, running = false
@@ -57,7 +57,7 @@ export function createLibraryClient(config: {
         const restoreFocus = config.captureFocus?.()
         running = true; controller = new AbortController()
         let requestId: string | undefined
-        let selected: LibrarySelectionResult
+        let selected: IsolatedLibrarySelectionResult
         try {
           await Promise.all([...requests].map(release))
           await Promise.all([...clients].filter(other => other.id === config.id && other.closed).map(other => other.dispose()))
@@ -82,7 +82,9 @@ export function createLibraryClient(config: {
           if (closed && !requests.size) clients.delete(client)
           restoreFocus?.()
         }
-        active(); return selected
+        active(); if (selected.status === 'dismissed') return selected
+        if (!('documents' in selected.grant)) throw error('UNSUPPORTED_SERVICE', 'Legacy hosts support documents only')
+        return { status: 'selected', grant: selected.grant }
       },
     }) satisfies CapabilityHost['library'],
     async dispose() {

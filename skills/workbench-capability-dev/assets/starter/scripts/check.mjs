@@ -14,9 +14,10 @@ export function validateManifest(manifest) {
   fail(/^\d+\.\d+\.\d+$/.test(manifest.minPlatformVersion), 'Set minPlatformVersion')
   fail(typeof manifest.name === 'string' && manifest.name.trim(), 'Set a capability name')
   fail(Array.isArray(manifest.entrypoints) && manifest.entrypoints.includes('page') && manifest.entrypoints.every((entry) => ['page', 'job', 'command'].includes(entry)), 'Capability packages support page and optional job or command entrypoints')
-  const permissions = ['storage', 'activity.read', 'activity.write', 'ai.invoke', 'codex.sessions.read', 'documents.publish', 'documents.read-selected', 'board.create', 'board.attach-delivery', 'conversations.handoff', 'agents.run', 'board.request-delegation', 'services.run', 'artifacts.publish']
+  const permissions = ['storage', 'activity.read', 'activity.write', 'ai.invoke', 'codex.sessions.read', 'documents.publish', 'documents.read-selected', 'board.create', 'board.attach-delivery', 'conversations.handoff', 'agents.run', 'board.request-delegation', 'services.run', 'artifacts.publish', 'artifacts.read-selected']
   fail(Array.isArray(manifest.permissions) && manifest.permissions.every((p) => permissions.includes(p)), 'Unknown capability permission')
   const [major, minor] = manifest.minPlatformVersion.split('.').map(Number)
+  fail(!manifest.permissions.includes('artifacts.read-selected') || major > 0 || minor >= 28, 'artifacts.read-selected requires minPlatformVersion 0.28.0 or newer')
   fail(!manifest.permissions.includes('artifacts.publish') || major > 0 || minor >= 26, 'artifacts.publish requires minPlatformVersion 0.26.0 or newer')
   fail(!manifest.permissions.includes('services.run') || major > 0 || minor >= 24, 'services.run requires minPlatformVersion 0.24.0 or newer')
   fail(!manifest.permissions.includes('board.request-delegation') || major > 0 || minor >= 18, 'board.request-delegation requires minPlatformVersion 0.18.0 or newer')

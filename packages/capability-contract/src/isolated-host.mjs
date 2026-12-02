@@ -65,19 +65,21 @@ export async function createIsolatedHost(call = request) {
     },
     async remove(key) { await writes; await call('storage.remove', { key }) },
   })
-  const readChunks = async (method, input, size) => {
+  const readChunks = async (method, input, size, binary = false, check = () => {}) => {
+    if (!Number.isInteger(size) || size < 0 || size > 16777216) throw new Error('INVALID_RESULT: transfer size')
     const bytes = new Uint8Array(size)
     for (let offset = 0; offset < size;) {
+      check()
       const part = await call(method, { ...input, offset }), chunk = unhex(part.hex)
       if (!chunk.length || offset + chunk.length > size) throw new Error('INVALID_RESULT: incomplete document transfer')
       bytes.set(chunk, offset); offset += chunk.length
     }
-    return decoder.decode(bytes)
+    check(); return binary ? bytes : decoder.decode(bytes)
   }
   let selecting = false, reads = Promise.resolve(), publications = Promise.resolve()
   const library = Object.freeze({
     async requestSelection(input) {
-      if (selecting) throw Object.assign(new Error('A document selection is already pending'), { code: 'RESOURCE_BUSY' })
+      if (selecting) throw Object.assign(new Error('A Library selection is already pending'), { code: 'RESOURCE_BUSY' })
       selecting = true
       try {
         const { requestId } = await call('library.begin', input)
@@ -215,7 +217,20 @@ export async function createIsolatedHost(call = request) {
     },
   })
   let artifactTransfers = Promise.resolve()
+  let artifactReads = Promise.resolve()
   const artifacts = Object.freeze({
+    readSelected(grantId, reference, options) {
+      const input = { grantId, artifactId: reference.artifactId, revision: reference.revision }, signal = options?.signal
+      const check = () => { if (signal?.aborted) throw Object.assign(new Error('Artifact read cancelled'), { code: 'CANCELLED' }) }
+      const operation = artifactReads.then(async () => {
+        check()
+        const { artifact, transfer } = await call('artifacts.read', input)
+        try { return Object.freeze({ artifact: freeze(artifact), bytes: await readChunks('artifacts.readChunk', { id: transfer.id }, transfer.bytes, true, check) }) }
+        finally { await call('artifacts.readClose', { id: transfer.id }).catch(() => {}) }
+      })
+      artifactReads = operation.catch(() => {})
+      return operation
+    },
     publish(input, data, options) {
       if (!(data instanceof Uint8Array) || data.byteLength > 16777216) return Promise.reject(new Error('RESOURCE_LIMIT: artifact bytes must be a Uint8Array up to 16 MiB'))
       const bytes = Uint8Array.from(data), intent = keyed(JSON.parse(JSON.stringify(input)), { idempotencyKey: options?.idempotencyKey }), signal = options?.signal

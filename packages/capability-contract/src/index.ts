@@ -7,7 +7,7 @@ export type AiInvocationResult = {
 }
 
 export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
-export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish'
+export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
 
@@ -191,9 +191,9 @@ export type HostErrorCode = 'INVALID_INPUT' | 'PERMISSION_DENIED' | 'UNSUPPORTED
 export type HostServiceError = Error & { readonly code: HostErrorCode }
 export type LibrarySelectionRequest = {
   purpose: string
-  /** This release supports document snapshots. Artifact requests fail explicitly. */
+  /** Isolated hosts select one kind per request; legacy hosts support documents only. */
   kinds: ('document' | 'artifact')[]
-  /** Document snapshots use text/markdown. Unsupported filters fail explicitly. */
+  /** Exact MIME filters; document snapshots use text/markdown. */
   mediaTypes?: string[]
   limit?: number
 }
@@ -367,12 +367,22 @@ export type IsolatedService = {
   start(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; report(state: unknown): Promise<void> }): void | Promise<void>
 }
 export type ArtifactReference = Readonly<{ kind: 'artifact'; artifactId: string; revision: string; title: string }>
+export type ArtifactMetadata = { reference: ArtifactReference; title: string; fileName: string; mediaType: string; bytes: number; sha256: string; producer: string; createdAt: string }
+export type ArtifactGrant = { id: string; capabilityId: string; capabilityVersion: string; purpose: string; createdAt: string; artifacts: ArtifactMetadata[] }
+export type IsolatedLibrarySelectionResult = { status: 'dismissed' } | { status: 'selected'; grant: DocumentGrant | ArtifactGrant }
 export type ArtifactPublication = { title: string; fileName: string; mediaType: string }
 export type CapabilityArtifacts = {
+  /** Read only a revision explicitly selected for this installation. A reference alone is insufficient. */
+  readSelected(grantId: string, reference: ArtifactReference, options?: { signal?: AbortSignal }): Promise<{ artifact: ArtifactMetadata; bytes: Uint8Array }>
   /** Retain complete bytes in the Host Library. Unknown replies must not create a new key. */
   publish(input: ArtifactPublication, bytes: Uint8Array, options: IdempotencyOptions & { signal?: AbortSignal }): Promise<ArtifactReference>
 }
-export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'library' | 'board' | 'conversations' | 'agents'> & {
+export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'board' | 'conversations' | 'agents'> & {
+  library: {
+    requestSelection(request: LibrarySelectionRequest & { kinds: ['document'] }): Promise<LibrarySelectionResult>
+    requestSelection(request: LibrarySelectionRequest & { kinds: ['artifact'] }): Promise<{ status: 'dismissed' } | { status: 'selected'; grant: ArtifactGrant }>
+    requestSelection(request: LibrarySelectionRequest): Promise<IsolatedLibrarySelectionResult>
+  }
   artifacts: CapabilityArtifacts
   services: CapabilityServices
   documents: Pick<CapabilityHost['documents'], 'readSelected'> & {

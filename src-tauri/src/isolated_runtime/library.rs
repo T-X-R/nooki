@@ -1,10 +1,10 @@
 //! Library effects reuse native document grants and publication. Approval stays in the Host view.
 use super::*;
-use crate::{document_grants::DocumentGrant,document_library::DocumentPublication,document_selection::Selection};
+use crate::{document_library::DocumentPublication,document_selection::Selection};
 const DOCUMENT_BYTES:usize=2_000_000;
 #[derive(Default)]
-pub(crate) struct Library {review:Option<Review>,read:Option<Read>,upload:Option<Upload>,pub(crate) navigation:Option<Value>}
-struct Review {id:String,selection:Selection,limit:usize,created:Instant,result:Option<Option<(DocumentGrant,Vec<u8>)>>}
+pub(crate) struct Library {review:Option<Review>,read:Option<Read>,upload:Option<Upload>,pub(crate) navigation:Option<Value>,pub(crate) artifact_read:Option<artifacts::Read>}
+struct Review {id:String,selection:Selection,limit:usize,created:Instant,artifact_types:Option<Vec<String>>,result:Option<Option<(Value,Vec<u8>)>>}
 struct Read {id:String,grant:String,bytes:Vec<u8>,created:Instant}
 struct Upload {dependencies:BTreeMap<String,String>,document:DocumentPublication,bytes:usize,data:Vec<u8>,updated:Instant}
 fn string<'a>(input:&'a Value,name:&str)->Result<&'a str,String> {input[name].as_str().filter(|value|!value.is_empty()&&value.len()<=1024).ok_or(format!("INVALID_INPUT: {name}"))}
@@ -19,26 +19,31 @@ fn review<'a>(library:&'a mut Library,input:&Value)->Result<&'a mut Review,Strin
 pub(crate) fn pending(runtime:&Runtime,name:&str)->Value {
     runtime.library.review.as_ref().filter(|review|review.result.is_none()&&review.created.elapsed()<Duration::from_secs(900)).map(|review|json!({
         "requestId":review.id,"purpose":review.selection.purpose,"limit":review.limit,"name":name,
-        "capabilityId":runtime.context.capability_id,"version":runtime.context.capability_version,
+        "capabilityId":runtime.context.capability_id,"version":runtime.context.capability_version,"kind":if review.artifact_types.is_some(){"artifact"}else{"document"},"mediaTypes":review.artifact_types,
     })).unwrap_or(Value::Null)
 }
 pub(crate) fn dispatch(state:&PlatformState,runtime:&mut Runtime,installed:&crate::capability_runtime::InstalledCapability,method:&str,input:&Value)->Result<Value,String> {
     let library=&mut runtime.library;let root=state.data_dir();let context=&runtime.context;
     let permission=if method.starts_with("documents.publish") {Some(CapabilityPermission::DocumentsPublish)}
+        else if method.starts_with("library.") && (if method=="library.begin" {input["kinds"]==json!(["artifact"])} else {library.review.as_ref().is_some_and(|r|r.artifact_types.is_some())}) {Some(CapabilityPermission::ArtifactsReadSelected)}
         else if method!="documents.open" {Some(CapabilityPermission::DocumentsReadSelected)}else{None};
-    if permission.is_some_and(|p|!installed.manifest.permissions.contains(&p)){return Err("PERMISSION_DENIED: required document permission missing".into());}
+    if permission.is_some_and(|p|!installed.manifest.permissions.contains(&p)){return Err("PERMISSION_DENIED: required Library permission missing".into());}
     if library.upload.as_ref().is_some_and(|u|u.updated.elapsed()>Duration::from_secs(30)){library.upload=None;}
     if library.read.as_ref().is_some_and(|r|r.created.elapsed()>Duration::from_secs(30)){library.read=None;}
     match method {
         "library.begin"=>{
             if input.as_object().is_none_or(|m|m.keys().any(|k|!["purpose","limit","kinds","mediaTypes"].contains(&k.as_str()))) {return Err("INVALID_INPUT: library selection".into());}
-            if input["kinds"]!=json!(["document"]) || input.get("mediaTypes").is_some_and(|types|*types!=json!(["text/markdown"])) {return Err("UNSUPPORTED_SERVICE: select Markdown documents".into());}
+            let artifact_types=if input["kinds"]==json!(["artifact"]) {
+                let types:Vec<String>=serde_json::from_value(input.get("mediaTypes").cloned().unwrap_or(json!([]))).map_err(|_|"INVALID_INPUT: artifact media types")?;
+                if types.len()>16 || types.iter().any(|t|t.is_empty()||t.len()>128) {return Err("INVALID_INPUT: artifact media types".into());} Some(types)
+            }else if input["kinds"]==json!(["document"]) && input.get("mediaTypes").is_none_or(|types|*types==json!(["text/markdown"])) {None}
+            else {return Err("UNSUPPORTED_SERVICE: select documents or artifacts separately".into());};
             if library.review.as_ref().is_some_and(|r|r.result.is_none()&&r.created.elapsed()<Duration::from_secs(900)){return Err("RESOURCE_BUSY: selection already pending".into());}
             let purpose=input["purpose"].as_str().ok_or("INVALID_INPUT: selection purpose")?.to_owned();
             let limit=input.get("limit").map_or(Some(1),Value::as_u64).filter(|n|(1..=50).contains(n)).ok_or("INVALID_INPUT: selection limit")? as usize;
             let id=crate::capability_authority::nonce()?;
             let selection=crate::document_selection::scoped(context.clone(),runtime.restored.clone(),id.clone(),purpose,limit)?;
-            library.review=Some(Review{id:id.clone(),selection,limit,created:Instant::now(),result:None});Ok(json!({"requestId":id}))
+            library.review=Some(Review{id:id.clone(),selection,limit,created:Instant::now(),artifact_types,result:None});Ok(json!({"requestId":id}))
         },
         "library.result"|"library.resultChunk"=>{
             let review=review(library,input)?;
@@ -46,7 +51,7 @@ pub(crate) fn dispatch(state:&PlatformState,runtime:&mut Runtime,installed:&crat
             match &review.result {
                 None=>Ok(json!({"status":"pending"})),Some(None)=>Ok(json!({"status":"dismissed"})),
                 Some(Some((grant,bytes)))=>{
-                    if crate::document_grants::revoked(root,&grant.id)?{return Err("PERMISSION_DENIED: document grant revoked".into());}
+                    if if review.artifact_types.is_some(){crate::artifact_access::revoked(root,grant["id"].as_str().unwrap())?}else{crate::document_grants::revoked(root,grant["id"].as_str().unwrap())?}{return Err("PERMISSION_DENIED: document grant revoked".into());}
                     if method=="library.resultChunk" {chunk(bytes,input)}else{Ok(json!({"status":"selected","bytes":bytes.len()}))}
                 },
             }
@@ -111,20 +116,32 @@ pub(crate) fn dispatch(state:&PlatformState,runtime:&mut Runtime,installed:&crat
         _=>Err("UNSUPPORTED_SERVICE: document operation unavailable".into()),
     }
 }
-pub(crate) fn confirm(runtimes:&Runtimes,state:&PlatformState,caller:&str,label:&str,id:&str,ids:Vec<String>)->Result<DocumentGrant,String> {
+pub(crate) fn confirm(runtimes:&Runtimes,state:&PlatformState,caller:&str,label:&str,id:&str,ids:Vec<String>)->Result<Value,String> {
     if caller!="main"{return Err("PERMISSION_DENIED: Host approval required".into());}
     let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let runtime=all.get_mut(label).ok_or("PERMISSION_DENIED: runtime removed")?;
     execution::admit(state,runtime)?;
     let review=review(&mut runtime.library,&json!({"requestId":id}))?;
     if matches!(review.result,Some(None)){return Err("PERMISSION_DENIED: selection dismissed".into());}
-    let grant=crate::document_selection::commit_scoped(state,&mut review.selection,&review.id,ids)?;
+    if review.created.elapsed()>=Duration::from_secs(900){return Err("PERMISSION_DENIED: selection expired".into());}
+    let grant=if let Some(types)=&review.artifact_types {
+        let ids:Vec<_>=ids.into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        if ids.is_empty()||ids.len()>review.limit{return Err("INVALID_INPUT: artifact selection size".into());}
+        let root=state.data_dir();let _data=crate::task_worker::data_lock(root)?.ok_or("RESOURCE_BUSY: user data changing")?;
+        state.with_isolated_context(&review.selection.context,|installed|{
+            if !installed.manifest.permissions.contains(&CapabilityPermission::ArtifactsReadSelected){return Err("PERMISSION_DENIED: artifact read permission".into());}
+            let _fence=crate::library_management::fence(root)?;let _library=crate::library_management::DATA_LOCK.lock().map_err(|_|"Library unavailable")?;
+            crate::user_data::ensure_restore_complete(root)?;
+            if crate::user_data::restored_id(root)?!=review.selection.restored{return Err("PERMISSION_DENIED: data restored during selection".into());}
+            serde_json::to_value(crate::artifact_access::grant(root,&review.selection.context,&review.selection.restored,&review.id,&review.selection.purpose,&ids,types)?).map_err(|e|e.to_string())
+        })?
+    }else{serde_json::to_value(crate::document_selection::commit_scoped(state,&mut review.selection,&review.id,ids)?).map_err(|e|e.to_string())?};
     let bytes=serde_json::to_vec(&grant).map_err(|_|"RESOURCE_UNAVAILABLE: grant")?;
     if bytes.len()>256*1024{return Err("RESOURCE_LIMIT: grant metadata exceeds 256 KiB".into());}
     review.result=Some(Some((grant.clone(),bytes)));Ok(grant)
 }
 #[tauri::command]
-pub fn isolated_library_confirm(view:tauri::Webview,state:tauri::State<'_,PlatformState>,runtimes:tauri::State<'_,Runtimes>,label:String,request_id:String,ids:Vec<String>)->Result<DocumentGrant,String> {
+pub fn isolated_library_confirm(view:tauri::Webview,state:tauri::State<'_,PlatformState>,runtimes:tauri::State<'_,Runtimes>,label:String,request_id:String,ids:Vec<String>)->Result<Value,String> {
     confirm(&runtimes,&state,view.label(),&label,&request_id,ids)
 }
 #[tauri::command]

@@ -4,6 +4,7 @@ import { mount } from '../../../examples/isolated-files/main.js'
 import '../../../src/app/global.css'
 const qa = { exported: [] as any[], allowExport: false, files: [] as any[], saved: [] as any[] }, storage = new Map()
 Object.assign(window, { qa, __TAURI_INTERNALS__: { invoke: async (command: string, args: any) => {
+  if (command === 'library_artifact_accesses') return []
   if (command === 'library_artifacts_list') return qa.files
   if (command === 'library_artifact_export') { qa.exported.push(args); return qa.allowExport }
   throw new Error(command)

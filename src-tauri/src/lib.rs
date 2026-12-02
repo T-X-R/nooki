@@ -24,6 +24,7 @@ pub mod capability_delegation;
 pub(crate) mod task_attachments;
 pub mod capability_runtime;
 pub mod artifact_store;
+mod artifact_access;
 mod passive_assets;
 pub mod capability_authority;
 pub mod capability_agent_runs;
@@ -757,6 +758,7 @@ pub fn run() {
     .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>| {
       if invoke.message.webview_ref().label().starts_with("capability-") {invoke.resolver.reject("PERMISSION_DENIED: use the isolated Host bridge");return true;}
       let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![
+      artifact_access::library_artifact_accesses, artifact_access::library_artifact_revoke,
       isolated_runtime::services::isolated_offer_details, isolated_runtime::services::isolated_offer_targets, isolated_runtime::services::isolated_offer_confirm, isolated_runtime::services::isolated_offer_dismiss, isolated_runtime::library::isolated_library_confirm, isolated_runtime::library::isolated_library_dismiss, isolated_runtime::library::isolated_document_take, isolated_runtime::isolated_page_visible,
       isolated_runtime::continuing::isolated_services_state, isolated_runtime::continuing::isolated_service_stop, isolated_runtime::continuing::isolated_service_review,
       isolated_runtime::execution::isolated_execution_open, isolated_runtime::execution::isolated_execution_checkpoint,

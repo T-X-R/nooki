@@ -271,7 +271,7 @@ mod tests {
         assert!(call("b","library.result",request.clone()).is_err());
         assert!(call("a","library.confirm",json!({"requestId":request_id,"ids":[source.id]})).is_err());
         assert!(library::confirm(&runtimes,&state,"capability-a","a",request_id,vec![source.id.clone()]).is_err());
-        let grant=library::confirm(&runtimes,&state,"main","a",request_id,vec![source.id.clone()]).unwrap();
+        let grant:crate::document_grants::DocumentGrant=serde_json::from_value(library::confirm(&runtimes,&state,"main","a",request_id,vec![source.id.clone()]).unwrap()).unwrap();
         assert!(grant.documents[0].content.is_none());
         assert_eq!(call("a","library.result",request.clone()).unwrap()["status"],"selected");
         assert!(call("b","documents.read",json!({"grantId":grant.id,"documentId":source.id})).is_err());

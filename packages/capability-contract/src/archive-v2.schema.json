@@ -84,7 +84,8 @@
           "conversations.handoff",
           "agents.run",
           "services.run",
-          "artifacts.publish"
+          "artifacts.publish",
+          "artifacts.read-selected"
         ]
       }
     },

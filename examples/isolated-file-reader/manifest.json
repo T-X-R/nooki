@@ -1,0 +1,8 @@
+{
+  "formatVersion": 2, "id": "example.isolated-file-reader", "name": "File reader", "version": "1.0.0",
+  "description": "Read a retained file selected in the Host Library, even after its creator is removed.",
+  "locales": { "zh": { "name": "文件阅读器", "description": "读取你从资料库选中的成果，无需安装原生成能力包。" } },
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.28.0",
+  "permissions": ["storage", "artifacts.read-selected"], "requiredServices": ["environment", "storage", "library", "artifacts"], "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css" } } }, "assets": {}
+}
