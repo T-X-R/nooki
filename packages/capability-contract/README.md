@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.26.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.27.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -908,8 +908,43 @@ the existing 128 MB backup limit. Staging is excluded from listing and backup.
 Open **Library → Generated files** to see metadata and export through the Host save dialog. Cancellation
 returns no success. Export verifies the exact stored revision and bytes, without depending on the
 producer's installation. Files and their revisions survive producer disable/removal and are included
-in user-data backup/restore. Dependent document assets and cross-package selected reads remain in R08/R09.
+in user-data backup/restore. Markdown image dependencies use the publication binding below; cross-package selected artifact reads remain in R09.
 
 The independent [Sound files example](../../examples/isolated-files/README.md), exported in the kit as
 `assets/isolated-files`, generates an original one-second WAV, persists its exact save intent, and
 retains it for Host export. It needs no Agent, network or account and does not play automatically.
+
+## Documents with retained images (Nooki 0.27.0)
+
+Isolated document publication accepts `dependencies`, mapping a placeholder name to a declared
+package asset. For example:
+
+```js
+await host.documents.publish({
+  key: 'report', title: 'Report', collectionKey: 'reports', collectionName: 'Reports',
+  documentDate: '2026-12-02', content: '# Report\n\n![Chart]({{asset:chart}})',
+  dependencies: { chart: 'assets/chart.png' },
+})
+```
+
+The native Host resolves names only against the caller's immutable package files under `assets/`.
+PNG, JPEG, WebP and GIF are supported; no SVG, script, external URL or filesystem path is resolved.
+Declare at most 16 images with 512 KiB combined raw bytes. Every declared image must have a matching
+`{{asset:name}}` placeholder; undeclared placeholders fail publication. Names contain 1–64 ASCII
+letters, digits, hyphens or underscores. The expanded document must fit the existing 2 MB limit;
+expansion is bounded before allocating replacement content.
+
+The Host embeds complete image bytes as raster data URLs before invoking the existing document
+writer. Missing images, disallowed types and size failures leave the previous document unchanged.
+The committed document, retained history, selected-source snapshots and backups carry the bytes
+inside their own content. No package directory or later dependency cleanup is involved. The Library
+editor and history/source renderer display supported raster data URLs and preserve them on edit.
+This binding uses `documents.publish`; it grants no access to another package's files or Host data.
+
+Binary output such as PPTX must embed its required media inside the file before artifact publication;
+the opaque binary publisher retains those complete bytes and does not infer external dependencies.
+The presentation generator milestone still owns creation of valid self-contained PPTX files.
+
+The independent [Illustrated report example](../../examples/isolated-report/README.md), exported as
+`assets/isolated-report`, generates an original PNG at build time and publishes a report with this
+binding. It uses only synthetic values, private draft storage and document publication.

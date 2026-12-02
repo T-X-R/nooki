@@ -30,6 +30,13 @@ fn smoke_artifact_retention(view:tauri::Webview,state:tauri::State<PlatformState
     if std::fs::read(&target).map_err(|e|e.to_string())?!=bytes{return Err("Export byte readback differs".into());}
     Ok(json!({"survivesProducerRemoval":true,"exportByteReadback":true,"bytes":bytes.len()}))
 }
+#[tauri::command]
+fn smoke_retained_document(view:tauri::Webview,state:tauri::State<PlatformState>)->Result<String,String> {
+    if view.label()!="main"{return Err("Host only".into());}
+    state.uninstall_capability("example.first")?;
+    if state.data_dir().join("installed-capabilities/example.first").exists(){return Err("Producer package files remain".into());}
+    Ok(app_lib::document_library::read_document(state.data_dir(),"example.first/reports/2026/12/retained-image")?.content)
+}
 fn archive(id:&str,peer:bool)->Vec<u8> {
     let mut manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic runtime check","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":["storage"],"requiredServices":["environment","storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"},"loop":{"entry":"loop.js"}}},"assets":{}});
     manifest["entries"]["commands"]=json!({"count":{"entry":"count.js","execution":"immediate","title":"Count","description":"Count text","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"effect":"read","confirmation":"never"},"loop":{"entry":"command-loop.js","execution":"immediate","title":"Loop","description":"Deadline check","inputSchema":{},"effect":"read","confirmation":"never"}});
@@ -47,6 +54,10 @@ fn archive(id:&str,peer:bool)->Vec<u8> {
         manifest["minPlatformVersion"]=json!("0.26.0");manifest["permissions"]=json!(["storage","artifacts.publish"]);manifest["requiredServices"]=json!(["environment","storage","artifacts"]);
         manifest["entries"]["pages"]["main"]["entry"]=json!("artifact-page.js");
         manifest["entries"]["pages"]["unused"]=json!({"entry":"main.js"});manifest["entries"]["pages"]["generator"]=json!({"entry":"generator.js"});
+    }
+    if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("dependencies") {
+        manifest["minPlatformVersion"]=json!("0.27.0");manifest["permissions"]=json!(["storage","documents.publish"]);manifest["requiredServices"]=json!(["environment","storage","documents"]);
+        manifest["entries"]["pages"]["main"]["entry"]=json!("dependency-page.js");manifest["entries"]["pages"]["unused"]=json!({"entry":"main.js"});manifest["assets"]=json!({"assets/chart.png":"image/png"});
     }
     let normal=format!(r#"export async function mount({{root,host}}) {{
       if(window.parent!==window || document.body.dataset.hostMarker || localStorage.getItem('scope')!==null) throw new Error('Host DOM or persistent WebKit state is visible');
@@ -72,6 +83,9 @@ fn archive(id:&str,peer:bool)->Vec<u8> {
     if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts") {
         for (name,bytes) in [("artifact-page.js",b"import{makeTone}from'/generator.js';export async function mount({root,host}){const input={title:'Native tone',fileName:'tone.wav',mediaType:'audio/wav'},bytes=makeTone(440),options={idempotencyKey:'tone-1',signal:new AbortController().signal};const a=await host.artifacts.publish(input,bytes,options);const b=await host.artifacts.publish(input,bytes,options);if(a.artifactId!==b.artifactId)throw new Error('Duplicate file');root.textContent='File retained'}".as_slice()),("generator.js",include_bytes!("../../examples/isolated-files/main.js").as_slice())] {zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(bytes).unwrap();}
     }
+    if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("dependencies") {
+        for (name,bytes) in [("dependency-page.js",b"export async function mount({root,host}){await host.documents.publish({key:'retained-image',title:'Retained report',collectionKey:'reports',collectionName:'Reports',documentDate:'2026-12-02',content:'![chart]({{asset:chart}})',dependencies:{chart:'assets/chart.png'}});root.textContent='Report retained'}".as_slice()),("assets/chart.png",include_bytes!("../../examples/isolated-report/assets/chart.png").as_slice())] {zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(bytes).unwrap();}
+    }
     zip.finish().unwrap().into_inner()
 }
 fn main() {
@@ -81,10 +95,10 @@ fn main() {
     state.activate_archive(&archive("example.first",false),None).unwrap();state.activate_archive(&archive("example.peer",true),None).unwrap();
     let mut context=tauri::generate_context!();context.config_mut().app.windows.clear();
     tauri::Builder::default().register_uri_scheme_protocol("nookismoke",|_,_|tauri::http::Response::builder().header("Content-Type","text/html").body(b"<!doctype html><html><body>Native runtime core test</body></html>".to_vec()).unwrap()).manage(state).manage(Runtimes::default()).manage(TestState{root,unguarded:AtomicUsize::new(0)})
-      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,isolated_runtime::execution::isolated_execution_open,isolated_runtime::execution::isolated_execution_checkpoint,isolated_runtime::continuing::isolated_services_state,isolated_runtime::continuing::isolated_service_review,isolated_runtime::continuing::isolated_service_stop,app_lib::artifact_store::library_artifacts_list,smoke_artifact_retention,unguarded,smoke_tasks,smoke_view_exists,smoke_finish];handler(invoke)})
+      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,isolated_runtime::execution::isolated_execution_open,isolated_runtime::execution::isolated_execution_checkpoint,isolated_runtime::continuing::isolated_services_state,isolated_runtime::continuing::isolated_service_review,isolated_runtime::continuing::isolated_service_stop,app_lib::artifact_store::library_artifacts_list,smoke_artifact_retention,smoke_retained_document,unguarded,smoke_tasks,smoke_view_exists,smoke_finish];handler(invoke)})
       .setup(|app| {
         let view=tauri::WebviewWindowBuilder::new(app,"main",tauri::WebviewUrl::External("nookismoke://localhost/index.html".parse().unwrap())).title("Nooki isolated page core test").inner_size(1000.0,700.0).incognito(true).build()?;
-        let initial=if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts"){include_str!("isolated_artifacts_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("services"){include_str!("isolated_services_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){include_str!("isolated_commands_smoke.js")}else{r#"
+        let initial=if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("dependencies"){include_str!("isolated_dependencies_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts"){include_str!("isolated_artifacts_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("services"){include_str!("isolated_services_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){include_str!("isolated_commands_smoke.js")}else{r#"
           setTimeout(async()=>{
             const invoke=(name,args)=>window.__TAURI_INTERNALS__.invoke(name,args);
             const sleep=ms=>new Promise(r=>setTimeout(r,ms));

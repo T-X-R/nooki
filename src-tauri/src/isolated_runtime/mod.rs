@@ -190,6 +190,38 @@ mod tests {
         runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),execution:None,continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
     }
     #[test]
+    fn published_images_survive_removal_and_old_revisions_keep_their_bytes() {
+        let _serial=SERIAL.lock().unwrap();
+        let root=std::env::temp_dir().join(format!("nooki-retained-images-{}",crate::capability_authority::nonce().unwrap()));
+        let state=PlatformState::load(root.clone()).unwrap();state.activate_archive(&archive("example.report",true),None).unwrap();
+        let runtimes=Runtimes::default();register(&runtimes,&state,"example.report","report");
+        let image=include_bytes!("../../../examples/isolated-report/assets/chart.png").to_vec();
+        runtimes.0.lock().unwrap().get_mut("report").unwrap().files.insert("assets/chart.png".into(),("image/png".into(),image.clone()));
+        let call=|method:&str,input:Value|runtimes.dispatch(&state,"report",&serde_json::to_vec(&json!({"method":method,"input":input})).unwrap());
+        let publish=|body:&str,path:&str|->Result<Value,String>{
+            call("documents.publishBegin",json!({"key":"report","title":"Report","collectionKey":"reports","collectionName":"Reports","documentDate":"2026-12-02","bytes":body.len(),"dependencies":{"chart":path}}))?;
+            for(n,bytes)in body.as_bytes().chunks(CHUNK_BYTES).enumerate(){call("documents.publishChunk",json!({"offset":n*CHUNK_BYTES,"hex":encode(bytes)}))?;}
+            call("documents.publishCommit",Value::Null)
+        };
+        let body="# Report\n\n![chart]({{asset:chart}})";let id="example.report/reports/2026/12/report";
+        assert!(publish(body,"assets/missing.png").unwrap_err().starts_with("RESOURCE_UNAVAILABLE"));
+        assert!(crate::document_library::list_documents(&root).unwrap().is_empty());
+        publish(body,"assets/chart.png").unwrap();
+        let before=crate::document_library::read_document(&root,id).unwrap();let original=format!("data:image/png;base64,{}",crate::passive_assets::base64(&image));
+        assert!(before.content.contains(&original));assert!(!before.content.contains("{{asset:"));
+        assert!(publish(body,"main.js").is_err());assert_eq!(crate::document_library::read_document(&root,id).unwrap(),before);
+        let huge=BTreeMap::from([("assets/huge.png".into(),("image/png".into(),vec![0;512*1024]))]);
+        assert!(crate::passive_assets::embed("{{asset:chart}}".repeat(100000),&BTreeMap::from([("chart".into(),"assets/huge.png".into())]),&huge).unwrap_err().starts_with("RESOURCE_LIMIT"));
+        let mut next_image=image.clone();next_image.push(0);
+        runtimes.0.lock().unwrap().get_mut("report").unwrap().files.insert("assets/chart.png".into(),("image/png".into(),next_image.clone()));
+        publish(body,"assets/chart.png").unwrap();state.uninstall_capability("example.report").unwrap();
+        let after=crate::document_library::read_document(&root,id).unwrap();assert!(after.content.contains(&crate::passive_assets::base64(&next_image)));
+        assert!(crate::library_management::history(&root,id).unwrap().iter().any(|old|old.content==before.content));
+        assert!(!root.join("installed-capabilities/example.report").exists());
+        let backup=crate::user_data::capture(&root,BTreeMap::new(),json!([])).unwrap();assert!(backup.files.values().any(|value|value.contains(&original)));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn native_caller_storage_and_revocation_form_one_persistent_path() {
         let _serial=SERIAL.lock().unwrap();
         let root=std::env::temp_dir().join(format!("nooki-isolated-core-{}",crate::capability_authority::nonce().unwrap()));

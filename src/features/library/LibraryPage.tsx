@@ -4,11 +4,9 @@ import { LibraryAccessDialog } from './LibraryAccessDialog.tsx'
 import { captureFolderAttachment, attachmentDocumentIds, type LibrarySelection } from '../conversation/library-folder-attachments.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { LibraryMarkdown } from './LibraryMarkdown.tsx'
 import { ArrowRightIcon, CheckIcon, ChevronRightIcon, Cross2Icon, DotsHorizontalIcon, ExclamationTriangleIcon, FileTextIcon, MagnifyingGlassIcon, ReloadIcon } from '@radix-ui/react-icons'
 import type { DocumentReference, SelectedDocument } from '../../../packages/capability-contract/src/index.ts'
-import { parseReferenceHref } from '../../../packages/capability-contract/src/references.ts'
 import type { InstalledCapability } from '../../platform/capability-host.ts'
 import { grantSelectedDocuments, readSourceReference } from '../../platform/document-grants.ts'
 import { changeLibrary, listLibraryDocuments, readLibraryDocument, searchLibraryContent, type LibraryDocument, type LibraryDocumentMetadata, type Organization } from '../../platform/document-library.ts'
@@ -28,12 +26,6 @@ import { LibraryDocumentEditor } from './LibraryDocumentEditor.tsx'
 import { startWindowDrag } from '../../app/window-drag.ts'
 import './library-folders.css'
 
-function LibraryMarkdown({ content, onDocument }: { content: string; onDocument(reference: DocumentReference): void }) {
-  return <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => {
-    const reference = parseReferenceHref(href ?? '')
-    return reference ? <a href={href} onClick={event => { event.preventDefault(); onDocument(reference) }}>{children}</a> : <a href={href}>{children}</a>
-  } }}>{content}</Markdown>
-}
 export function LibraryPage({ organization, organizationError, installed, target, onAddToConversation, onOpenCapability, onDocument, onOpenCommand }: { organization: Organization; organizationError: string; installed: InstalledCapability[]; target: DocumentReference | null; onAddToConversation(selection: LibrarySelection): void; onOpenCapability(id: string): void; onDocument(reference: DocumentReference): void; onOpenCommand(): void }) {
   const { t } = useTranslation()
   const { language } = useWorkbench()

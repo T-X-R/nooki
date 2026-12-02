@@ -24,6 +24,7 @@ pub mod capability_delegation;
 pub(crate) mod task_attachments;
 pub mod capability_runtime;
 pub mod artifact_store;
+mod passive_assets;
 pub mod capability_authority;
 pub mod capability_agent_runs;
 pub mod capability_agent_review;

@@ -102,7 +102,7 @@ export async function createIsolatedHost(call = request) {
       return operation
     },
     publish(document) {
-      const { content, ...metadata } = document
+      const { content, ...metadata } = JSON.parse(JSON.stringify(document))
       if (typeof content !== 'string') return Promise.reject(new Error('INVALID_INPUT: publication content'))
       const bytes = encoder.encode(content)
       if (bytes.length > 2000000) return Promise.reject(new Error('RESOURCE_LIMIT: publication exceeds 2 MB'))

@@ -1,0 +1,8 @@
+{
+  "formatVersion": 2, "id": "example.isolated-report", "name": "Illustrated report", "version": "1.0.0",
+  "description": "Publish a report with an image retained after package removal.",
+  "locales": { "zh": { "name": "带图报告", "description": "发布带图报告，卸载能力后图片仍可显示。" } },
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.27.0",
+  "permissions": ["storage", "documents.publish"], "requiredServices": ["environment", "storage", "documents"], "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css" } } }, "assets": { "assets/chart.png": "image/png" }
+}

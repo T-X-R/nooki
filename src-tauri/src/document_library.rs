@@ -5,7 +5,7 @@ use crate::library_management::{self, DATA_LOCK};
 use std::{fs, path::Path};
 
 const LIBRARY_DIR: &str = "document-library";
-const MAX_DOCUMENT_BYTES: usize = 2_000_000;
+pub(crate) const MAX_DOCUMENT_BYTES: usize = 2_000_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

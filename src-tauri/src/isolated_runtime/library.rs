@@ -6,7 +6,7 @@ const DOCUMENT_BYTES:usize=2_000_000;
 pub(crate) struct Library {review:Option<Review>,read:Option<Read>,upload:Option<Upload>,pub(crate) navigation:Option<Value>}
 struct Review {id:String,selection:Selection,limit:usize,created:Instant,result:Option<Option<(DocumentGrant,Vec<u8>)>>}
 struct Read {id:String,grant:String,bytes:Vec<u8>,created:Instant}
-struct Upload {document:DocumentPublication,bytes:usize,data:Vec<u8>,updated:Instant}
+struct Upload {dependencies:BTreeMap<String,String>,document:DocumentPublication,bytes:usize,data:Vec<u8>,updated:Instant}
 fn string<'a>(input:&'a Value,name:&str)->Result<&'a str,String> {input[name].as_str().filter(|value|!value.is_empty()&&value.len()<=1024).ok_or(format!("INVALID_INPUT: {name}"))}
 fn chunk(bytes:&[u8],input:&Value)->Result<Value,String> {
     let offset=input["offset"].as_u64().filter(|n|*n<=bytes.len() as u64).ok_or("INVALID_INPUT: chunk offset")? as usize;
@@ -68,11 +68,13 @@ pub(crate) fn dispatch(state:&PlatformState,runtime:&mut Runtime,installed:&crat
         "documents.readClose"=>{if library.read.as_ref().is_some_and(|r|Some(r.id.as_str())==input["id"].as_str()){library.read=None;}Ok(Value::Null)},
         "documents.publishBegin"=>{
             if library.upload.is_some(){return Err("RESOURCE_BUSY: publication already pending".into());}
-            if input.as_object().is_none_or(|m|m.keys().any(|k|!["key","title","collectionKey","collectionName","documentDate","bytes"].contains(&k.as_str()))) {return Err("INVALID_INPUT: publication metadata; activity is not available in this adapter".into());}
+            if input.as_object().is_none_or(|m|m.keys().any(|k|!["key","title","collectionKey","collectionName","documentDate","bytes","dependencies"].contains(&k.as_str()))) {return Err("INVALID_INPUT: publication metadata; activity is not available in this adapter".into());}
             let bytes=input["bytes"].as_u64().filter(|n|*n>0&&*n<=DOCUMENT_BYTES as u64).ok_or("RESOURCE_LIMIT: publication exceeds 2 MB")? as usize;
+            let dependencies:BTreeMap<String,String>=serde_json::from_value(input.get("dependencies").cloned().unwrap_or(json!({}))).map_err(|_|"INVALID_INPUT: publication dependencies")?;
+            if dependencies.len()>16{return Err("RESOURCE_LIMIT: publication dependencies".into());}
             let mut metadata=input.clone();metadata["content"]=json!("");
             let document=serde_json::from_value(metadata).map_err(|_|"INVALID_INPUT: publication metadata")?;
-            library.upload=Some(Upload{document,bytes,data:Vec::with_capacity(bytes),updated:Instant::now()});Ok(Value::Null)
+            library.upload=Some(Upload{dependencies,document,bytes,data:Vec::with_capacity(bytes),updated:Instant::now()});Ok(Value::Null)
         },
         "documents.publishChunk"=>{
             let upload=library.upload.as_mut().ok_or("CONFLICT: publication missing")?;
@@ -85,6 +87,7 @@ pub(crate) fn dispatch(state:&PlatformState,runtime:&mut Runtime,installed:&crat
             let mut upload=library.upload.take().ok_or("CONFLICT: publication missing")?;
             if upload.data.len()!=upload.bytes{return Err("INVALID_INPUT: incomplete publication".into());}
             upload.document.content=String::from_utf8(upload.data).map_err(|_|"INVALID_INPUT: publication must be UTF-8")?;
+            upload.document.content=crate::passive_assets::embed(upload.document.content,&upload.dependencies,&runtime.files)?;
             crate::document_library::publish_unlocked(root,&context.capability_id,&installed.manifest.name,upload.document)
                 .map_err(|_|"OUTCOME_UNKNOWN: publication did not receive a durable acknowledgement".to_string())?;
             Ok(Value::Null)

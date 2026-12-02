@@ -118,3 +118,11 @@ The Host owns complete file commits and Library export; never supply a filesyste
 claim that a returned reference grants another package access. Respect the 16 MiB file limit and
 supported passive types. Dependent publication assets and selected cross-package reads are separate
 milestones. Preview mocks do not establish native retention or export.
+
+For Markdown reports with bundled images on Nooki 0.27.0+, use the isolated publication's
+`dependencies: { chart: 'assets/chart.png' }` and `![Chart]({{asset:chart}})` placeholder. Declare the
+file in manifest assets. The Host embeds supported raster bytes before committing the document;
+missing/disallowed images or expanded-size failures publish no new revision. Keep combined raw
+images within 512 KiB and the expanded document within 2 MB. Use `assets/isolated-report` and run its
+`create-chart.mjs` before checking/packing. Binary outputs must be self-contained (for example, embed
+PPTX media in its archive); do not leave published work dependent on an installed package directory.

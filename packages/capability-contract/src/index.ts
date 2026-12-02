@@ -376,7 +376,8 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
   artifacts: CapabilityArtifacts
   services: CapabilityServices
   documents: Pick<CapabilityHost['documents'], 'readSelected'> & {
-    publish(document: Omit<DocumentPublication, 'activity'>): Promise<void>
+    /** Bundle-relative raster images replace {{asset:name}} before the complete document is retained. */
+    publish(document: Omit<DocumentPublication, 'activity'> & { dependencies?: Record<string, string> }): Promise<void>
     open(reference: DocumentReference): Promise<void>
   }
 }

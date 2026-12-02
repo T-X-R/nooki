@@ -24,6 +24,44 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Self-contained illustrated reports — 0.27.0 development/core tests (R08):** isolated document
+publication accepts named package-image dependencies and `{{asset:name}}` placeholders. The native
+Host resolves only declared package files under `assets/`, validates raster type/count/size, and
+embeds the complete bytes before calling the existing document writer. Missing/disallowed images,
+undeclared placeholders and oversized expansion fail before a new document revision is published.
+The SDK snapshots dependency declarations before queuing work. This reuses `documents.publish` and
+adds no access to other packages or arbitrary Host paths/URLs.
+
+Images are part of the committed content, so current documents, retained history, selected-source
+snapshots and backups keep their own bytes without a separate cleanup graph. The Library editor and
+history/source renderer display safe raster data URLs; editing preserves them. SVG/HTML data URLs
+are not enabled. There are at most 16 images / 512 KiB combined raw bytes, and expanded content remains
+within the existing 2 MB document limit. Binary generators must embed required media in their own
+complete files before R07 artifact publication; valid self-contained PPTX generation remains R13.
+
+The independent [Illustrated report package](../examples/isolated-report/README.md) publishes an
+original PNG chart and editable report using synthetic values. Contract/kit 0.25.0 include its source
+and image generator. The independent exported kit at `/tmp/nooki-dependencies-kit-tY2ujo/report` checks
+and creates `docs/local/isolated-report/example.isolated-report-1.0.0.capability.zip` (ignored; not
+installed in a user profile).
+
+Core evidence: one native publication case verifies failed dependency resolution leaves no output or
+preserves the previous revision, bounded expansion, retained old/current images after producer removal
+and backup inclusion. Two focused SDK/render-policy tests and four kit/packer cases pass. A browser
+flow exercises the actual Library history and rich editor: embedded PNG decoding, image preservation
+on edit and rejected SVG data rendering. The production native smoke publishes through the actual
+isolated SDK, deletes the producer archive and decodes the retained PNG in WebKit afterward. No Agent,
+network service or personal data is used. Logs:
+`/tmp/nooki-dependencies-{core,sdk,kit,ui,native-smoke}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass
+for installed Nooki 0.27.0. Native release compilation: 46.60s; bundle: 698.20 MiB. Installed
+executable SHA-256: `3ed23c270c8c3e21209dee49420a62c218480e17d5f447f0716106b8608c71d0`.
+Build/install logs: `/tmp/nooki-dependencies-desktop-{build,install}.log`. Full installed
+reference-package acceptance stays in the final pass.
+Next: R09 recipient-scoped selection/read access to retained artifacts, followed by editor reopening,
+private-data migration and the remaining music/PPT/game flows. No remaining scope is removed.
+
 **Retained file output — 0.26.0 development/core tests (R07):** isolated packages publish complete
 binary content into the Host Library through permission-checked, bounded transfer handles. The SDK
 captures input/bytes, serializes 16 KiB chunks, supports cancellation before commit and releases the
@@ -1954,7 +1992,10 @@ artifact; export can be cancelled without false success and original bytes survi
 Library artifact presentation, artifact storage/export tests.
 **Verification:** V-D plus new binary/partial-transfer tests and V-N with independent file-byte checks.
 
-### [ ] R08 — Retain a published output's passive dependencies
+### [x] R08 — Retain a published output's passive dependencies
+
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.27.0 entry above. Raster
+document dependencies are embedded atomically; self-contained binary generation remains with R13.
 
 **Depends on:** R07. **Size:** M.
 **Deliver:** Publication dependency declarations with embed/copy resolution and atomic retention.
