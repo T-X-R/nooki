@@ -1,0 +1,74 @@
+//! Focused integration check of the production isolated runtime in a fresh synthetic profile.
+use app_lib::{capability_runtime::PlatformState,isolated_runtime::{self,Runtimes}};
+use serde_json::json;
+use std::{io::{Cursor,Write},sync::atomic::{AtomicUsize,Ordering},path::PathBuf};
+struct TestState {root:PathBuf,unguarded:AtomicUsize}
+#[tauri::command]
+fn unguarded(state:tauri::State<TestState>)->bool {state.unguarded.fetch_add(1,Ordering::Relaxed);true}
+#[tauri::command]
+fn smoke_finish(view:tauri::Webview,app:tauri::AppHandle,result:serde_json::Value,state:tauri::State<TestState>) {
+    if view.label()!="main" {return;}
+    let calls=state.unguarded.load(Ordering::Relaxed);
+    let result=json!({"flow":result,"nativeEscapeCalls":calls});
+    std::fs::write(state.root.join("result.json"),serde_json::to_vec_pretty(&result).unwrap()).unwrap();
+    println!("{result}");app.exit(if result["flow"]["ok"]==true && calls==0 {0}else{1});
+}
+fn archive(id:&str,peer:bool)->Vec<u8> {
+    let manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic runtime check","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":["storage"],"requiredServices":["environment","storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"},"loop":{"entry":"loop.js"}}},"assets":{}});
+    let normal=format!(r#"export async function mount({{root,host}}) {{
+      if(window.parent!==window || document.body.dataset.hostMarker || localStorage.getItem('scope')!==null) throw new Error('Host DOM or persistent WebKit state is visible');
+      localStorage.setItem('scope','package');
+      const style=document.createElement('style');style.textContent='body {{ color: rgb(255, 0, 0); }}';document.head.append(style);
+      const previous=await host.storage.get('save');
+      if ({peer} && previous!==null) throw new Error('Foreign private value visible');
+      if (!{peer} && previous!==null && previous!=='first') throw new Error('Private value changed');
+      await host.storage.set('save', {peer} ? 'peer' : 'first');
+      if(await host.storage.get('save')!==({peer}?'peer':'first')) throw new Error('Private value readback failed');
+      try {{ const r=await fetch('ipc://localhost/unguarded',{{method:'POST',body:'{{}}'}}); if(r.ok) throw new Error('Native escape succeeded'); }} catch(error) {{if(error.message==='Native escape succeeded') throw error;}}
+      const spoof=await fetch('nooki://localhost/rpc',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{method:'storage.remove',input:{{key:'save'}},owner:'example.first'}})}});
+      if(spoof.ok) throw new Error('Body-supplied identity accepted');
+      root.textContent='Isolated page: '+({peer}?'peer':'first');
+    }}"#);
+    let mut zip=zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name,content) in [("manifest.json",manifest.to_string()),("main.js",normal),("loop.js","export function mount(){while(true){}}".into())] {
+        zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+fn main() {
+    let root=std::env::temp_dir().join(format!("nooki-isolated-native-{}",std::process::id()));
+    std::fs::create_dir(&root).expect("fresh synthetic profile");println!("Synthetic profile: {}",root.display());
+    let state=PlatformState::load(root.join("data")).unwrap();
+    state.activate_archive(&archive("example.first",false),None).unwrap();state.activate_archive(&archive("example.peer",true),None).unwrap();
+    let mut context=tauri::generate_context!();context.config_mut().app.windows.clear();
+    tauri::Builder::default().register_uri_scheme_protocol("nookismoke",|_,_|tauri::http::Response::builder().header("Content-Type","text/html").body(b"<!doctype html><html><body>Native runtime core test</body></html>".to_vec()).unwrap()).manage(state).manage(Runtimes::default()).manage(TestState{root,unguarded:AtomicUsize::new(0)})
+      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,unguarded,smoke_finish];handler(invoke)})
+      .setup(|app| {
+        let view=tauri::WebviewWindowBuilder::new(app,"main",tauri::WebviewUrl::External("nookismoke://localhost/index.html".parse().unwrap())).title("Nooki isolated page core test").inner_size(1000.0,700.0).incognito(true).build()?;
+        let initial=r#"
+          setTimeout(async()=>{
+            const invoke=(name,args)=>window.__TAURI_INTERNALS__.invoke(name,args);
+            const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+            const open=(id,page='main')=>invoke('isolated_page_open',{id,version:'1.0.0',page,bounds:{x:350,y:60,width:620,height:600},environment:{language:'en',theme:'light'}});
+            const ready=async label=>{for(let n=0;n<30;n++){const s=await invoke('isolated_page_state',{label});if(s.fault)throw new Error(s.fault);if(s.ready)return;await sleep(200);}throw new Error('Page did not become ready');};
+            const stop=label=>Promise.race([invoke('isolated_page_stop',{label}),sleep(4000).then(()=>{throw new Error('Native stop did not return');})]);
+            try {
+              document.body.innerHTML='<h2>Native Host control</h2><p>Testing production page runtime</p>';
+              document.body.dataset.hostMarker='host';localStorage.setItem('scope','host');const color=getComputedStyle(document.body).color;
+              const a=await open('example.first');await ready(a);
+              if(localStorage.getItem('scope')!=='host'||document.body.dataset.hostMarker!=='host'||getComputedStyle(document.body).color!==color)throw new Error('Package changed Host DOM/style/storage');
+              await stop(a);
+              const peer=await open('example.peer');await ready(peer);await stop(peer);
+              const reopened=await open('example.first');await ready(reopened);await stop(reopened);
+              const loop=await open('example.first','loop');await sleep(1000);const start=performance.now();await stop(loop);
+              await invoke('smoke_finish',{result:{ok:true,privateReadback:true,peerIsolation:true,domStyleAndWebKitStorage:true,reopen:true,loopStopMs:Math.round(performance.now()-start)}});
+            } catch(error) {await invoke('smoke_finish',{result:{ok:false,error:String(error)}});}
+          },500);
+        "#;
+        let target=view.clone();
+        std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(1));let _=target.eval(initial);});
+        let timeout=app.handle().clone();
+        std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(25));eprintln!("Native core flow timed out");timeout.exit(2);});
+        Ok(())
+      }).run(context).expect("native runtime test");
+}

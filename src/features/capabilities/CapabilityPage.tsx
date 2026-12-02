@@ -1,6 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { createCapabilityHost, releaseCapabilityHost, type CapabilityHost } from '../../platform/capability-host.ts'
-import type { CapabilityModule } from '../../platform/capability-runtime.ts'
+import { getRuntimeInstalledCapability, type CapabilityModule } from '../../platform/capability-runtime.ts'
+import { IsolatedCapabilityPage } from './IsolatedCapabilityPage.tsx'
 import type { Language } from '../../shared/i18n.ts'
 
 export class CapabilityErrorBoundary extends Component<{ children: ReactNode; onBack(): void; language: Language }, { error: string | null }> {
@@ -12,6 +13,11 @@ export class CapabilityErrorBoundary extends Component<{ children: ReactNode; on
 }
 
 export function CapabilityPage({ module }: { module: CapabilityModule }) {
+  const installed = getRuntimeInstalledCapability(module.manifest.id)
+  return installed?.archive ? <IsolatedCapabilityPage installed={installed} /> : <LegacyCapabilityPage module={module} />
+}
+
+function LegacyCapabilityPage({ module }: { module: CapabilityModule }) {
   const Page = module.Page
   const [scope, setScope] = useState<{ module: CapabilityModule; host: CapabilityHost }>()
   useEffect(() => {

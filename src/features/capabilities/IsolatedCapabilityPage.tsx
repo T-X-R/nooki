@@ -1,0 +1,62 @@
+import { useEffect, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import type { InstalledCapability } from '../../../packages/capability-contract/src/index.ts'
+
+function environment() {
+  return { language: document.documentElement.lang.startsWith('en') ? 'en' : 'zh', theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' }
+}
+export function IsolatedCapabilityPage({ installed }: { installed: InstalledCapability }) {
+  const pages = Object.keys(installed.archive?.manifest.entries.pages ?? {})
+  const [page, setPage] = useState(pages[0] ?? '')
+  const [attempt, setAttempt] = useState(0)
+  const [stopped, setStopped] = useState(false)
+  const [status, setStatus] = useState('')
+  const [fault, setFault] = useState('')
+  const region = useRef<HTMLDivElement>(null)
+  const current = useRef<Promise<string> | null>(null)
+  const zh = environment().language === 'zh'
+  useEffect(() => {
+    if (!page || stopped || !region.current) return
+    let disposed = false, observing = false
+    const bounds = () => { const rect = region.current!.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }
+    setFault(''); setStatus(zh ? '正在打开…' : 'Opening…')
+    // Serialize React cleanup/reopen so a late create response cannot leave a detached native view.
+    const previous = current.current
+    const opening = (async () => {
+      if (previous) await previous.then(label => invoke('isolated_page_stop', { label })).catch(() => {})
+      if (disposed) throw new Error('Page opening cancelled')
+      return invoke<string>('isolated_page_open', { id: installed.manifest.id, version: installed.manifest.version, page, bounds: bounds(), environment: environment() })
+    })()
+    current.current = opening
+    opening.catch(error => { if (!disposed) { setFault(String(error)); setStatus('') } })
+    const change = () => { if (!disposed) void opening.then(label => invoke('isolated_page_change', { label, bounds: bounds(), environment: environment() })).catch(() => {}) }
+    const resize = new ResizeObserver(change); resize.observe(region.current)
+    const preferences = new MutationObserver(change); preferences.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'data-theme'] })
+    window.addEventListener('resize', change)
+    const timer = setInterval(async () => {
+      if (disposed || observing) return
+      observing = true
+      try {
+        const label = await opening
+        const state = await invoke<{ ready: boolean; fault: string | null; unresponsive: boolean }>('isolated_page_state', { label })
+        if (!disposed) { setStatus(state.unresponsive ? (zh ? '页面暂无响应，可停止后重开' : 'Page is unresponsive; stop and reopen it') : state.ready ? '' : zh ? '页面运行中，可随时停止' : 'Page running; Stop remains available'); if (state.fault) setFault(state.fault) }
+      } catch (error) { if (!disposed) setFault(String(error)) }
+      finally { observing = false }
+    }, 1000)
+    return () => {
+      disposed = true; clearInterval(timer); resize.disconnect(); preferences.disconnect(); window.removeEventListener('resize', change)
+      void opening.then(label => invoke('isolated_page_stop', { label })).catch(() => {})
+    }
+  }, [installed.manifest.id, installed.manifest.version, page, attempt, stopped])
+  if (!pages.length) return <div className="content-column"><p>{zh ? '此包没有页面入口。命令与持续服务入口将在对应功能接通后使用。' : 'This package has no page. Command and service entry points require their runtime support.'}</p></div>
+  return <section style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 400 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 20px', flexShrink: 0 }}>
+      <strong>{installed.manifest.locales?.[zh ? 'zh' : 'en']?.name ?? installed.manifest.name}</strong>
+      {pages.length > 1 && <select aria-label={zh ? '页面' : 'Page'} value={page} onChange={event => setPage(event.target.value)}>{pages.map(id => <option key={id}>{id}</option>)}</select>}
+      <span role="status" style={{ flex: 1 }}>{status}</span>
+      {stopped ? <button className="primary-button" onClick={() => { setStopped(false); setAttempt(value => value + 1) }}>{zh ? '重新打开' : 'Reopen'}</button> : <button className="secondary-button" onClick={() => { void current.current?.then(label => invoke('isolated_page_stop', { label })).then(() => { setStopped(true); setStatus(zh ? '页面已停止' : 'Page stopped') }).catch(error => setFault(String(error))) }}>{zh ? '停止页面' : 'Stop page'}</button>}
+    </div>
+    {fault && <p role="alert" style={{ margin: '0 20px 12px' }}>{fault}</p>}
+    <div ref={region} style={{ flex: 1, minHeight: 300, position: 'relative' }} />
+  </section>
+}

@@ -6,7 +6,7 @@ export type AiInvocationResult = {
   output: string
 }
 
-export type CapabilityEntrypoint = 'page' | 'command' | 'job'
+export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
 export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
@@ -39,6 +39,7 @@ export type InstalledCapability = {
   enabled: boolean
   packageVersion?: string
   previousPackageVersion?: string
+  archive?: { formatVersion: 2; manifest: ArchiveManifestV2; archiveSha256: string }
 }
 
 export type TaskStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
@@ -346,4 +347,10 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
     services?: Record<string, ArchiveEntry>
   }
   assets: Record<string, string>
+}
+
+/** Services currently available inside the independent format-2 view. */
+export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage'>
+export type IsolatedPage = {
+  mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown> }): void | Promise<void>
 }

@@ -42,6 +42,7 @@ pub mod native_background;
 pub mod user_data;
 pub mod package_installer;
 pub mod package_v2;
+pub mod isolated_runtime;
 pub mod task_execution;
 pub mod developer_integration;
 pub mod skill_pool;
@@ -188,19 +189,23 @@ fn list_capabilities(
 
 #[tauri::command]
 fn set_capability_enabled(
+  app: tauri::AppHandle,
   id: String,
   enabled: bool,
   state: tauri::State<'_, PlatformState>,
 ) -> Result<(), String> {
-  state.set_capability_enabled(&id, enabled)
+  state.set_capability_enabled(&id, enabled)?;
+  isolated_runtime::stop_package(&app,&id)
 }
 
 #[tauri::command]
 fn uninstall_capability(
+  app: tauri::AppHandle,
   id: String,
   state: tauri::State<'_, PlatformState>,
 ) -> Result<(), String> {
-  state.uninstall_capability(&id)
+  state.uninstall_capability(&id)?;
+  isolated_runtime::stop_package(&app,&id)
 }
 
 #[tauri::command]
@@ -617,14 +622,21 @@ fn capability_broker_respond(id: String, response: serde_json::Value, bridge: ta
 #[tauri::command]
 fn capability_package_inspect(bytes: Vec<u8>) -> Result<serde_json::Value, String> {
   match package_v2::format(&bytes)? {
-    2=>serde_json::to_value(package_v2::inspect(&bytes)?).map_err(|e|e.to_string()),
+    2=>{
+      let mut inspection=serde_json::to_value(package_v2::inspect(&bytes)?).map_err(|e|e.to_string())?;
+      let availability=isolated_runtime::availability();
+      inspection["activationAvailable"]=serde_json::json!(availability.is_ok());
+      inspection["activationReason"]=serde_json::json!(availability.err().unwrap_or_default());
+      Ok(inspection)
+    },
     _=>serde_json::to_value(package_installer::inspect_archive(&bytes)?).map_err(|e|e.to_string()),
   }
 }
 
 #[tauri::command]
 fn capability_package_install(bytes: Vec<u8>, expected_version: Option<String>, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
-  state.activate_package(package_installer::inspect_archive(&bytes)?, expected_version, false)
+  if package_v2::format(&bytes)?==2 {isolated_runtime::availability()?;state.activate_archive(&bytes,expected_version)}
+  else {state.activate_package(package_installer::inspect_archive(&bytes)?, expected_version, false)}
 }
 
 #[tauri::command]
@@ -671,6 +683,7 @@ pub fn run() {
       let platform_state = PlatformState::load(data_dir)
         .map_err(std::io::Error::other)?;
       app.manage(platform_state);
+      app.manage(isolated_runtime::Runtimes::default());
       let agent_owner=app.path().resource_dir().map_err(|e|e.to_string())
         .and_then(|resources|capability_agent_component::settings(&resources,&codex_home()));
       let agent_owner=match agent_owner {
@@ -712,6 +725,12 @@ pub fn run() {
       }
       Ok(())
     })
+    .on_page_load(|view,payload| {
+      if view.label()=="main" && payload.event()==tauri::webview::PageLoadEvent::Started
+        && view.app_handle().try_state::<isolated_runtime::Runtimes>().is_some() {
+        let _=isolated_runtime::stop_all(view.app_handle());
+      }
+    })
     .on_window_event(|window, event| {
       if window.label() == "main" {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -721,7 +740,10 @@ pub fn run() {
         desktop_pet::collapse(window.app_handle());
       }
     })
-    .invoke_handler(tauri::generate_handler![
+    .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>| {
+      if invoke.message.webview_ref().label().starts_with("capability-") {invoke.resolver.reject("PERMISSION_DENIED: use the isolated Host bridge");return true;}
+      let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![
+      isolated_runtime::isolated_page_open, isolated_runtime::isolated_page_change, isolated_runtime::isolated_page_state, isolated_runtime::isolated_page_stop,
       app_update::app_update_check, app_update::app_update_install,
       desktop_pet::desktop_pet_preferences, desktop_pet::desktop_pet_set_enabled, desktop_pet::desktop_pet_appearance,
       desktop_pet::desktop_pet_ready, desktop_pet::desktop_pet_snapshot, desktop_pet::desktop_pet_expand, desktop_pet::desktop_pet_save_position,
@@ -792,7 +814,7 @@ pub fn run() {
       library_search_content,
       library_list_documents,
       library_read_document,
-    ])
+    ]; handler(invoke) })
     .build(context)
     .expect("error while building tauri application")
     .run(|app, event| {

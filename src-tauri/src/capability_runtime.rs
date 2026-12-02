@@ -45,6 +45,7 @@ pub enum CapabilityEntrypoint {
   Command,
   Widget,
   Job,
+  Service,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -84,6 +85,8 @@ pub struct InstalledCapability {
   pub package_version: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub previous_package_version: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub archive: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -262,6 +265,7 @@ impl PlatformState {
       enabled: true,
       package_version: None,
       previous_package_version: None,
+      archive: None,
     };
     let mut next = registry.clone();
     next.capabilities.push(installed.clone());
@@ -377,6 +381,7 @@ impl PlatformState {
       return Err("能力版本已改变，请重新检查安装包".into());
     }
     if let Some(previous) = previous {
+      if previous.archive.is_some() {return Err("UNSUPPORTED_SERVICE: format-2 updates require the transactional updater".into());}
       if rollback {
         if previous.previous_package_version.as_ref() != Some(&package.manifest.version) { return Err("没有可回退的版本".into()); }
       } else if semver::Version::parse(&package.manifest.version).map_err(|_| "版本无效")?
@@ -389,6 +394,7 @@ impl PlatformState {
       enabled: previous.map(|item| item.enabled).unwrap_or(true),
       package_version: Some(package.manifest.version.clone()),
       previous_package_version: previous.and_then(|item| item.package_version.clone()),
+      archive: None,
     };
     // Write the immutable package before switching the registry pointer. If
     // either write fails, the previous registry remains authoritative.
@@ -404,6 +410,71 @@ impl PlatformState {
     next.capabilities.push(installed.clone());
     self.commit_registry(&mut registry, next, &installed.manifest.id)?;
     Ok(installed)
+  }
+
+  pub fn activate_archive(&self, bytes: &[u8], expected: Option<String>) -> Result<InstalledCapability, String> {
+    let inspection = crate::package_v2::inspect(bytes)?;
+    let mut display = inspection.manifest.clone();
+    let entries = display["entries"].as_object().unwrap().keys().map(|kind| match kind.as_str() {
+      "pages" => "page", "commands" => "command", "jobs" => "job", _ => "service",
+    }).collect::<Vec<_>>();
+    display["entrypoints"] = serde_json::json!(entries);
+    let manifest: CapabilityManifest = serde_json::from_value(display).map_err(|_| "INVALID_INPUT: invalid archive metadata")?;
+    validate_manifest(&manifest)?;
+    let mut registry = self.registry.write().map_err(|_| "RESOURCE_UNAVAILABLE: registry")?;
+    if expected.is_some() || registry.capabilities.iter().any(|item| item.manifest.id == manifest.id) {
+      return Err("UNSUPPORTED_SERVICE: format-2 updates require the transactional updater".into());
+    }
+    let path = self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(&manifest.id).join(format!("{}.capability.zip", manifest.version));
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e|e.to_string())?;
+    if path.exists() {
+      if fs::read(&path).map_err(|e|e.to_string())? != bytes { return Err("CONFLICT: immutable package version differs".into()); }
+    } else {
+      use std::io::Write;
+      let staging = path.with_extension("pending");
+      let mut file = fs::File::create(&staging).map_err(|e|e.to_string())?;
+      file.write_all(bytes).and_then(|_|file.sync_all()).map_err(|e|e.to_string())?;
+      fs::rename(staging, &path).map_err(|e|e.to_string())?;
+      fs::File::open(path.parent().unwrap()).and_then(|dir|dir.sync_all()).map_err(|e|e.to_string())?;
+    }
+    let installed = InstalledCapability { package_version:Some(manifest.version.clone()), manifest,
+      enabled:true, previous_package_version:None, archive:Some(serde_json::json!({"formatVersion":2,"manifest":inspection.manifest,"archiveSha256":inspection.archive_sha256})) };
+    let mut next = registry.clone(); next.capabilities.push(installed.clone());
+    self.commit_registry(&mut registry, next, &installed.manifest.id)?;
+    Ok(installed)
+  }
+
+  pub fn isolated_context(&self, id:&str, version:&str) -> Result<crate::capability_authority::InvocationContext,String> {
+    let _fence = crate::capability_authority::fence(&self.data_dir)?;
+    let registry = load_registry(&self.data_dir)?;
+    let item = registry.capabilities.iter().find(|item|item.manifest.id==id && item.manifest.version==version && item.enabled && item.archive.is_some())
+      .ok_or("PERMISSION_DENIED: isolated installation unavailable")?;
+    Ok(crate::capability_authority::InvocationContext { capability_id:item.manifest.id.clone(), capability_version:item.manifest.version.clone(),
+      generation:registry.generations.get(id).cloned().ok_or("PERMISSION_DENIED: installation generation missing")? })
+  }
+
+  pub fn with_isolated_context<T>(&self, context:&crate::capability_authority::InvocationContext,
+    effect:impl FnOnce(&InstalledCapability)->Result<T,String>) -> Result<T,String> {
+    let _fence = crate::capability_authority::fence(&self.data_dir)?;
+    let registry = load_registry(&self.data_dir)?;
+    let item = registry.capabilities.iter().find(|item|item.manifest.id==context.capability_id && item.manifest.version==context.capability_version && item.enabled && item.archive.is_some())
+      .filter(|_|registry.generations.get(&context.capability_id)==Some(&context.generation))
+      .ok_or("PERMISSION_DENIED: isolated runtime has been revoked")?;
+    effect(item)
+  }
+
+  pub fn isolated_archive(&self, context:&crate::capability_authority::InvocationContext)->Result<Vec<u8>,String> {
+    self.with_isolated_context(context, |item| {
+      use std::io::Read;
+      let path=self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(&context.capability_id).join(format!("{}.capability.zip",context.capability_version));
+      let file=fs::File::open(path).map_err(|_|"RESOURCE_UNAVAILABLE: archive missing")?;
+      let mut bytes=Vec::new();file.take(crate::package_v2::MAX_ARCHIVE as u64+1).read_to_end(&mut bytes).map_err(|_|"RESOURCE_UNAVAILABLE: archive unreadable")?;
+      use sha2::{Digest,Sha256};
+      if bytes.len()>crate::package_v2::MAX_ARCHIVE || item.archive.as_ref().unwrap()["archiveSha256"].as_str()!=Some(format!("{:x}",Sha256::digest(&bytes)).as_str()) {
+        return Err("INVALID_INPUT: installed archive changed".into());
+      }
+      Ok(bytes)
+    })
   }
 
   pub fn publish_document(

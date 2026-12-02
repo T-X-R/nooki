@@ -62,7 +62,7 @@ export async function packFormat2(directory,output,manifest){
   const list=join(temporary,'files.json');await writeFile(list,JSON.stringify(files));await mkdir(output,{recursive:true})
   const archive=join(output,`${manifest.id}-${manifest.version}.capability.zip`)
   execFileSync('python3',['-c','import json,sys,zipfile,os\nwith zipfile.ZipFile(sys.argv[2],"w",zipfile.ZIP_DEFLATED) as z:\n for f in json.load(open(sys.argv[1])): z.write(f["source"],f["path"])\nif os.path.getsize(sys.argv[2])>32*1024*1024:\n os.remove(sys.argv[2]); raise ValueError("Archive exceeds 32 MiB")',list,archive])
-  console.log(`Package: ${archive}\nFormat 2: static packaging only; isolated runtime activation is not available yet.`)
+  console.log(`Package: ${archive}\nFormat 2: statically packaged; execution requires a supported Nooki runtime.`)
   return archive
  }finally{await rm(temporary,{recursive:true,force:true})}
 }

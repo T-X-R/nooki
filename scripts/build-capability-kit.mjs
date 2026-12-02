@@ -31,6 +31,7 @@ export async function kitFiles() {
   files['assets/starter/package.json'] = `${JSON.stringify(starter, null, 2)}\n`
   for (const [source, target] of [
     ['packages/capability-contract/src/index.ts', 'assets/starter/contract/index.ts'],
+    ['packages/capability-contract/src/isolated-host.mjs', 'assets/starter/contract/isolated-host.mjs'],
     ['packages/capability-contract/src/references.ts', 'assets/starter/contract/references.ts'],
     ['packages/capability-ui/src/index.tsx', 'assets/starter/ui/index.tsx'],
     ['packages/capability-ui/src/style.css', 'assets/starter/ui/style.css'],
@@ -38,11 +39,12 @@ export async function kitFiles() {
     ['scripts/package-format2.mjs', 'assets/starter/scripts/package-format2.mjs'],
     ['packages/capability-contract/src/archive-v2.schema.json', 'assets/starter/contract/archive-v2.schema.json'],
     ['packages/capability-contract/README.md', 'references/contract.md'],
+    ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-counter/${name}`, `assets/isolated-page/${name}`]),
     ['INFRASTRUCTURE.md', 'references/infrastructure.md'],
   ]) files[target] = await readFile(join(root, source), 'utf8')
   files['assets/starter/scripts/package-format2.mjs'] = files['assets/starter/scripts/package-format2.mjs'].replace('../packages/capability-contract/src/', '../contract/')
   files['assets/starter/ui/index.tsx'] = files['assets/starter/ui/index.tsx'].replace('../../capability-contract/src', '../contract')
-  files['references/contract.md'] = files['references/contract.md'].replaceAll('src/archive-v2.schema.json', '../assets/starter/contract/archive-v2.schema.json').replaceAll('../../INFRASTRUCTURE.md', 'infrastructure.md').replaceAll('../../packages/capability-contract/src', '../assets/starter/contract')
+  files['references/contract.md'] = files['references/contract.md'].replaceAll('../../examples/isolated-counter/README.md', '../assets/isolated-page/README.md').replaceAll('src/archive-v2.schema.json', '../assets/starter/contract/archive-v2.schema.json').replaceAll('../../INFRASTRUCTURE.md', 'infrastructure.md').replaceAll('../../packages/capability-contract/src', '../assets/starter/contract')
   const css = await readFile(join(root, 'src/app/global.css'), 'utf8')
   files['assets/starter/preview/theme.css'] = css.slice(css.indexOf(':root {'), css.indexOf('* { box-sizing'))
   return Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)))

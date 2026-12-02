@@ -171,6 +171,12 @@ export async function getInstalledCapabilityPackagesWithState(): Promise<Install
   for (const capability of installed) {
     if (!capability.packageVersion || !capability.enabled) continue
     const id = capability.manifest.id
+    if (capability.archive) {
+      externalModules.set(id, { manifest: capability.manifest, Page: () => null })
+      removePackageStyles(id)
+      loadErrors.delete(id)
+      continue
+    }
     if (externalModules.get(id)?.manifest.version === capability.packageVersion) continue
     try {
       const payload = await invoke<PackagePayload>('capability_package_read', { id, previous: false })
@@ -195,7 +201,12 @@ export async function inspectCapabilityArchive(file: File): Promise<{ bytes: num
 
 export async function installCapabilityArchive(candidate: Awaited<ReturnType<typeof inspectCapabilityArchive>>): Promise<void> {
   const { payload, bytes, expectedVersion } = candidate
-  if (isIsolatedArchive(payload)) throw new Error(payload.activationReason)
+  if (isIsolatedArchive(payload)) {
+    if (!payload.activationAvailable) throw new Error(payload.activationReason)
+    await invoke<InstalledCapability>('capability_package_install', { bytes, expectedVersion })
+    await getInstalledCapabilityPackagesWithState()
+    return
+  }
   await taskRunner.withCapabilityStopped(payload.manifest.id, async () => {
     // Validate executable exports before changing the durable registry pointer.
     const module = await loadPackageModule(payload)

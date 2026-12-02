@@ -47,7 +47,7 @@ export async function check(directory = process.cwd()) {
     if (minimum[index] > supported[index]) throw new Error(`Kit targets Nooki ${kit.platformVersion}; requested minimum is newer`)
     if (minimum[index] < supported[index]) break
   }
-  if (manifest.formatVersion === 2) { console.log(`Checked ${manifest.id} format 2; isolated runtime activation is unavailable.`); return }
+  if (manifest.formatVersion === 2) { console.log(`Checked ${manifest.id} format 2; verify execution on a supported Nooki runtime.`); return }
   const visit = async (path) => {
     for (const item of await readdir(path, { withFileTypes: true })) {
       if (['node_modules', 'dist', 'preview', 'scripts', '.git'].includes(item.name)) continue

@@ -11,7 +11,7 @@ pub(crate) static INSPECTION:std::sync::Mutex<()>=std::sync::Mutex::new(());
 pub const HOST_API:&str="1.0.0";
 #[derive(Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct FileInfo { path:String,media_type:String,bytes:usize,sha256:String }
+pub struct FileInfo { pub(crate) path:String,pub(crate) media_type:String,bytes:usize,sha256:String }
 #[derive(Debug,Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct Inspection {

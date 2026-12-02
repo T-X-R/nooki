@@ -24,6 +24,45 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Independent pages — 0.20.0 development/core tests (R02/R03):** format-2 installation now stores
+an immutable archive/digest and static registry metadata, then mounts its page in a separate
+nonpersistent WKWebView. The Host owns page selection, layout, environment updates, fault/unresponsive
+state, Stop and Reopen. Page destruction and Host reload release the view without cancelling Jobs.
+The native receiver binds the actual view to installation/version/generation, rejects arbitrary
+application/core/plugin routes, bounds request copies/rate/concurrency, and rechecks authority at
+effects. The qualified OS/WebKit/Tauri/Wry combination and pre-creation engine controls remain required;
+there is no legacy fallback. Disabling/removing the installation revokes access and closes its page.
+
+The injected isolated SDK currently exposes environment and private JSON storage, including bounded
+256 KiB value transfer, private/profile quotas, synchronized replacement and backup inclusion. Restore
+and old installation generations invalidate runtime access. Independent pages now form a usable
+install → open → save → stop → reopen path. The exported kit includes the
+[counter page](../examples/isolated-counter/README.md), built independently under the temporary
+`nooki-isolated-page-kit-*` directory. Its ZIP is retained locally at
+`docs/local/isolated-page/example.isolated-counter-1.0.0.capability.zip` (ignored, not installed into a
+user profile). Contract: 0.19.0; kit: 0.18.0.
+
+Core evidence: two native cases cover caller/permission/generation checks, 256 KiB readback,
+peer separation, retained data after removal, backup/restore and bounded inputs. Ten archive/legacy
+installer regressions and six SDK/kit/packer cases pass. Two browser flows cover Host Stop/Reopen,
+bounds/environment changes and unsupported-system import behavior with synthetic IPC. A focused
+native harness calls the **production runtime code** in a fresh synthetic profile: Host DOM/CSS and
+WebKit storage separation, peer-private storage, reopen persistence, native-command denial and native
+termination of an infinite-loop page pass (3 ms stop response; zero native escape calls). It makes no
+Agent or credential calls and is not the full installed-app acceptance matrix. Logs:
+`/tmp/nooki-isolated-{native-core,native,kit,ui,desktop-core}.log`.
+The first sandboxed native launch could not access desktop services; the bounded test passed with
+normal desktop permissions after correcting its synthetic Host page's startup timing.
+
+R03's page path has development/core evidence. R02 remains in progress for the remaining isolated
+Host adapters (selected Library/task access, chat handoff and Codex execution); they do not silently
+fall back to shared-realm services. Command/Job/service execution, parameterized navigation and
+transactional format-2 updates/rollback remain subsequent implementation. K4 and the complete
+installed/platform/fault matrix stay in consolidated acceptance. Desktop build (native release: 52.83s),
+required reinstall and strict deep signature verification pass. Installed app: 0.20.0, executable
+SHA-256: `84c7b905a0e5fd8e4db66e1c421ea55847acfafd28b2c0311eced74c90fa66dd`.
+Build/install logs: `/tmp/nooki-isolated-desktop-{build,install}.log`.
+
 **Format-2 authoring and inspection — 0.19.0 development/core tests (R01):** the canonical schema,
 native inspector, import dialog and independently exported packer now share separate archive, API,
 package and data versions. Pages are optional; commands, Jobs and services have static descriptions.
@@ -1603,6 +1642,9 @@ starter checker, `src-tauri/tests/package_installer_test.rs`.
 
 ### [ ] R02 — Bind the isolated runtime bridge to a real caller
 
+**In progress:** 0.20.0 implements the native caller/generation boundary and environment/private-data
+adapter. Complete the remaining isolated Host adapters before closing this task.
+
 **Depends on:** R01, C01, P02. **Size:** M.
 **Deliver:** The selected transport with host-issued caller/generation identity and a typed SDK adapter.
 **Acceptance:** A runtime cannot impersonate another package or call native internals; revoked/old
@@ -1611,7 +1653,10 @@ handles fail at effects; unauthorized outbound channels are blocked by the selec
 capability-authority module, transport containment tests.
 **Verification:** P02 probes repeated through the actual app, V-N and protocol-negative tests.
 
-### [ ] R03 — Mount and terminate an isolated capability page
+### [x] R03 — Mount and terminate an isolated capability page
+
+**Development/core tests complete:** see the 0.20.0 independent-page entry above. Full installed-app
+containment/platform/fault acceptance remains K4; R02's additional Host adapters are still in progress.
 
 **Depends on:** R02. **Size:** M.
 **Deliver:** New-format page loading, environment propagation, fault reporting and runtime destruction;

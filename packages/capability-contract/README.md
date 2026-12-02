@@ -4,9 +4,10 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.19.0. Legacy archives retain their existing Host contract. Format 2
-adds separately versioned static metadata and passive assets; inspection and packaging are available,
-but isolated execution is not yet activated. Record `workbench.json` alongside the tested app version. The toolbox design describes future services, not methods available in this kit.
+The exported kit targets Nooki 0.20.0. Legacy archives retain their existing Host contract. Format 2
+supports independent pages with environment and private storage on the qualified macOS runtime.
+Other isolated Host adapters, immediate commands, Jobs and continuing services remain in development.
+
 The canonical types include the current document references, selected snapshots, publications and
 conversation attachment inputs and reviewed chat handoff. Reviewed observable Agent runs are available through the bindings below. `ai.invoke` is the existing model gateway, not an agent-run handle.
 
@@ -39,8 +40,9 @@ The four versions are independent: `version` identifies the package release, `fo
 identifies the archive layout, `hostApi` is the minimum compatible Host API version (currently
 `1.0.0`, same major and no newer than the Host), and positive integer `dataVersion` identifies the
 private-data schema. `minPlatformVersion` remains the minimum app requirement. Format 2 must not
-be evaluated by the legacy loader. This release reports `activationAvailable: false` after successful
-inspection; installation stays unavailable until the isolated runtime is connected and qualified.
+be evaluated by the legacy loader. Nooki 0.19.0 inspected these archives without activation. Nooki 0.20.0 exposes page activation only
+on the qualified runtime; unsupported systems report `activationAvailable: false` without a legacy
+fallback. Format-2 updates/rollback remain unavailable until the transactional updater ships.
 
 `entries` contains one or more nonempty maps: `pages`, `commands`, `jobs`, or `services`. Map keys
 are stable entry IDs. A page is optional; immediate commands need no fake page or Job, and services
@@ -51,8 +53,8 @@ input/output schemas. All metadata is readable without importing these files. En
 JSON Schema 2020-12, local references only, at most 16 KiB each.
 
 `requiredServices` currently recognizes `environment` and `storage` for the initial isolated SDK;
-other required services fail inspection. This is a compatibility declaration, not a claim that this
-release activates an isolated runtime. Unknown optional services can be declared for future fallback.
+other required services fail inspection. Unknown optional services can be declared for future fallback;
+declaring an optional service does not make it available.
 Permission declarations remain necessary; required storage also needs `storage` permission.
 
 `assets` maps package-relative paths under `assets/` to validated passive MIME types: PNG/JPEG/WebP/GIF,
@@ -75,7 +77,7 @@ node scripts/package-capability.mjs . dist
 ```
 
 The format-2 packer validates the canonical schema and copies only the declared files without
-importing code. It does not compile JSX/TypeScript or supply the future isolated runtime bootstrap.
+importing code. It does not compile JSX/TypeScript. Nooki supplies the isolated page bootstrap.
 A minimal headless manifest:
 
 ```json
@@ -92,6 +94,42 @@ A minimal headless manifest:
   "assets": {}
 }
 ```
+
+### Independent pages (Nooki 0.20.0+)
+
+Each declared page exports `mount({ root, host, parameters })`. `root` belongs to the independent
+view; `host` implements `IsolatedCapabilityHost`, currently environment snapshot/subscription and
+private JSON storage. Pages receive `{}` parameters in this increment; a schema requiring other
+parameters is rejected before execution until parameterized navigation is connected.
+
+```js
+export async function mount({ root, host }) {
+  const value = await host.storage.get('count') ?? 0
+  root.textContent = String(value)
+}
+```
+
+Native identity binds the view to the installed archive digest, version and activation generation.
+RPC bodies cannot specify another owner, and native application/core/plugin commands are not routed
+through the package receiver. Disabling/removing a package revokes access and closes its view. Leaving
+or stopping a page destroys that view; reopening creates another view with the same private saved
+values. Host reload also destroys old page views. A missing heartbeat is reported as unresponsive;
+the Host's Stop control does not depend on the package event loop. Unmount does not cancel Jobs.
+
+Private values support 256 KiB via bounded chunks. Each store caps at 16 MiB/256 values; the profile
+caps at 64 MiB/1024 retained-and-staged files/16 stores. Replacement includes retained and staging
+bytes. Writes use a synchronized temporary file and rename. Private JSON is included in user-data
+backup; restoration invalidates existing runtime access. Stopping a page discards an uncommitted
+write. Unknown commit outcomes are surfaced rather than automatically replayed.
+
+The selected runtime is macOS 15.6.1 (24G90), arm64, WebKit 20621.3.11.11.3, Tauri 2.12.5 and Wry
+0.57.1. Engine controls are checked before view creation. A changed/unavailable combination cannot
+execute new-format packages. Each view has a separate nonpersistent WebKit store, deny-by-default
+native receiver and restricted resource routes. This is the current development qualification, not
+a claim of completed K4/platform/fault acceptance. The complete installed-app matrix remains pending.
+
+Use the [counter example](../../examples/isolated-counter/README.md) as the minimal page caller.
+Its package files can be built in an independently exported kit without Nooki source imports.
 
 ### Independent task execution (Nooki 0.18.0+)
 

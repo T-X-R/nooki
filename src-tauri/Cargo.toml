@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.19.0"
+version = "0.20.0"
 description = "Nooki, a local-first space for ideas, documents, and capabilities"
 authors = ["you"]
 license = ""
@@ -9,7 +9,7 @@ edition = "2021"
 rust-version = "1.90"
 
 [features]
-# Disposable probe only; normal application builds do not enable child-view APIs.
+# Compatibility feature names for retained disposable probes.
 runtime-probe-embedded = ["tauri/unstable"]
 runtime-probe-receive = ["runtime-probe-embedded"]
 
@@ -28,7 +28,7 @@ serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 libc = "0.2"
-tauri = { version = "2.12.5", features = ["macos-private-api"] }
+tauri = { version = "2.12.5", features = ["macos-private-api", "unstable"] }
 tauri-plugin-log = "2"
 toml = "0.9.12"
 zip = { version = "2", default-features = false, features = ["deflate"] }
@@ -48,8 +48,7 @@ png = "0.17.16"
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-plugin-updater = "2.14.1"
 
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-# Existing transitive dependencies, exposed only to the disposable native runtime probe.
+# Pinned native WebKit boundary dependencies, also reused by the disposable probe.
 objc2 = "=0.6.4"
 objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "WKPreferences", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKURLSchemeHandler", "WKURLSchemeTask", "WKWebView", "WKUserContentController"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSDictionary", "NSURL", "NSURLRequest", "NSURLResponse", "NSStream"] }

@@ -6,7 +6,7 @@ export type PackagePayload = { manifest: CapabilityManifest; entry: string; styl
 export type PackageInspection = PackagePayload | {
   formatVersion: 2; manifest: ArchiveManifestV2; archiveSha256: string; expandedBytes: number
   files: { path: string; mediaType: string; bytes: number; sha256: string }[]
-  activationAvailable: false; activationReason: string
+  activationAvailable: boolean; activationReason: string
 }
 export function isIsolatedArchive(value: PackageInspection): value is Extract<PackageInspection, { formatVersion: 2 }> {
   return 'formatVersion' in value && value.formatVersion === 2

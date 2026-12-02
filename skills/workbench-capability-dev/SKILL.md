@@ -54,10 +54,13 @@ terminal. Never migrate a live package run or assume that draft creation starts 
 independent task uses the existing Codex task-board worker and continues after package removal;
 view progress, questions and cancellation on the task board. Preview explicitly refuses execution.
 
-Format 2 (Nooki 0.19.0+) is available for static authoring, inspection and ZIP packaging, not activation
-yet. Read the canonical `assets/starter/contract/archive-v2.schema.json` and the archive section of
-`references/contract.md`. Use separately versioned metadata, static page/command/Job/service maps,
-and declared passive assets; headless commands need no dummy Page or Job. The format-2 packer copies
-already-built JavaScript/CSS and assets without importing package code. Run `scripts/check.mjs` and
-`scripts/package-capability.mjs` on that directory. Do not load these archives through the legacy
-shared-realm loader or claim executable verification before the isolated runtime is implemented.
+Format 2 supports static authoring/inspection since Nooki 0.19.0 and independent pages on the qualified
+macOS runtime since 0.20.0. Read `assets/starter/contract/archive-v2.schema.json` and the archive/page
+sections of `references/contract.md`. Use separately versioned metadata and static entry maps; a page
+is optional. Pages export `mount({ root, host, parameters })` and receive `IsolatedCapabilityHost`,
+currently environment and private storage. Other isolated Host adapters and command/Job/service
+execution remain unavailable. Do not imply that a declared entry or permission implements a service.
+The packer copies already-built JavaScript/CSS and declared passive assets without importing code.
+Run `scripts/check.mjs` and `scripts/package-capability.mjs`. Never use the legacy shared-realm loader
+as a fallback. Use `assets/isolated-page` as the minimal page template. Check the installation UI's runtime
+availability before proposing execution.
