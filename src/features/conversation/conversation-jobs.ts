@@ -81,7 +81,7 @@ export const saveAnswer: TaskJob = {
     const reference = published ?? publicationReference(CONVERSATION_OWNER, publication)
     if (input.destination) await step('placement', async () => { await changeLibrary({ kind: 'move-documents', ids: [reference.documentId], folderId }) })
     if (input.threadId) await step('origin', async () => { await changeLibrary({ kind: 'origin', id: reference.documentId, origin: { threadId: input.threadId!, messageId: input.sourceMessageId ?? input.messageId } }) })
-    await step('activity', async () => { signal.throwIfAborted(); activityStore.write(CONVERSATION_OWNER, { type: 'conversation.saved', title: input.title, key: reference.documentId, target: reference }, executionId.split(':')[0]) })
+    await step('activity', async () => { signal.throwIfAborted(); await activityStore.write(CONVERSATION_OWNER, { type: 'conversation.saved', title: input.title, key: reference.documentId, target: reference }, executionId.split(':')[0]) })
     return reference
   },
 }

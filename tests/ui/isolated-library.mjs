@@ -30,7 +30,9 @@ try {
     await mount({ root, host: {
       environment: { getSnapshot: () => ({ language: 'en' }), subscribe: () => () => {} },
       library: { requestSelection: async () => window.notes.dismissed ? { status: 'dismissed' } : { status: 'selected', grant: { id: 'approved', documents: [{ reference: { documentId: 'source' } }] } } },
+      activity: { list: async () => ({ events: window.notes.publications.slice(-1).map(doc => ({ title: doc.activity.title, target: { kind: "library-document", documentId: "published-note", title: doc.title } })), nextCursor: null }) },
       documents: {
+        listGrants: async () => window.notes.reads ? [{ id: "approved", documents: [{ reference: { documentId: "source", title: "Meeting" } }] }] : [],
         readSelected: async (grant, id) => { if (grant !== 'approved' || id !== 'source') throw new Error('Unapproved source'); window.notes.reads++; return { reference: { title: 'Meeting' }, content: '# Synthetic notes' } },
         publish: async document => { window.notes.publications.push(document) },
         open: async reference => { window.notes.opened = reference },
@@ -45,6 +47,8 @@ try {
   await example.getByRole('button', { name: 'Open published note' }).click()
   const result = await page.evaluate(() => window.notes)
   assert.equal(result.reads, 1)
+  assert.deepEqual(result.publications[0].activity, { type: 'notes.published', title: 'Meeting — notes' })
+  assert.equal(await example.locator('[data-recent] button').count(), 1)
   assert.equal(result.publications.length, 2)
   assert.equal(result.publications[0].key, result.publications[1].key)
   assert.equal(result.publications[0].content, '# Edited notes\n\nFollow up tomorrow.')
@@ -53,6 +57,11 @@ try {
   await example.getByRole('button', { name: 'Replace edits with another document' }).click()
   assert.equal(await example.getByLabel('Markdown content').inputValue(), result.publications[0].content)
   assert.equal(await page.evaluate(() => window.notes.reads), 1)
+  await example.getByRole('button', { name: 'Import an approved copy' }).click()
+  assert.equal(await page.evaluate(() => window.notes.reads), 2)
+  assert.equal(await example.getByLabel('Markdown content').inputValue(), '# Synthetic notes')
+  await example.locator('[data-recent] button').click()
+  assert.equal(await page.evaluate(() => window.notes.opened.documentId), 'published-note')
   assert.deepEqual(errors, [])
   console.log('Isolated Library UI passed: Host hide/review/confirm/dismiss/return, retained navigation and real notes example edit/publish/open (synthetic IPC/Host).')
 } finally { await browser.close() }

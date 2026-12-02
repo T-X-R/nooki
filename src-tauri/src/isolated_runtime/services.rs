@@ -20,7 +20,7 @@ fn binding(state:&PlatformState,runtime:&Runtime)->Result<InvocationBinding,Stri
     state.with_isolated_context(&binding.context,|_|{crate::user_data::ensure_restore_complete(state.data_dir())?;binding.check(state.data_dir(),&binding.context)})?;Ok(binding)
 }
 fn envelope(scope:&InvocationBinding)->Value {json!({"capabilityId":scope.context.capability_id,"version":scope.context.capability_version})}
-fn transfer(runtime:&mut Runtime,value:Value)->Result<Value,String> {
+pub(crate) fn transfer(runtime:&mut Runtime,value:Value)->Result<Value,String> {
     let bytes=serde_json::to_vec(&value).map_err(|_|"RESOURCE_UNAVAILABLE: service result")?;
     if bytes.len()>RESULT_BYTES{return Err("RESOURCE_LIMIT: service result exceeds 12 MB".into());}
     let id=crate::capability_authority::nonce()?;let size=bytes.len();runtime.services.transfer=Some((id.clone(),bytes));Ok(json!({"id":id,"bytes":size}))

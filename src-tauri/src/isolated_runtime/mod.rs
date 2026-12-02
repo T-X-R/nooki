@@ -2,6 +2,8 @@
 pub(crate) mod storage;
 pub mod migration;
 pub mod media;
+mod activity;
+#[cfg(test)] mod activity_tests;
 mod artifacts;
 pub mod page;
 pub mod library;
@@ -58,6 +60,7 @@ impl Runtimes {
             if crate::user_data::restored_id(state.data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored; reopen the page".into());}
             execution::admit(state,runtime)?;execution::operation(runtime,&request.method)?;
             if request.method.starts_with("page.")||request.method.starts_with("navigation."){return page::dispatch(runtime,&request.method,&request.input);}
+            if request.method.starts_with("activity.") {return activity::dispatch(state,runtime,installed,&request.method,&request.input);}
             if request.method.starts_with("artifacts.") {return artifacts::dispatch(state,runtime,installed,&request.method,&request.input);}
             if request.method.starts_with("execution.") {return execution::dispatch(state,runtime,&request.method,&request.input);}
             if request.method.starts_with("library.")||request.method.starts_with("documents.") {return library::dispatch(state,runtime,installed,&request.method,&request.input);}

@@ -393,6 +393,7 @@ export type CapabilityMedia = {
   release(handle: string): Promise<void>
 }
 export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'board' | 'conversations' | 'agents'> & {
+  activity: { write(event: ActivityEventInput): Promise<void>; list(query?: { limit?: number; before?: string }): Promise<{ events: ActivityEvent[]; nextCursor: string | null }> }
   media: CapabilityMedia
   library: {
     requestSelection(request: LibrarySelectionRequest & { kinds: ['document'] }): Promise<LibrarySelectionResult>
@@ -403,9 +404,9 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
   navigation: { openCapability(target: CapabilityPageTarget): Promise<{ status: 'opened' | 'dismissed' | 'unavailable' }> }
   artifacts: CapabilityArtifacts
   services: CapabilityServices
-  documents: Pick<CapabilityHost['documents'], 'readSelected'> & {
+  documents: Pick<CapabilityHost['documents'], 'readSelected' | 'listGrants'> & {
     /** Bundle-relative raster images replace {{asset:name}} before the complete document is retained. */
-    publish(document: Omit<DocumentPublication, 'activity'> & { dependencies?: Record<string, string> }): Promise<void>
+    publish(document: DocumentPublication & { dependencies?: Record<string, string> }): Promise<void>
     open(reference: DocumentReference): Promise<void>
   }
 }

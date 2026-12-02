@@ -172,7 +172,7 @@ export function createCapabilityHost(capabilityId: string, permissions?: Capabil
         }
         await publishCapabilityDocument(capabilityId, capabilityName, document)
         assertActive()
-        if (document.activity) activityStore.write(capabilityId, {
+        if (document.activity) await activityStore.write(capabilityId, {
           ...document.activity, key: document.activity.key ?? publicationReference(capabilityId, document).documentId,
           target: publicationReference(capabilityId, document),
         }, execution?.id.split(':')[0])
@@ -182,7 +182,7 @@ export function createCapabilityHost(capabilityId: string, permissions?: Capabil
       async write(event: ActivityEventInput) {
         assertActive()
         if (!permissions?.includes('activity.write')) throw new Error('Capability requires activity.write')
-        activityStore.write(capabilityId, event, execution?.id.split(':')[0])
+        await activityStore.write(capabilityId, event, execution?.id.split(':')[0])
       },
     }),
     codex: Object.freeze({

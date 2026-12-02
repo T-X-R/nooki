@@ -16,6 +16,10 @@ its authority boundaries. This section supersedes the original sequencing, task-
 verification-gate timing below. Existing task IDs remain the completion record; no new preparation
 phase or suffixed qualification checkpoints are added.
 
+Reconfirmed for continued implementation: keep the full toolbox and Codex scope, complete development
+and directly related core tests first, and run the remaining broad acceptance once against the assembled
+feature set. A feature can be marked development/core complete while its final acceptance stays pending.
+
 ### Development order
 
 | Order | Complete functional path to implement | Existing task coverage |

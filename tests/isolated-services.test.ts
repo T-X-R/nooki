@@ -55,3 +55,27 @@ test('isolated mutations do not replay uncertain outcomes; subscriptions stop af
   await new Promise<void>((resolve, reject) => host.agents.subscribe('run', run => { assert.equal(run.status, 'completed'); resolve() }, reject))
   assert.equal(reads, 1)
 })
+
+
+test('document grants and owned activity use bounded transfers and publication retains the activity intent', async () => {
+  let bytes = Buffer.alloc(0), publication: any, event: any
+  const host = await createIsolatedHost(async (method: string, input: any) => {
+    if (method === 'environment.get') return { language: 'en', locale: 'en-US', theme: 'light' }
+    if (method === 'services.read') return { hex: bytes.subarray(input.offset, input.offset + 16384).toString('hex') }
+    if (method === 'services.close') return null
+    if (method === 'documents.listGrants' || method === 'activity.list') {
+      const result = method === 'documents.listGrants' ? [{ id: 'grant', documents: [] }] : { events: [{ id: 'fact', title: 'Long title'.repeat(9000) }], nextCursor: 'fact' }
+      bytes = Buffer.from(JSON.stringify(result)); return { id: 'transfer', bytes: bytes.length }
+    }
+    if (method === 'activity.write') { event = input; return null }
+    if (method === 'documents.publishBegin') { publication = input; return null }
+    if (method === 'documents.publishChunk' || method === 'documents.publishCommit') return null
+    throw new Error(method)
+  })
+  assert.deepEqual(await host.documents.listGrants(), [{ id: 'grant', documents: [] }])
+  const history = await host.activity.list({ limit: 1 }); assert.equal(history.events[0].title.length, 90000); assert.equal(history.nextCursor, 'fact')
+  await host.activity.write({ type: 'saved', title: 'Saved' }); assert.equal(event.title, 'Saved')
+  const input = { key: 'note', title: 'Note', collectionKey: 'notes', collectionName: 'Notes', documentDate: '2026-12-02', content: '# Note', activity: { type: 'saved', title: 'Original' } }
+  const pending = host.documents.publish(input); input.activity.title = 'Changed'; await pending
+  assert.equal(publication.activity.title, 'Original')
+})

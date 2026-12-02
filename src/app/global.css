@@ -588,3 +588,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .task-group-entry { padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
 .task-group-entry:last-child { border-bottom: 0; }
 .task-group-entry .task-entry-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+.capability-activity { margin-top: 24px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.capability-activity summary { cursor: pointer; font-weight: 600; }
+.capability-activity ul { list-style: none; padding: 0; margin: 12px 0; }
+.capability-activity li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.capability-activity li div { min-width: 0; overflow-wrap: anywhere; }
+.capability-activity small { display: block; opacity: .7; }

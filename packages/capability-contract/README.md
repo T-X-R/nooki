@@ -4,11 +4,11 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.31.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.34.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
-on the qualified macOS runtime. Remaining document/activity adapters are still in development;
+on the qualified macOS runtime. Document grant listing and package-scoped activity are available since 0.34.0;
 broader installed and lifecycle acceptance is deferred to the final consolidated pass.
 
 The canonical types include the current document references, selected snapshots, publications and
@@ -152,11 +152,29 @@ Own published documents can also be opened; arbitrary foreign document IDs canno
 this adapter. The Host consumes canonical navigation and opens its Library view.
 
 Declare `documents.publish` for `await host.documents.publish(document)`. The adapter uses the existing
-Library publication/version owner and bounded UTF-8 transfers. It does not accept the optional
-`activity` field yet. An uncertain commit is surfaced without automatic replay. Uncommitted transfers
-are discarded with the view; published documents remain Host-owned. `documents.listGrants` and
-activity are still pending for isolated callers; do not call the legacy bridge as
-a fallback. File-backed/binary artifacts are part of the later artifact work.
+Library publication/version owner and bounded UTF-8 transfers. Since 0.34.0, an optional
+`activity: { type, title, key? }` records a publication fact with a Host-assigned source and document
+target. This does not require `activity.write`. Declare `activity` in required services and a minimum
+platform version of 0.34.0 when depending on this behavior. Document publication and the activity
+write are separate durable effects: if the second fails, the call rejects but the document remains.
+Retry the same document/key to repair the fact without another document. No uncertain effect is
+replayed automatically. Uncommitted transfers disappear with the view; published documents are Host-owned.
+
+`await host.documents.listGrants()` lists this installation's current, unrevoked document grants
+without content. It requires `documents.read-selected`; every subsequent read rechecks authority.
+On 0.34.0+, declare `activity.read` for `await host.activity.list({ limit?, before? })`, returning
+`{ events, nextCursor }`. Limits are 1–100 (default 50); pass the returned cursor as `before`.
+Only this package's facts are returned, newest first. Stable keys update a fact, so pagination is a
+live view, not a snapshot. `activity.write` permits independent facts with `type`, `title`, optional
+`key`, `target`, `payload`, and `sensitivity`. The Host assigns source, time, ID and parent task.
+Targets must be own published documents or unchanged, currently approved selected references.
+Read/draft command contexts cannot write facts. Inputs are at most 16 KiB; titles/types are at most
+240/120 characters. History is bounded at 10,000 facts / 16 MiB and reports capacity errors rather
+than evicting records. Shared facts survive package removal and participate in user-data backup.
+The main Host imports existing browser history by ID without replacing newer native facts and shows
+recent facts under Capability activity. The original browser copy remains available for migration.
+
+Use the artifact APIs below for retained binary files. Never use the legacy bridge as a fallback.
 
 The [Library notes example](../../examples/isolated-notes/README.md), exported as `assets/isolated-notes`,
 demonstrates selection → approved read → editing → publication → opening the retained note without

@@ -1,3 +1,4 @@
+import { activityStore } from '../platform/activity.ts'
 import { RunningServices } from '../features/capabilities/RunningServices.tsx'
 import type { LibrarySelection } from '../features/conversation/library-folder-attachments.ts'
 import { AnimatePresence, motion } from 'motion/react'
@@ -156,6 +157,7 @@ function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [setView, updates.installing])
 
+  useEffect(() => { void Promise.resolve().then(() => activityStore.load()).catch(error => showNotice(String(error))) }, [])
   useEffect(() => { if (takeSubstrateNotice()) showNotice(t('agentMigrated')) }, [])
 
   const showNotice = (message: string) => {

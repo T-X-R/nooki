@@ -151,7 +151,9 @@ pub(crate) fn access_records(state: &PlatformState) -> Result<Vec<DocumentAccess
 }
 
 pub fn list(state: &PlatformState, data_dir: &Path, capability_id: &str) -> Result<Vec<DocumentGrant>, String> {
-  state.with_document_authority(capability_id, |context| {
+  state.with_document_authority(capability_id, |context| list_unlocked(data_dir,context))
+}
+pub(crate) fn list_unlocked(data_dir:&Path,context:&crate::capability_authority::InvocationContext)->Result<Vec<DocumentGrant>,String>{
     let root = data_dir.join("document-grants");
     if !root.try_exists().map_err(|e| e.to_string())? { return Ok(Vec::new()); }
     let mut grants = Vec::new();
@@ -165,7 +167,6 @@ pub fn list(state: &PlatformState, data_dir: &Path, capability_id: &str) -> Resu
     }
     grants.sort_by(|a, b| a.created_at.cmp(&b.created_at));
     Ok(grants)
-  })
 }
 
 pub fn read_selected(state: &PlatformState, data_dir: &Path, capability_id: &str, grant_id: &str, document_id: &str) -> Result<SelectedDocument, String> {

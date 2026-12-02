@@ -94,6 +94,7 @@ export async function createIsolatedHost(call = request) {
     },
   })
   const documents = Object.freeze({
+    listGrants: () => service('documents.listGrants'),
     readSelected(grantId, documentId) {
       const operation = reads.then(async () => {
         const { transfer, ...source } = await call('documents.read', { grantId, documentId })
@@ -297,7 +298,8 @@ export async function createIsolatedHost(call = request) {
       }
     },
   })
-  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, media, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  const activity = Object.freeze({ write: async event => { await call('activity.write', JSON.parse(JSON.stringify(event))) }, list: (query = {}) => service('activity.list', query) })
+  return Object.freeze({ environment, storage, library, documents, activity, board, conversations, agents, services, media, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
 
 // Only the injected execution bootstrap calls this. Native state determines kind/input/parent.

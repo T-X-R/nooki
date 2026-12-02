@@ -28,6 +28,26 @@ export function createActivityStore(storage: Pick<Storage, 'getItem' | 'setItem'
   }
 }
 
+export function createNativeActivityStore(storage: Pick<Storage, 'getItem' | 'setItem'>, call: <T>(name: string, args?: Record<string, unknown>) => Promise<T>) {
+  let snapshot: readonly ActivityEvent[] = [], initialization: Promise<void> | undefined, revision = 0
+  const listeners = new Set<() => void>(), emit = () => listeners.forEach(listener => listener())
+  const initialize = () => initialization ??= (async () => {
+    const legacy = createActivityStore(storage); legacy.load()
+    snapshot = await call<ActivityEvent[]>('activity_import', { events: legacy.getSnapshot() }); emit()
+  })().catch(error => { initialization = undefined; throw error })
+  return {
+    async load() { await initialize(); const before = revision, events = await call<ActivityEvent[]>('activity_list'); if (before === revision) { snapshot = events; emit() } },
+    getSnapshot: () => snapshot,
+    subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
+    async write(source: string, event: ActivityEventInput, taskId?: string) {
+      const input = structuredClone(event)
+      await initialize()
+      const saved = await call<ActivityEvent>('activity_write', { source, event: input, taskId })
+      revision++; snapshot = [...snapshot.filter(item => item.id !== saved.id), saved]; emit()
+    },
+  }
+}
+
 // Events may predate stable keys or have different keys for the same document.
 // Group their identities without deleting persisted history or relying on titles.
 export function latestActivities(events: readonly ActivityEvent[]): ActivityEvent[] {

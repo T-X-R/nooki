@@ -27,8 +27,10 @@ export function validateArchiveManifest(manifest){
  if(manifest.permissions.includes('artifacts.publish')&&compare(minimum,[0,26,0])<0)throw new Error('artifacts.publish requires Nooki 0.26.0 or later')
  if(manifest.requiredServices.includes('artifacts')&&!manifest.permissions.some(p=>['artifacts.publish','artifacts.read-selected'].includes(p)))throw new Error('artifacts requires a publish or selected-read permission')
  if(manifest.permissions.includes('services.run')&&compare(minimum,[0,24,0])<0)throw new Error('services.run requires Nooki 0.24.0 or later')
+ if((manifest.requiredServices.includes('activity')||manifest.permissions.some(p=>['activity.read','activity.write'].includes(p)))&&compare(minimum,[0,34,0])<0)throw new Error('Isolated activity requires Nooki 0.34.0')
+ if(manifest.requiredServices.includes('activity')&&!manifest.permissions.some(p=>['activity.read','activity.write','documents.publish'].includes(p)))throw new Error('Activity requires a scoped permission')
  for(const name of manifest.requiredServices){
-  if(!['media','environment','storage','library','documents','board','conversations','agents','services','artifacts','page','navigation'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
+  if(!['activity','media','environment','storage','library','documents','board','conversations','agents','services','artifacts','page','navigation'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
   if(manifest.optionalServices.includes(name))throw new Error('A service cannot be both required and optional')
  }
  if(manifest.requiredServices.includes('storage')&&!manifest.permissions.includes('storage'))throw new Error('Storage requires its permission')

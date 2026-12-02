@@ -24,6 +24,38 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Approved document reuse and retained activity — 0.34.0 development/core tests (R02):**
+Library notes 1.1.0 can import a previously approved, unrevoked snapshot, edit and publish a copy,
+show its recent publication facts and reopen the retained result. The isolated SDK now exposes
+`documents.listGrants`, `activity.write` and package-scoped, cursor-paginated `activity.list`.
+Publication optionally records a canonical fact without a separate activity-write permission.
+The Host sets source, time, ID and parent task; selected targets recheck grants and own-document
+targets recheck ownership. Read/draft commands cannot write facts. Package removal retains shared
+history and documents. Capability activity provides a Host-owned recent-history view.
+
+Desktop activity now uses the native durable store, participates in user-data backup and imports
+legacy browser facts by ID without replacing newer native facts. Existing writers await persistence.
+Document publication and its fact are two durable effects: a failed fact write returns an error;
+retrying the same publication/key repairs the fact without another document. The package explicitly
+keeps unpublished edits and the current note key page-local; publish/repair before leaving.
+
+Core evidence: one native production-dispatch flow covers ownership, denied/forged writes, current
+and revoked document grants, stable-key retry, publication followed by failed/repaired fact write,
+legacy import, backup inclusion and retained history after removal. Thirteen focused JavaScript
+checks cover the SDK, bounded transfers and native client persistence; TypeScript passes. The actual
+notes page passes a browser flow with synthetic Host/IPC for select/edit/publish/open, approved reuse,
+recent-fact navigation and picker dismissal. Two exported-kit checks pass. Contract 0.30.0 / kit
+0.32.0 include these APIs and the updated example. Packed output:
+`docs/local/isolated-notes/example.isolated-notes-1.1.0.capability.zip`.
+No package is installed into a personal profile. Logs: `/tmp/nooki-activity-{core,js,ui,kit,pack,types}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.34.0. Native release compilation: 56.39s; bundle: 699.03 MiB. Installed executable SHA-256: `a00752526aa23d84a62229a1fff509764fc80cc47ef57b3227b807e77703e737`.
+Build/install logs: `/tmp/nooki-activity-desktop-{build,install}.log`.
+
+R02 remains open for the other planned Host service surfaces. Native installed walkthroughs,
+full backup/restore/update/uninstall combinations, compatibility and authenticated Codex regression
+remain in the final consolidated acceptance; no new checkpoint or standalone probe was added.
+
 **Non-AI game, private save and independent stop — 0.33.0 development/core tests (R14):**
 the independent Pairs package provides a twelve-card matching game, an original packaged card-back
 PNG, exact board/revealed-card restoration, completed-round count and best score. It requests only
@@ -2102,8 +2134,9 @@ starter checker, `src-tauri/tests/package_installer_test.rs`.
 **In progress:** 0.20.0 implements the native caller/generation boundary and environment/private-data
 adapter. 0.21.0 adds reviewed Library selection, approved reads, publication and canonical document
 opening. 0.22.0 connects task selection/create/attachment/delegation, reviewed chat and Codex execution
-with the complete notes/follow-up reference package. Complete the remaining document/activity and
-Host service surfaces before closing this task; consolidated acceptance remains pending.
+with the complete notes/follow-up reference package. 0.34.0 completes approved document grant listing,
+package-scoped activity writes/reads, publication facts and the usable notes/history path. Complete
+the other planned Host service surfaces before closing this task; consolidated acceptance remains pending.
 
 **Depends on:** R01, C01, P02. **Size:** M.
 **Deliver:** The selected transport with host-issued caller/generation identity and a typed SDK adapter.

@@ -59,7 +59,7 @@ macOS runtime since 0.20.0. Read `assets/starter/contract/archive-v2.schema.json
 sections of `references/contract.md`. Use separately versioned metadata and static entry maps; a page
 is optional. Pages export `mount({ root, host, parameters })` and receive `IsolatedCapabilityHost`,
 currently environment, private storage and (since 0.21.0) reviewed Library selection, selected-document
-read, publication without `activity`, and asynchronous document opening. Declare the corresponding
+read, publication and asynchronous document opening. Declare the corresponding
 document permissions. Only the Host picker can commit selected access. Use `assets/isolated-notes`
 for the complete select/edit/publish/open flow; publication does not automatically retry an uncertain
 commit. Since 0.22.0, isolated callers also receive the public `board`, `conversations` and `agents`
@@ -67,8 +67,13 @@ bindings above. Use `assets/isolated-work` for selected inputs → reviewed Code
 publication → sourced tasks/deliveries → independent delegation or chat draft. Save exact intents
 and keys before effects; reopening observes retained runs. Host review and questions remain outside
 the package. Missing native Codex availability is not a successful run and has no model fallback.
-Remaining document/activity adapters and command/Job/service execution remain unavailable. Do not
-imply that a declared entry or permission implements a service.
+Since 0.34.0, use `documents.listGrants()` to reuse current approved snapshots, and `activity.list()`
+with `activity.read` to show only this package's facts. `activity.write` enables standalone facts.
+Publication accepts `activity: { type, title, key? }` under `documents.publish`; declare required
+service `activity` and minimum 0.34.0. If the fact write fails after publication, retry the same
+document/key to repair it. Neither operation auto-replays uncertainty. Source, time and target
+authority belong to the Host. Commands, Jobs and continuing services are described below; do not
+imply that merely declaring an entry or permission implements a service.
 The packer copies already-built JavaScript/CSS and declared passive assets without importing code.
 Run `scripts/check.mjs` and `scripts/package-capability.mjs`. Never use the legacy shared-realm loader
 as a fallback. Use `assets/isolated-page` as the minimal page template. Check the installation UI's runtime

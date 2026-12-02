@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activityStorageKey, createActivityStore, todayFeed } from '../src/platform/activity-store.ts'
+import { activityStorageKey, createActivityStore, createNativeActivityStore, todayFeed } from '../src/platform/activity-store.ts'
 import type { TaskRecord } from '../packages/capability-contract/src/index.ts'
 
 test('legacy activity survives restart and stable business keys update without duplicate rows', () => {
@@ -52,4 +52,23 @@ test('document identity joins different event keys and keeps only the latest vis
   const unrelated = { ...first, id: 'other', key: undefined, target: { ...target, documentId: 'cap/collection/2026/09/other' } }
   assert.deepEqual(todayFeed([first, latest, unrelated, second], []).events, [latest, unrelated])
   assert.deepEqual(todayFeed([first, latest, unrelated, second], [{ id: 'task', status: 'running' } as TaskRecord]).events, [unrelated])
+})
+
+
+test('native activity imports old history once and does not acknowledge failed writes or overwrite newer facts with an in-flight read', async () => {
+  const legacy = { id: 'old', type: 'saved', title: 'Legacy', source: 'cap', occurredAt: '2026-09-01' }
+  let imports = 0, fail = false, delayed: ((value: any) => void) | undefined, delay = false
+  const store = createNativeActivityStore({ getItem: () => JSON.stringify([legacy]), setItem: () => { throw new Error('Must retain old history') } }, async <T>(name: string, args?: Record<string, any>): Promise<T> => {
+    if (name === 'activity_import') { imports++; assert.deepEqual(args?.events, [legacy]); return [legacy] as T }
+    if (name === 'activity_list') return (delay ? new Promise(resolve => { delayed = resolve }) : [legacy]) as T
+    if (name === 'activity_write') { if (fail) throw new Error('disk full'); return { ...args?.event, id: 'new', source: args?.source, occurredAt: '2026-12-02' } as T }
+    throw new Error(name)
+  })
+  await store.load(); delay = true
+  const pending = store.load(); await new Promise(resolve => setImmediate(resolve))
+  await store.write('cap', { type: 'saved', title: 'New fact' })
+  delayed!([legacy]); await pending
+  assert.equal(store.getSnapshot().at(-1)?.title, 'New fact')
+  fail = true; await assert.rejects(store.write('cap', { type: 'saved', title: 'Not saved' }), /disk full/)
+  assert.equal(store.getSnapshot().at(-1)?.title, 'New fact'); assert.equal(imports, 1)
 })

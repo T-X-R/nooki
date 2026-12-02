@@ -40,7 +40,7 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
   const description = manifest?.locales?.[language]?.description ?? manifest?.description
   const permissionNames = {
     storage: zh ? '保存能力数据' : 'Save capability data',
-    'activity.read': zh ? '读取活动记录' : 'Read activity',
+    'activity.read': zh ? '读取本包活动记录' : 'Read this package’s activity',
     'activity.write': zh ? '写入活动记录' : 'Write activity',
     'ai.invoke': zh ? '调用 AI 模型' : 'Use AI models',
     'codex.sessions.read': zh ? '读取 Codex 会话' : 'Read Codex sessions',

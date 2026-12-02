@@ -34,7 +34,7 @@ pub(crate) fn admit(state:&PlatformState,runtime:&Runtime)->Result<(),String> {
 }
 pub(crate) fn operation(runtime:&Runtime,method:&str)->Result<(),String> {
     let effect=runtime.execution.as_ref().and_then(|run|run.effect.as_deref());
-    let shared_write=matches!(method,"artifacts.begin"|"artifacts.chunk"|"artifacts.commit"|"continuing.start"|"continuing.stop"|"continuing.controlBegin"|"media.open"|"media.release"|"documents.publishBegin"|"documents.publishChunk"|"documents.publishCommit"|"board.create"|"board.attachDelivery"|"board.requestDelegation"|"conversations.handoff");
+    let shared_write=matches!(method,"activity.write"|"artifacts.begin"|"artifacts.chunk"|"artifacts.commit"|"continuing.start"|"continuing.stop"|"continuing.controlBegin"|"media.open"|"media.release"|"documents.publishBegin"|"documents.publishChunk"|"documents.publishCommit"|"board.create"|"board.attachDelivery"|"board.requestDelegation"|"conversations.handoff");
     let private_write=matches!(method,"storage.begin"|"storage.chunk"|"storage.commit"|"storage.remove"|"agents.start"|"agents.resume"|"agents.cancel");
     if (shared_write&&matches!(effect,Some("read"|"draft")))||(private_write&&effect==Some("read")){return Err("PERMISSION_DENIED: operation exceeds the command's declared effect".into());}Ok(())
 }
@@ -139,6 +139,7 @@ mod tests {
             let mut all=runtimes.0.lock().unwrap();let runtime=all.get_mut("run").unwrap();
             runtime.execution=Some(Execution{parent:None,effect:Some("read".into()),input:json!({"text":"hello"}),output:Some(json!({"type":"integer"})),started:Instant::now(),result:None,step:None});
             assert!(operation(runtime,"documents.publishBegin").is_err());
+            assert!(operation(runtime,"activity.write").is_err());
             assert!(operation(runtime,"storage.begin").is_err());
             operation(runtime,"storage.read").unwrap();
             assert!(dispatch(&state,runtime,"execution.stepBegin",&json!({"key":"wrong"})).unwrap_err().starts_with("PERMISSION_DENIED"));
