@@ -62,8 +62,13 @@ currently environment, private storage and (since 0.21.0) reviewed Library selec
 read, publication without `activity`, and asynchronous document opening. Declare the corresponding
 document permissions. Only the Host picker can commit selected access. Use `assets/isolated-notes`
 for the complete select/edit/publish/open flow; publication does not automatically retry an uncertain
-commit. Other isolated Host adapters and command/Job/service
-execution remain unavailable. Do not imply that a declared entry or permission implements a service.
+commit. Since 0.22.0, isolated callers also receive the public `board`, `conversations` and `agents`
+bindings above. Use `assets/isolated-work` for selected inputs → reviewed Codex notes → retained
+publication → sourced tasks/deliveries → independent delegation or chat draft. Save exact intents
+and keys before effects; reopening observes retained runs. Host review and questions remain outside
+the package. Missing native Codex availability is not a successful run and has no model fallback.
+Remaining document/activity adapters and command/Job/service execution remain unavailable. Do not
+imply that a declared entry or permission implements a service.
 The packer copies already-built JavaScript/CSS and declared passive assets without importing code.
 Run `scripts/check.mjs` and `scripts/package-capability.mjs`. Never use the legacy shared-realm loader
 as a fallback. Use `assets/isolated-page` as the minimal page template. Check the installation UI's runtime

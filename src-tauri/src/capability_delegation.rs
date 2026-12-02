@@ -87,6 +87,9 @@ fn target<'a>(root:&Path,board:&'a Value,review:&Review)->Result<&'a Value,Strin
 }
 fn metadata(handle:&str,r:&Review)->Value {json!({"status":"pending","handle":handle,"requestId":r.request_id,"capabilityId":r.context.capability_id,"version":r.context.capability_version})}
 pub fn begin(state:&PlatformState,caller:&str,value:Value)->Result<Value,String> {
+    begin_bound(state,caller,value,None)
+}
+pub(crate) fn begin_bound(state:&PlatformState,caller:&str,value:Value,binding:Option<&crate::capability_authority::InvocationBinding>)->Result<Value,String> {
     let input:Begin=request(caller,value)?;
     if input.request_id.is_empty()||input.request_id.len()>100||!input.request_id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-')
         ||input.key.is_empty()||input.key.len()>128||input.key.chars().any(char::is_control)||!input_valid(&input.input) {return Err("INVALID_INPUT: invalid delegation identity".into());}
@@ -97,6 +100,7 @@ pub fn begin(state:&PlatformState,caller:&str,value:Value)->Result<Value,String>
     crate::user_data::ensure_restore_complete(root)?;let _authority=crate::capability_authority::fence(root)?;
     let context=context(root,&input.capability_id)?;
     if context.capability_version!=input.version {return Err("PERMISSION_DENIED: delegation version changed".into());}
+    if let Some(binding)=binding {binding.check(root,&context)?;}
     let mut review=Review {context,restore_id:crate::user_data::restored_id(root)?,request_id:input.request_id,key:input.key,input:input.input,card:Value::Null,documents:Vec::new(),snapshot_id:crate::capability_authority::nonce()?,expires:Instant::now()+Duration::from_secs(900)};
     let board=crate::task_goals::load(root)?;
     if let Some(saved)=lookup(&board,&review)? {crate::task_goals::confirm_save(root)?;return Ok(json!({"status":"committed","receipt":saved}));}

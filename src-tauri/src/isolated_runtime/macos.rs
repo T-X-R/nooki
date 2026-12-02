@@ -75,7 +75,7 @@ fn response(status:u16,mime:&str,bytes:Vec<u8>)->Reply {
     tauri::http::Response::builder().status(status).header("Content-Type",mime).header("Cache-Control","no-store").header("X-Content-Type-Options","nosniff").body(bytes).unwrap()
 }
 fn error_reply(error:&str)->Reply {
-    let code=error.split(':').next().filter(|c|["INVALID_INPUT","PERMISSION_DENIED","RESOURCE_BUSY","RESOURCE_LIMIT","UNSUPPORTED_SERVICE","CONFLICT","OUTCOME_UNKNOWN"].contains(c)).unwrap_or("RESOURCE_UNAVAILABLE");
+    let code=error.split(':').next().filter(|c|["INVALID_INPUT","PERMISSION_DENIED","RESOURCE_BUSY","RESOURCE_LIMIT","UNSUPPORTED_SERVICE","CONFLICT","OUTCOME_UNKNOWN","CANCELLED"].contains(c)).unwrap_or("RESOURCE_UNAVAILABLE");
     response(if code=="RESOURCE_BUSY"{429}else{400},"application/json",serde_json::to_vec(&json!({"error":{"code":code,"message":code}})).unwrap())
 }
 impl CapabilityReceiver {
@@ -97,7 +97,12 @@ impl CapabilityReceiver {
             if method!="POST" {return Err("INVALID_INPUT: RPC method".into());}
             let bytes=body(&request)?;let app=self.ivars().app.clone();let owner=self.ivars().owner.clone();
             tauri::async_runtime::spawn_blocking(move|| {
-                let result=app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes);
+                let result=(|| {
+                    if bytes.len()>WIRE_BYTES{return Err("RESOURCE_LIMIT: request exceeds 64 KiB".into());}
+                    let request:services::Request=serde_json::from_slice(&bytes).map_err(|_|"INVALID_INPUT: runtime request")?;
+                    if services::handles(&request.method){tauri::async_runtime::block_on(services::dispatch(&app.state::<PlatformState>(),&app.state::<Runtimes>(),&app.state::<crate::capability_agent_host::AgentHost>(),&owner,request))}
+                    else{app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes)}
+                })();
                 let reply=match result {Ok(value)=>match serde_json::to_vec(&json!({"value":value})){Ok(bytes) if bytes.len()<=WIRE_BYTES=>response(200,"application/json",bytes),_=>error_reply("RESOURCE_LIMIT: response")},Err(error)=>error_reply(&error)};
                 let _=app.run_on_main_thread(move||{let _permit=permit;HANDLERS.with(|handlers|{if let Some(handler)=handlers.borrow().get(&owner).cloned(){handler.finish(id,reply);}});});
             });

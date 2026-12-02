@@ -16,7 +16,7 @@ export function validateArchiveManifest(manifest){
  if(!api||api[0]!==1||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
  if(!numeric(manifest.version)||!minimum||compare(minimum,[0,19,0])<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
  for(const name of manifest.requiredServices){
-  if(!['environment','storage','library','documents'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
+  if(!['environment','storage','library','documents','board','conversations','agents'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
   if(manifest.optionalServices.includes(name))throw new Error('A service cannot be both required and optional')
  }
  if(manifest.requiredServices.includes('storage')&&!manifest.permissions.includes('storage'))throw new Error('Storage requires its permission')

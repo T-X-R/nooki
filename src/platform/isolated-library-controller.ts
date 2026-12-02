@@ -16,6 +16,6 @@ export async function showIsolatedLibraryReview(label: string, review: IsolatedL
     })
   } finally {
     await invoke('isolated_library_dismiss', { label, requestId }).catch(() => {})
-    if (!signal.aborted) await invoke('isolated_page_visible', { label, visible: true }).catch(() => {})
+    if (!signal.aborted && !document.querySelector('dialog[open]')) await invoke('isolated_page_visible', { label, visible: true }).catch(() => {})
   }
 }

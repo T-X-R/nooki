@@ -39,6 +39,9 @@ fn metadata(handle:&str,selection:&Selection)->Value {
     json!({"status":"pending","handle":handle,"requestId":selection.request_id,"capabilityId":selection.context.capability_id,"version":selection.context.capability_version})
 }
 pub fn begin(state:&PlatformState,caller:&str,value:Value)->Result<Value,String> {
+    begin_bound(state,caller,value,None)
+}
+pub(crate) fn begin_bound(state:&PlatformState,caller:&str,value:Value,binding:Option<&crate::capability_authority::InvocationBinding>)->Result<Value,String> {
     if !value["draft"].is_object() || value["draft"]["sources"].as_array().is_none_or(|sources| sources.iter().any(|source|
         source.as_object().is_none_or(|fields| fields.len()!=5 || fields.keys().any(|k|!["kind","documentId","title","grantId","revision"].contains(&k.as_str()))))) {
         return Err("INVALID_INPUT: invalid handoff proposal".into());
@@ -57,6 +60,7 @@ pub fn begin(state:&PlatformState,caller:&str,value:Value)->Result<Value,String>
         let _authority=crate::capability_authority::fence(root)?;
         let context=context(root,&input.capability_id)?;
         if context.capability_version!=input.version {return Err("PERMISSION_DENIED: handoff installation changed".into());}
+        if let Some(binding)=binding {binding.check(root,&context)?;}
         let restore_id=crate::user_data::restored_id(root)?;
         if pending.values().any(|s|s.request_id==input.request_id && (s.context!=context || s.restore_id!=restore_id || s.key!=input.key || s.draft!=input.draft)) {
             return Err("CONFLICT: handoff review identity changed".into());

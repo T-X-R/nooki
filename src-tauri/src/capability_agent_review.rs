@@ -73,6 +73,9 @@ fn pending(handle:&str,review:&Review)->Value {
 /// `resolve_policy` checks adapter availability and returns the component identity and digest of its complete, bounded
 /// execution configuration. It is synchronous native policy lookup, not IPC or package code.
 pub fn begin(state:&PlatformState,caller:&str,value:Value,resolve_policy:impl FnOnce(&str)->Result<ResolvedPolicy,String>)->Result<Value,String> {
+    begin_bound(state,caller,value,resolve_policy,None)
+}
+pub(crate) fn begin_bound(state:&PlatformState,caller:&str,value:Value,resolve_policy:impl FnOnce(&str)->Result<ResolvedPolicy,String>,binding:Option<&crate::capability_authority::InvocationBinding>)->Result<Value,String> {
     let input:Begin=request(caller,value)?;
     if !correlation(&input.request_id) || input.key.trim().is_empty() || input.key.len()>128 || input.key.chars().any(char::is_control)
         || !runs::intent_valid(&input.proposal.bind(ResolvedPolicy {digest:"0".repeat(64),component:runs::ComponentIdentity {protocol_revision:1,sha256:"0".repeat(64)}})) {return Err("INVALID_INPUT: invalid Agent proposal".into());}
@@ -87,6 +90,7 @@ pub fn begin(state:&PlatformState,caller:&str,value:Value,resolve_policy:impl Fn
     let _authority=crate::capability_authority::fence(root)?;
     let installation=context(root,&input.capability_id)?;
     if installation.capability_version!=input.version {return Err("PERMISSION_DENIED: Agent installation changed".into());}
+    if let Some(binding)=binding {binding.check(root,&installation)?;}
     let scope=Scope {installation,restore_id:crate::user_data::restored_id(root)?};
     runs::parent_current(root,&scope,input.execution_id.as_deref())?;
     let intent=input.proposal.bind(resolve_policy(&input.proposal.agent_id)?);

@@ -24,6 +24,47 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Isolated notes and follow-up — 0.22.0 development/core tests (R02):** isolated pages now use
+the public task-board, reviewed chat and Codex APIs through fixed native adapters. A package can
+select sources, request reviewed structured notes, observe progress/questions/cancellation, retain
+and publish the result, create a sourced todo, attach a delivery to a Host-selected task, explicitly
+delegate independent work, and hand a retained draft to chat. Todo creation/attachment does not start
+execution, and handoff does not send a message. Existing writers, receipts, review dialogs, Codex
+execution ownership and retained results are reused. No generic native-command forwarding is added.
+
+Native installation/restore bindings are checked when preparing authority and review; queued task
+effects also check their captured restore scope at the writer. Knowing a run ID cannot adopt an
+unused approval; resumption requires the exact approved intent lookup. Pending reviews and invocation
+leases are released on page removal; native view closure is still attempted if cleanup reports an
+error. Host dialogs/questions hide the native package view. SDK transfers are serialized, bounded
+and deeply frozen; uncertain effects are not automatically replayed.
+
+The independently exported [Notes and follow-up package](../examples/isolated-work/README.md)
+(`assets/isolated-work`) retains exact intents/keys before effects, observes the same run after
+reopening, and saves edited notes. It was scaffolded/checked/packed outside the repository. The ZIP
+is retained at `docs/local/isolated-work/example.isolated-work-1.0.0.capability.zip` (ignored; no
+installation into a user profile). Contract: 0.21.0; kit: 0.20.0.
+
+Core evidence: four isolated-runtime cases pass. The new service case uses the real task command
+handler behind a synthetic local socket, native selection/publication/handoff stores and retained
+Agent approvals; it verifies idempotent todo creation, selected attachment, no implicit execution,
+foreign/stale caller denial, unused-approval rejection and post-restore queued-write denial. It does
+not start a model or task Agent. The 42 directly affected native review and 32 task-write regressions
+pass; one existing fake-Codex test required a short temporary directory for macOS socket paths.
+Ten distinct SDK/kit/packer cases pass, including large structured result transfer, immutable queued intent and
+no automatic replay. Three browser flows pass: actual Host review dialogs, the complete reference
+package (including uncertain start/reopen), and the affected Library picker. Browser IPC/Host results
+are synthetic; previous native isolation and Codex-component evidence is reused. Logs:
+`/tmp/nooki-isolated-work-{core,runtime,sdk,kit,packer,review-regression,board-regression,board-short-temp,ui-host,ui-example,ui-library}.log`.
+
+R02 remains open for the remaining document/activity and Host service surfaces. Immediate commands,
+Jobs, continuing services, transactional lifecycle, media/game/artifact packages and the remaining
+R/T tasks keep their full scope. Installed/authenticated Codex and broad lifecycle/platform/fault
+verification remain in the consolidated final pass. Desktop build (native release: 44.17s), required
+reinstall and strict deep signature verification pass. Installed app: 0.22.0; executable SHA-256:
+`f5cbbea3fd05901f8fc405aad71700948bd496237d60720223534fa1b74d372b`.
+Build/install logs: `/tmp/nooki-isolated-work-desktop-{build,install}.log`.
+
 **Isolated Library notes — 0.21.0 development/core tests (R02):** an independent package page can
 request documents, wait for Host selection, read the approved snapshot, edit a copy, publish it to
 the Library and open the retained result. The native child is hidden during Host review; the package
@@ -1677,8 +1718,9 @@ starter checker, `src-tauri/tests/package_installer_test.rs`.
 
 **In progress:** 0.20.0 implements the native caller/generation boundary and environment/private-data
 adapter. 0.21.0 adds reviewed Library selection, approved reads, publication and canonical document
-opening with a usable notes package. Complete task/chat/Codex and the remaining document/activity
-adapters before closing this task; consolidated acceptance remains pending.
+opening. 0.22.0 connects task selection/create/attachment/delegation, reviewed chat and Codex execution
+with the complete notes/follow-up reference package. Complete the remaining document/activity and
+Host service surfaces before closing this task; consolidated acceptance remains pending.
 
 **Depends on:** R01, C01, P02. **Size:** M.
 **Deliver:** The selected transport with host-issued caller/generation identity and a typed SDK adapter.

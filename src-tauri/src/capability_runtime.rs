@@ -157,6 +157,10 @@ impl PlatformState {
     self.grant_board_operation(caller, id, expected_version, "board.attachDelivery")
   }
   fn grant_board_operation(&self, caller: &str, id: &str, expected_version: &str, operation: &str) -> Result<String, String> {
+    self.grant_board_operation_bound(caller,id,expected_version,operation,None)
+  }
+  pub(crate) fn grant_board_operation_bound(&self, caller:&str,id:&str,expected_version:&str,operation:&str,binding:Option<&crate::capability_authority::InvocationBinding>)->Result<String,String> {
+    let _data=if binding.is_some(){Some(crate::task_worker::data_lock(&self.data_dir)?.ok_or("RESOURCE_BUSY: user data is changing")?)}else{None};
     let permission = board_permission(operation).ok_or("PERMISSION_DENIED: unsupported board operation")?;
     let mut registry = self.registry.write().map_err(|_| "RESOURCE_UNAVAILABLE: registry unavailable")?;
     let installed = registry.capabilities.iter().find(|item| item.manifest.id == id && item.enabled && item.manifest.version == expected_version)
@@ -175,7 +179,8 @@ impl PlatformState {
     if current != *registry { return Err("CONFLICT: installation changed; reload the host state".into()); }
     let mut authority = crate::capability_authority::Authority::load(&self.data_dir)?;
     authority.retain_current(|context, operation| current.accepts(context, operation));
-    let handle = authority.issue(caller, context, operation)?;
+    if let Some(binding)=binding {crate::user_data::ensure_restore_complete(&self.data_dir)?;binding.check(&self.data_dir,&context)?;}
+    let handle = authority.issue(caller, context, operation, binding)?;
     authority.save(&self.data_dir)?;
     Ok(handle)
   }
@@ -739,7 +744,7 @@ pub fn with_worker_board_authority<T>(root: &Path, caller: &str, handle: &str, o
     effect: impl FnOnce(&crate::capability_authority::InvocationContext) -> Result<T, String>) -> Result<T, String> {
   let _fence = crate::capability_authority::fence(root)?;
   let authority = crate::capability_authority::Authority::load(root)?;
-  let context = authority.context(caller, handle, operation, resource)?;
+  let context = authority.context(root, caller, handle, operation, resource)?;
   if !load_registry(root)?.accepts(context, operation) { return Err("PERMISSION_DENIED: stale installation generation".into()); }
   effect(context)
 }

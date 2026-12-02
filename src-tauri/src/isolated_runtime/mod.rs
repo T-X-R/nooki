@@ -1,6 +1,7 @@
 //! Native identities and effects for format-2 runtimes. No package-supplied owner or native command.
 mod storage;
 pub mod library;
+pub mod services;
 #[cfg(target_os="macos")] mod macos;
 use crate::{capability_runtime::{PlatformState,CapabilityPermission},capability_authority::InvocationContext};
 use serde::{Deserialize,Serialize};
@@ -28,7 +29,7 @@ struct Write {key:String,bytes:usize,data:Vec<u8>,updated:Instant}
 pub(crate) struct Runtime {
     context:InvocationContext,restored:Option<String>,environment:Value,
     pub(crate) files:BTreeMap<String,(String,Vec<u8>)>,pub(crate) entry:String,
-    library:library::Library,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
+    library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
 }
 #[derive(Default)]
 pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>);
@@ -116,7 +117,7 @@ pub async fn isolated_page_open(view:tauri::Webview,app:tauri::AppHandle,id:Stri
         files.insert(file.path.clone(),(file.media_type.clone(),content));
     }
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),library:library::Library::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     let styles=entry["styles"].as_str().map(str::to_owned);
     {
         let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
@@ -136,7 +137,7 @@ pub fn isolated_page_state(view:tauri::Webview,app:tauri::AppHandle,label:String
     controller(&view)?;let runtimes=app.state::<Runtimes>();let all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let runtime=all.get(&label).ok_or("PERMISSION_DENIED: runtime removed")?;
     if crate::user_data::restored_id(app.state::<PlatformState>().data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored".into());}
-    app.state::<PlatformState>().with_isolated_context(&runtime.context,|installed|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5),"review":library::pending(runtime,&installed.manifest.name),"navigation":runtime.library.navigation})))
+    app.state::<PlatformState>().with_isolated_context(&runtime.context,|installed|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5),"review":library::pending(runtime,&installed.manifest.name),"offer":services::pending(runtime,&installed.manifest.name),"navigation":runtime.library.navigation})))
 }
 #[tauri::command]
 pub async fn isolated_page_change(view:tauri::Webview,app:tauri::AppHandle,label:String,bounds:Bounds,environment:Environment)->Result<(),String> {
@@ -148,18 +149,23 @@ pub async fn isolated_page_change(view:tauri::Webview,app:tauri::AppHandle,label
 #[tauri::command]
 pub async fn isolated_page_stop(view:tauri::Webview,app:tauri::AppHandle,label:String)->Result<(),String> {
     controller(&view)?;
-    app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.remove(&label);
+    let released=remove_runtime(&app,&label);
     #[cfg(target_os="macos")] {
         let (sender,receiver)=tokio::sync::oneshot::channel();let handle=app.clone();
         app.run_on_main_thread(move||{let _=sender.send(macos::close(&handle,&label));}).map_err(|e|e.to_string())?;
-        receiver.await.map_err(|_|"RESOURCE_UNAVAILABLE: stop acknowledgement missing")?
+        receiver.await.map_err(|_|"RESOURCE_UNAVAILABLE: stop acknowledgement missing")??;released
     }
-    #[cfg(not(target_os="macos"))] {Ok(())}
+    #[cfg(not(target_os="macos"))] {released}
+}
+fn remove_runtime(app:&tauri::AppHandle,label:&str)->Result<(),String> {
+    let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
+    let removed=all.remove(label);drop(all);
+    if let Some(runtime)=removed{runtime.services.release(&app.state::<PlatformState>(),label)}else{Ok(())}
 }
 fn stop(app:&tauri::AppHandle,label:&str)->Result<(),String> {
-    app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.remove(label);
+    let released=remove_runtime(app,label);
     #[cfg(target_os="macos")] {let label=label.to_owned();let handle=app.clone();app.run_on_main_thread(move||{let _=macos::close(&handle,&label);}).map_err(|e|e.to_string())?;}
-    Ok(())
+    released
 }
 pub fn stop_package(app:&tauri::AppHandle,id:&str)->Result<(),String> {
     let labels=app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.iter().filter(|(_,r)|r.context.capability_id==id).map(|(label,_)|label.clone()).collect::<Vec<_>>();
@@ -170,16 +176,16 @@ pub fn stop_package(app:&tauri::AppHandle,id:&str)->Result<(),String> {
 mod tests {
     use super::*;
     use std::io::Write as IoWrite;
-    static SERIAL:std::sync::Mutex<()>=std::sync::Mutex::new(());
-    fn archive(id:&str,permission:bool)->Vec<u8> {
-        let manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic page","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":if permission{vec!["storage","documents.read-selected","documents.publish"]}else{vec![]},"requiredServices":["environment"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"}}},"assets":{}});
+    pub(super) static SERIAL:std::sync::Mutex<()>=std::sync::Mutex::new(());
+    pub(super) fn archive(id:&str,permission:bool)->Vec<u8> {
+        let manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic page","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":if permission{vec!["storage","documents.read-selected","documents.publish","board.create","board.attach-delivery","conversations.handoff","agents.run","board.request-delegation"]}else{vec![]},"requiredServices":["environment"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"}}},"assets":{}});
         let mut zip=zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         for (path,bytes) in [("manifest.json",manifest.to_string()),("main.js","export function mount() {}".into())] {zip.start_file(path,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(bytes.as_bytes()).unwrap();}
         zip.finish().unwrap().into_inner()
     }
-    fn register(runtimes:&Runtimes,state:&PlatformState,id:&str,label:&str) {
+    pub(super) fn register(runtimes:&Runtimes,state:&PlatformState,id:&str,label:&str) {
         let context=state.isolated_context(id,"1.0.0").unwrap();
-        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),library:library::Library::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
+        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
     }
     #[test]
     fn native_caller_storage_and_revocation_form_one_persistent_path() {

@@ -118,5 +118,73 @@ export async function createIsolatedHost(call = request) {
     },
     async open(reference) { await call('documents.open', reference) },
   })
-  return Object.freeze({ environment, storage, library, documents, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  const freeze = value => {
+    if (value && typeof value === 'object') { for (const item of Object.values(value)) freeze(item); Object.freeze(value) }
+    return value
+  }
+  let services = Promise.resolve(), reviewing = false
+  const service = (method, input = {}) => {
+    // Capture at invocation, before a queued request can be changed by its caller.
+    const frozen = JSON.parse(JSON.stringify(input))
+    const operation = services.then(async () => {
+      const transfer = await call(method, frozen)
+      try { return freeze(JSON.parse(await readChunks('services.read', { id: transfer.id }, transfer.bytes))) }
+      finally { await call('services.close', { id: transfer.id }).catch(() => {}) }
+    })
+    services = operation.catch(() => {})
+    return operation
+  }
+  const keyed = (input, options) => {
+    if (!options || Object.keys(options).some(key => key !== 'idempotencyKey') || typeof options.idempotencyKey !== 'string') throw new Error('INVALID_INPUT: idempotency key required')
+    return { input, key: options.idempotencyKey }
+  }
+  const review = async (method, input) => {
+    if (reviewing) throw Object.assign(new Error('A Host review is already pending'), { code: 'RESOURCE_BUSY' })
+    reviewing = true
+    try {
+      const begun = await service(method, input)
+      if (begun.status !== 'pending') return begun
+      for (;;) {
+        const result = await service('review.result', { requestId: begun.requestId })
+        if (result.status !== 'pending') return result
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
+    } finally { reviewing = false }
+  }
+  const board = Object.freeze({
+    create: (input, options) => service('board.create', keyed(input, options)),
+    attachDelivery: (input, options) => service('board.attachDelivery', keyed(input, options)),
+    requestSelection: input => review('board.requestSelection', input),
+    requestDelegation: (input, options) => review('board.requestDelegation', keyed(input, options)),
+  })
+  const conversations = Object.freeze({ handoff: (input, options) => review('conversations.handoff', keyed({ ...input, sources: input.sources ?? [] }, options)) })
+  const agents = Object.freeze({
+    listAvailable: () => service('agents.available'),
+    async start(input, options) {
+      const result = await review('agents.start', keyed({ ...input, sources: input.sources ?? [] }, options))
+      if (result.status !== 'existing') return result
+      return freeze({ status: 'started', run: result.run.status === 'approved' && !result.run.restored ? await service('agents.resume', { id: result.run.id }) : result.run })
+    },
+    get: id => service('agents.get', { id }),
+    cancel: id => service('agents.cancel', { id }),
+    subscribe(id, listener, onError) {
+      let stopped = false, timer
+      const stop = () => { stopped = true; clearTimeout(timer) }
+      const read = async () => {
+        try {
+          const run = await service('agents.get', { id })
+          if (stopped) return
+          listener(run)
+          if (['completed', 'failed', 'cancelled'].includes(run.status) || run.restored) { stop(); return }
+        } catch (error) {
+          if (stopped) return
+          if (['PERMISSION_DENIED', 'CANCELLED', 'UNSUPPORTED_SERVICE'].includes(error.code)) stop()
+          onError(error)
+        }
+        if (!stopped) timer = setTimeout(read, 1000)
+      }
+      void read(); return stop
+    },
+  })
+  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }

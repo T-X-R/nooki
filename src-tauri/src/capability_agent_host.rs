@@ -26,8 +26,11 @@ impl AgentHost {
         Ok(if self.owner().and_then(|owner|owner.policy("codex")).is_ok(){json!([{"id":"codex","name":"Codex"}])}else{json!([])})
     }
     pub(crate) fn begin(&self,state:&PlatformState,caller:&str,value:Value)->Result<Value,String> {
+        self.begin_bound(state,caller,value,None)
+    }
+    pub(crate) fn begin_bound(&self,state:&PlatformState,caller:&str,value:Value,binding:Option<&crate::capability_authority::InvocationBinding>)->Result<Value,String> {
         let input:Value=request(caller,value.clone())?;
-        let result=review::begin(state,caller,value,|agent|self.owner()?.policy(agent))?;
+        let result=review::begin_bound(state,caller,value,|agent|self.owner()?.policy(agent),binding)?;
         if result["status"]=="pending" {
             return Ok(json!({"status":"pending","handle":result["handle"],"requestId":result["requestId"],
                 "capabilityId":result["capabilityId"],"version":result["version"]}));

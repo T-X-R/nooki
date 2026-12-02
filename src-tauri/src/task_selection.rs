@@ -131,6 +131,9 @@ pub fn authorize(root: &Path, board: &Value, invocation: &InvocationContext, gra
 }
 
 pub fn begin(state: &PlatformState, caller: &str, value: Value) -> Result<Value, String> {
+    begin_bound(state,caller,value,None)
+}
+pub(crate) fn begin_bound(state:&PlatformState,caller:&str,value:Value,binding:Option<&crate::capability_authority::InvocationBinding>)->Result<Value,String> {
     let input: Begin = request(caller, value)?;
     if input.request_id.is_empty() || input.request_id.len() > 100
         || !input.request_id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
@@ -144,6 +147,7 @@ pub fn begin(state: &PlatformState, caller: &str, value: Value) -> Result<Value,
         let _fence = crate::capability_authority::fence(root)?;
         let context = context(root, &input.capability_id)?;
         if context.capability_version != input.version { return Err("PERMISSION_DENIED: task selection installation changed".into()); }
+        if let Some(binding)=binding {binding.check(root,&context)?;}
         let epoch = match epoch(root)? { Some(epoch) => epoch, None => rotate_epoch(root)? };
         (context, epoch)
     };

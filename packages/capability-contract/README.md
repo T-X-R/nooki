@@ -4,10 +4,11 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.21.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.22.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
-read/publication/open on the qualified macOS runtime.
-Other isolated Host adapters, immediate commands, Jobs and continuing services remain in development.
+read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
+Agent bindings on the qualified macOS runtime. Remaining document/activity adapters, immediate commands,
+Jobs and continuing services remain in development.
 
 The canonical types include the current document references, selected snapshots, publications and
 conversation attachment inputs and reviewed chat handoff. Reviewed observable Agent runs are available through the bindings below. `ai.invoke` is the existing model gateway, not an agent-run handle.
@@ -53,7 +54,8 @@ parameter schema. Commands declare title, description, input/output schemas, eff
 input/output schemas. All metadata is readable without importing these files. Entry schemas use
 JSON Schema 2020-12, local references only, at most 16 KiB each.
 
-`requiredServices` currently recognizes `environment`, `storage`, `library` and `documents` for the isolated SDK;
+`requiredServices` currently recognizes `environment`, `storage`, `library`, `documents`, `board`,
+`conversations` and `agents` for the isolated SDK;
 other required services fail inspection. Unknown optional services can be declared for future fallback;
 declaring an optional service does not make it available.
 Permission declarations remain necessary; required storage also needs `storage` permission.
@@ -150,13 +152,45 @@ this adapter. The Host consumes canonical navigation and opens its Library view.
 Declare `documents.publish` for `await host.documents.publish(document)`. The adapter uses the existing
 Library publication/version owner and bounded UTF-8 transfers. It does not accept the optional
 `activity` field yet. An uncertain commit is surfaced without automatic replay. Uncommitted transfers
-are discarded with the view; published documents remain Host-owned. `documents.listGrants`, activity,
-task/chat and Agent adapters are still pending for isolated callers; do not call the legacy bridge as
+are discarded with the view; published documents remain Host-owned. `documents.listGrants` and
+activity are still pending for isolated callers; do not call the legacy bridge as
 a fallback. File-backed/binary artifacts are part of the later artifact work.
 
 The [Library notes example](../../examples/isolated-notes/README.md), exported as `assets/isolated-notes`,
 demonstrates selection → approved read → editing → publication → opening the retained note without
 any Agent or network calls. Its unpublished editor contents are page-local.
+
+### Isolated work, chat and Codex (Nooki 0.22.0+)
+
+`IsolatedCapabilityHost` now exposes the same public `board`, `conversations` and `agents` interfaces
+described below. The native receiver chooses the caller identity and fixed operation. It binds
+installation generation and restore scope before issuing authority or preparing review. It does not
+forward arbitrary native commands or expose native review/execution handles to the package.
+
+- `board.create` and `board.attachDelivery` reuse the existing task writer, selected snapshots and
+  durable idempotency receipts. A todo or attachment does not start an Agent.
+- `board.requestSelection`, `board.requestDelegation`, `conversations.handoff` and `agents.start`
+  use the existing Host dialogs. Package views are hidden during approval and global Host questions.
+  Only the main Host can select a destination, confirm execution, approve task access or delegate.
+- `agents.listAvailable/get/subscribe/cancel` use the dedicated native Codex owner and retained run
+  journal. Empty availability and unavailable execution remain explicit. Questions are answered in
+  the Host; native session/policy/credential details never enter the package. Cancellation returns
+  observed state. Reopening can observe the same run without submitting another request.
+- Save exact input and an idempotency key before mutations. Repeating `agents.start` reconciles the
+  same intent; only an existing unsubmitted approval may proceed to submission. Claimed runs are
+  observed, never submitted again. Unknown effects are not automatically replayed by the transport.
+
+Service results use a per-view transfer bounded to 12 MB of serialized JSON (including structured
+result escaping), with 16 KiB chunks. The SDK serializes transfers and deeply freezes returned values.
+Only one service review is pending per view. Pending review and board invocation leases are released
+when the view is removed; stopping a page does not cancel already approved Agent or delegated work.
+Independent delegated tasks retain their inputs and survive package removal.
+
+The [Notes and follow-up example](../../examples/isolated-work/README.md), exported as
+`assets/isolated-work`, connects selected documents, reviewed structured Codex notes, saved edits,
+Library publication, sourced todos, selected delivery attachment, independent delegation and chat
+drafts. Its durable intent survives reopening and uncertain replies. Installed/authenticated Codex
+and the complete lifecycle/platform matrix remain consolidated acceptance work.
 
 ### Independent task execution (Nooki 0.18.0+)
 

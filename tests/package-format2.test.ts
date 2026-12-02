@@ -24,7 +24,8 @@ test('independent exported packer creates headless ZIP with exact binary bytes a
 })
 test('format-2 packer rejects unsupported requirements, invalid commands and linked resources',async()=>{
  assert.throws(()=>validateArchiveManifest({...manifest,hostApi:'2.0.0'}),/Host API/)
- assert.throws(()=>validateArchiveManifest({...manifest,requiredServices:['agents']}),/unavailable/)
+ validateArchiveManifest({...manifest,requiredServices:['board','conversations','agents'],permissions:['board.create','conversations.handoff','agents.run']})
+ assert.throws(()=>validateArchiveManifest({...manifest,requiredServices:['future.service']}),/unavailable/)
  assert.throws(()=>validateArchiveManifest({...manifest,entries:{commands:{roll:{...manifest.entries.commands.roll,execution:'job'}}}}),/declared Job/)
  const root=await mkdtemp(join(tmpdir(),'nooki-format2-links-'))
  try{

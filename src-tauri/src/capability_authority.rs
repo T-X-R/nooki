@@ -31,8 +31,23 @@ pub struct InvocationContext {
     pub generation: String,
 }
 
+/// Native-captured runtime identity; never deserialized from package requests.
+#[derive(Clone)]
+pub(crate) struct InvocationBinding { pub context: InvocationContext, pub restored: Option<String> }
+impl InvocationBinding {
+    // Call while holding the operation's data/authority fences.
+    pub(crate) fn check(&self, root: &Path, current: &InvocationContext) -> Result<(), String> {
+        if current != &self.context || crate::user_data::restored_id(root)? != self.restored {
+            return Err("PERMISSION_DENIED: runtime installation or restore scope changed".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Serialize, Deserialize)]
-struct Invocation { caller: String, context: InvocationContext, #[serde(default = "create_operation")] operation: String }
+struct Invocation { caller: String, context: InvocationContext, #[serde(default = "create_operation")] operation: String, #[serde(default)] restore: Option<RestoreScope> }
+#[derive(Serialize, Deserialize)]
+struct RestoreScope { id: Option<String> }
 fn create_operation() -> String { "board.create".into() }
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Authority { invocations: BTreeMap<String, Invocation> }
@@ -46,7 +61,7 @@ pub(crate) fn nonce() -> Result<String, String> {
 }
 
 impl Authority {
-    pub fn issue(&mut self, caller: &str, context: InvocationContext, operation: &str) -> Result<String, String> {
+    pub fn issue(&mut self, caller: &str, context: InvocationContext, operation: &str, binding: Option<&InvocationBinding>) -> Result<String, String> {
         if !matches!(operation, "board.create" | "board.attachDelivery") { return Err("PERMISSION_DENIED: unsupported board operation".into()); }
         if caller.is_empty() || caller.len() > 128 || !caller.is_ascii() { return Err("INVALID_INPUT: native caller missing or invalid".into()); }
         if self.invocations.len() >= 256 || self.invocations.values().filter(|entry| entry.context.capability_id == context.capability_id).count() >= 16 {
@@ -58,14 +73,15 @@ impl Authority {
         let handle = nonce()?;
         let key = digest(&handle)?;
         if self.invocations.contains_key(&key) { return Err("RESOURCE_UNAVAILABLE: invocation identity collision".into()); }
-        self.invocations.insert(key, Invocation { caller:caller.into(), context, operation:operation.into() });
+        self.invocations.insert(key, Invocation { caller:caller.into(), context, operation:operation.into(), restore:binding.map(|binding|RestoreScope{id:binding.restored.clone()}) });
         Ok(handle)
     }
-    pub fn context(&self, caller: &str, handle: &str, operation: &str, resource: &str) -> Result<&InvocationContext, String> {
+    pub fn context(&self, root: &Path, caller: &str, handle: &str, operation: &str, resource: &str) -> Result<&InvocationContext, String> {
         let entry = self.invocations.get(&digest(handle)?).ok_or("PERMISSION_DENIED: unknown or revoked invocation")?;
         if entry.caller != caller || operation != entry.operation || resource != "board" {
             return Err("PERMISSION_DENIED: invocation scope mismatch".into());
         }
+        if let Some(scope)=&entry.restore {if crate::user_data::restored_id(root)?!=scope.id {return Err("PERMISSION_DENIED: runtime data was restored".into());}}
         Ok(&entry.context)
     }
     pub fn revoke(&mut self, caller: &str, handle: &str) -> Result<(), String> {

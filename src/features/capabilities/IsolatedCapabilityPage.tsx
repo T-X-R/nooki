@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { libraryPicker } from '../../platform/library-picker.ts'
 import { showIsolatedLibraryReview, type IsolatedLibraryReview } from '../../platform/isolated-library-controller.ts'
+import { hostReviewPending, showIsolatedServiceReview, type IsolatedServiceReview } from '../../platform/isolated-service-controller.ts'
 import type { InstalledCapability } from '../../../packages/capability-contract/src/index.ts'
 
 function environment() {
@@ -35,28 +35,38 @@ export function IsolatedCapabilityPage({ installed }: { installed: InstalledCapa
     const change = () => { if (!disposed) void opening.then(label => invoke('isolated_page_change', { label, bounds: bounds(), environment: environment() })).catch(() => {}) }
     const resize = new ResizeObserver(change); resize.observe(region.current)
     const preferences = new MutationObserver(change); preferences.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'data-theme'] })
+    // Global Host questions/approval dialogs must also stay above native package views.
+    let visible: boolean | undefined
+    const visibility = () => {
+      const next = !reviewing && !document.querySelector('dialog[open]')
+      if (disposed || visible === next) return
+      visible = next
+      void opening.then(label => !disposed && invoke('isolated_page_visible', { label, visible: next })).catch(() => {})
+    }
+    const dialogs = new MutationObserver(visibility); dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
+    visibility()
     window.addEventListener('resize', change)
     const timer = setInterval(async () => {
       if (disposed || observing) return
       observing = true
       try {
         const label = await opening
-        const state = await invoke<{ ready: boolean; fault: string | null; unresponsive: boolean; review?: IsolatedLibraryReview | null; navigation?: { id: string } | null }>('isolated_page_state', { label })
-        if (!disposed && state.review && !reviewing && !libraryPicker.getSnapshot()) {
+        const state = await invoke<{ ready: boolean; fault: string | null; unresponsive: boolean; review?: IsolatedLibraryReview | null; offer?: IsolatedServiceReview | null; navigation?: { id: string } | null }>('isolated_page_state', { label })
+        if (!disposed && (state.review || state.offer) && !reviewing && !hostReviewPending()) {
           reviewing = true
-          void showIsolatedLibraryReview(label, state.review, reviewLifetime.signal)
-            .catch(error => { if (!disposed) setFault(String(error)) }).finally(() => { reviewing = false })
+          const review = state.review ? showIsolatedLibraryReview(label, state.review, reviewLifetime.signal) : showIsolatedServiceReview(label, state.offer!, reviewLifetime.signal)
+          void review.catch(error => { if (!disposed) setFault(String(error)) }).finally(() => { reviewing = false; visibility() })
         }
         if (!disposed && state.navigation) {
           const reference = await invoke('isolated_document_take', { label, id: state.navigation.id })
           if (!disposed) window.dispatchEvent(new CustomEvent('workbench:open-document', { detail: reference }))
         }
-        if (!disposed) { setStatus(state.review ? (zh ? '等待资料授权' : 'Waiting for document selection') : state.unresponsive ? (zh ? '页面暂无响应，可停止后重开' : 'Page is unresponsive; stop and reopen it') : state.ready ? '' : zh ? '页面运行中，可随时停止' : 'Page running; Stop remains available'); if (state.fault) setFault(state.fault) }
+        if (!disposed) { setStatus(state.review || state.offer ? (zh ? '等待宿主确认' : 'Waiting for Host review') : state.unresponsive ? (zh ? '页面暂无响应，可停止后重开' : 'Page is unresponsive; stop and reopen it') : state.ready ? '' : zh ? '页面运行中，可随时停止' : 'Page running; Stop remains available'); if (state.fault) setFault(state.fault) }
       } catch (error) { if (!disposed) setFault(String(error)) }
       finally { observing = false }
     }, 1000)
     return () => {
-      disposed = true; reviewLifetime.abort(); clearInterval(timer); resize.disconnect(); preferences.disconnect(); window.removeEventListener('resize', change)
+      disposed = true; reviewLifetime.abort(); clearInterval(timer); resize.disconnect(); preferences.disconnect(); dialogs.disconnect(); window.removeEventListener('resize', change)
       void opening.then(label => invoke('isolated_page_stop', { label })).catch(() => {})
     }
   }, [installed.manifest.id, installed.manifest.version, page, attempt, stopped])
