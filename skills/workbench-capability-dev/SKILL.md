@@ -169,3 +169,12 @@ intent, and an independent read-only consumer ZIP. Run its build before the star
 the template materializer needs no Python. Keep dependencies inside the package and embed passive
 assets in the exported PPTX. Reopening uses approved artifact grants and per-source drafts; a saved
 edit creates a new file. Do not advertise this example as an arbitrary PowerPoint import/editor.
+
+
+For a non-AI interactive package with private saves, use `assets/isolated-game`. It saves an absolute
+board after each action, keeps an uncertain write for exact retry, and preserves a completed round
+without replay on mount. Materialize its original PNG with `create-assets.mjs` before check/pack.
+Keep declared `dataVersion` aligned with stored schema; use Host migrations for incompatible changes.
+The separate `assets/isolated-runtime-fixture` packages the deliberate loop/DOM probes for synthetic
+profiles. Never include those test entries in the ordinary game or treat their own status as Host
+isolation evidence. The Host owns termination and private-data retention on uninstall.

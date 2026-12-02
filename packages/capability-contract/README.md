@@ -1159,3 +1159,14 @@ conversation Job uses checkpoints for its intent and returns the retained refere
 `reopen` target. A separately installable, read-only consumer selects the PPTX from the Library and
 reads its text and embedded image after producer removal. No additional Host permission or private
 service is needed. See the example for limits and the exported kit build/pack instructions.
+
+
+## Non-AI game example
+
+The [Pairs game](../../examples/isolated-game/README.md) uses only private storage and the environment
+snapshot. Its complete board, current revealed cards and score are saved as one absolute value before
+advancing the visible state. A failed write retains the same proposed value for retry; reopening reads
+committed state instead of repeating a move. Its original card-back image is a declared passive asset.
+The separate runtime fixture exports the existing containment/stop scenario for a synthetic profile;
+Host-side observations, not the package's own assertions, establish the result. Neither package adds
+a Host service or gives game code task, Agent, network or shared-document authority.

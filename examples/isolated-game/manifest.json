@@ -1,0 +1,9 @@
+{
+  "formatVersion": 2, "id": "example.isolated-game", "name": "Pairs", "version": "1.0.0",
+  "description": "A small offline matching game with a private saved board and best score.",
+  "locales": { "zh": { "name": "翻牌配对", "description": "无需 AI 的配对小游戏，保留当前牌局和最佳成绩。" } },
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.20.0",
+  "permissions": ["storage"], "requiredServices": ["environment", "storage"], "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css" } } },
+  "assets": { "assets/card-back.png": "image/png" }
+}

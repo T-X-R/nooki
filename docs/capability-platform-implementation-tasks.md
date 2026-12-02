@@ -24,6 +24,36 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Non-AI game, private save and independent stop — 0.33.0 development/core tests (R14):**
+the independent Pairs package provides a twelve-card matching game, an original packaged card-back
+PNG, exact board/revealed-card restoration, completed-round count and best score. It requests only
+private storage and uses no Agent, Job, network or shared Library access. Each move writes one absolute
+state before advancing the board; an unknown reply retains that same value for retry. New games keep
+scores, while incompatible/malformed saves are rejected instead of silently reset. Declared private
+schema version 1 uses the existing Host update/migration/uninstall lifecycle.
+
+The separate Runtime test fixture packages the existing DOM/style/browser-storage/legacy-IPC checks
+and deliberate infinite loop through the public kit. No stress entry is included in the game. A
+focused production native flow runs actual game code/assets, observes a second move/save while the
+other package loops, stops that page in 2 ms and reopens the unchanged saved board. Host DOM/style/
+browser storage remains unchanged, the fixture cannot read the game's private value, and there are
+zero legacy native escape calls. The initial harness attempted two pages from one package and was
+corrected to respect the existing single-page constraint; no runtime policy was changed.
+
+Six focused model/kit/packer tests and TypeScript pass. The actual browser page covers mismatches,
+reopening, a lost-save-reply exact retry, round completion, retained best score, new game and narrow
+Chinese/dark layout. Exported kit 0.31.0 independently scaffolds/checks/packs both archives outside
+this checkout with local Node dependencies. Local outputs:
+`docs/local/isolated-game/example.isolated-game-1.0.0.capability.zip` and
+`example.runtime-fixture-1.0.0.capability.zip` in the same directory. No package was installed into a
+user profile. Logs: `/tmp/nooki-game-{core-kit,ui,native,types}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.33.0. Native release compilation: 55.66s; bundle: 699.03 MiB. Installed executable SHA-256: `9d12ab8d125b7475f9bbc8d14f37c4fb6c53ebfaff7f86c55be787d8e7180e2b`.
+Build/install logs: `/tmp/nooki-game-desktop-{build,install}.log`. Full installed update/disable/reinstall/private-data removal,
+other platform/resource budgets and the broader containment matrix remain in consolidated acceptance.
+Next: remaining isolated Host service surfaces and developer/scheduled-report workflows; complete
+chat-driven reference-package acceptance in the final assembled toolbox pass.
+
 **Presentation generation, editing and retained reuse — 0.32.0 development/core tests (R13):**
 the independent presentation package edits a packaged two-slide PPTX template with six text fields.
 The original geometric PNG and all layout parts remain inside each exported file. The page retains
@@ -2252,7 +2282,9 @@ producer uninstall leaves export, required assets and recipient-authorized reuse
 second-consumer desktop fixture.
 **Verification:** V-K/V-N, independent PPTX reader, failure during commit/export and bundled-image retention.
 
-### [ ] R14 — Verify a small non-AI game and hostile-runtime fixture
+### [x] R14 — Verify a small non-AI game and hostile-runtime fixture
+
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.33.0 entry above.
 
 **Depends on:** R03, R06, R11. **Size:** S.
 **Deliver:** Small interactive game with assets and private save state, plus the existing P02/R03 hostile
