@@ -1,0 +1,7 @@
+{
+  "name": "nooki-presentation-example",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node create-template.mjs && node build.mjs" },
+  "devDependencies": { "vite": "8.2.0" }
+}

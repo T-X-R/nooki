@@ -24,6 +24,40 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Presentation generation, editing and retained reuse — 0.32.0 development/core tests (R13):**
+the independent presentation package edits a packaged two-slide PPTX template with six text fields.
+The original geometric PNG and all layout parts remain inside each exported file. The page retains
+source-specific drafts, uses Host leave guards and publishes an immutable copy with an editor target.
+Unknown saves retain the exact bytes/key for retry. Its conversation command uses the existing Job
+checkpoints for one publication intent and returns a retained reference plus a reopen target. No
+new Host API, AI dependency or online presentation service is introduced.
+
+A separate read-only Presentation reader uses approved Library artifact selection to display slide
+text and the embedded image. The production native fixture saves using the actual editor, reopens
+and edits the selected original, removes the producer, and reads the original text/image through the
+actual second package. Both original and edited retained files are exported for independent reading.
+The browser core flow covers edit/save, a lost reply after commit with exact-byte retry, reopening,
+discard, checkpointed command replay and picker dismissal/read. Native image display uses bounded
+inline PNG data after the first Blob-based version failed decoding; the corrected native flow passes.
+Python-pptx independently reads five generated files (three browser/command and two native exports),
+checks two slides, expected editable text, identical embedded images, valid ZIP CRCs and no external
+relationships. Five kit/packer tests and TypeScript pass.
+
+Exported kit 0.30.0 includes editable sources, pinned MIT fflate 0.8.2, its license, the original
+PPTX template materializer and a separate reader manifest. An external kit workspace builds/checks
+and packs both ZIPs using the exported sources and local Node dependencies, without Host source
+imports. Local outputs: `docs/local/isolated-presentation/example.isolated-presentation-1.0.0.capability.zip`
+and `example.presentation-reader-1.0.0.capability.zip` in the same directory. No package was installed
+into a user profile during this increment. The editor supports its fixed template and bounded text;
+the consumer is a text/image reader, not a full PowerPoint renderer.
+
+Logs: `/tmp/nooki-presentation-{ui,native,independent,kit,types}.log`. Installed/authenticated chat,
+export-dialog cancellation, Office/viewer compatibility and the complete two-draft/removal/fault
+matrix remain in consolidated acceptance.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.32.0. Native release compilation: 54.80s; bundle: 699.01 MiB. Installed executable SHA-256: `9f714f1c5097830b491c343296218f7bcdcdccdeb161203e88e9c57e833f77ff`.
+Build/install logs: `/tmp/nooki-presentation-desktop-{build,install}.log`. Next: R14 non-AI game, then the remaining isolated Host/developer/scheduling work and final acceptance.
+
 **Selected local audio and immediate service controls — 0.31.0 development/core tests (R12):**
 the independent music package now selects local WAV/MP3/M4A/AAC audio through the native Host picker,
 starts an approved continuing service, and supports pause/resume/stop without AI or a Job. Selection
@@ -2204,7 +2238,9 @@ local-file/playback tests.
 **Verify:** Reopen paths preserve drafts, migration/rollback is recoverable, and playback stops at the
 correct boundary. Independent host work still survives removal. No private SDK is needed by music.
 
-### [ ] R13 — Build the presentation and retained-output reference workflow
+### [x] R13 — Build the presentation and retained-output reference workflow
+
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.32.0 entry above.
 
 **Depends on:** R08, R09, R10, R11. **Size:** M.
 **Deliver:** Minimal fixed-layout PPT generation/edit-and-export example with editable text fields, a packaged

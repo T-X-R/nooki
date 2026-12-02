@@ -99,9 +99,8 @@ service. `get`, `list`, `subscribe` and `stop` are installation-scoped. The Host
 control. Native termination owns cleanup; do not depend on a JS callback. Never autoplay on mount
 or on restart. The journal restores only stopped/interrupted history, not executable activity.
 
-The music kit asset includes an original audio generator, not a UTF-8 conversion of binary media.
-Run `node create-demo-audio.mjs` before check/pack to create `assets/calm.wav`. Local-file selection
-and pause/resume are not implemented by this packaged-audio example yet.
+The music kit asset includes an optional original WAV generator for local-file selection.
+Playback uses the selected-media and immediate control contract below; no audio asset is bundled.
 
 For local ZIP updates on Nooki 0.25.0+, keep `dataVersion` unchanged only when existing private data
 remains compatible. The Host separately reviews source replacement, retained-data access and grants;
@@ -162,3 +161,11 @@ files as requiring another selection; never store native paths or autoplay after
 states and report completion truthfully. Read/draft commands cannot control a service. Use
 `assets/isolated-music` for the complete selection/play/pause/resume/stop path and the contract for
 handle lifetime, limits and unknown control outcomes.
+
+
+For a complete retained PPTX workflow, use `assets/isolated-presentation`. It includes a fixed template,
+editable fields, an observable generation Job with an explicit editor target, stable publication
+intent, and an independent read-only consumer ZIP. Run its build before the starter check/packer;
+the template materializer needs no Python. Keep dependencies inside the package and embed passive
+assets in the exported PPTX. Reopening uses approved artifact grants and per-source drafts; a saved
+edit creates a new file. Do not advertise this example as an arbitrary PowerPoint import/editor.

@@ -1146,3 +1146,16 @@ inspect the service state before issuing a new intent. Returning from `start` ke
 The Host's background runtime scheduling keeps paused services responsive to control, while finite
 handlers retain their native deadlines. The music example's code and private start-intent handling
 are available in [Local music](../../examples/isolated-music/README.md).
+
+
+## Retained presentation example
+
+The [Presentations package](../../examples/isolated-presentation/README.md) combines the existing
+artifact, page and Job interfaces into a complete fixed-layout PPTX workflow. A packaged template
+contains the layout and embedded image; generated files need no producing package to open or export.
+The editor reads only its approved resource, keeps source-specific drafts and publishes a new file
+with an editor target. It persists exact output bytes and the publication key before saving. The
+conversation Job uses checkpoints for its intent and returns the retained reference plus an explicit
+`reopen` target. A separately installable, read-only consumer selects the PPTX from the Library and
+reads its text and embedded image after producer removal. No additional Host permission or private
+service is needed. See the example for limits and the exported kit build/pack instructions.

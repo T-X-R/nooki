@@ -1,0 +1,44 @@
+{
+  "formatVersion": 2,
+  "id": "example.presentation-reader",
+  "name": "Presentation reader",
+  "version": "1.0.0",
+  "description": "Read selected PPTX text and embedded images without changing the original.",
+  "locales": {
+    "zh": {
+      "name": "演示文稿阅读器",
+      "description": "只读查看所选 PPTX 的文字和内嵌图片。"
+    }
+  },
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.29.0",
+  "permissions": [
+    "artifacts.read-selected"
+  ],
+  "requiredServices": [
+    "environment",
+    "library",
+    "artifacts",
+    "page"
+  ],
+  "optionalServices": [],
+  "entries": {
+    "pages": {
+      "main": {
+        "entry": "reader.js",
+        "styles": "style.css",
+        "parametersSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "resourceKinds": [
+          "artifact"
+        ]
+      }
+    }
+  },
+  "assets": {
+    "assets/fflate-license.txt": "text/plain"
+  }
+}
