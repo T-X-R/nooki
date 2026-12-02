@@ -88,6 +88,7 @@
           "conversations.continue",
           "agents.run",
           "services.run",
+          "schedules.run",
           "artifacts.publish",
           "artifacts.read-selected",
           "media.play-local"

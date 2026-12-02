@@ -15,6 +15,7 @@ export function validateArchiveManifest(manifest){
  const api=numeric(manifest.hostApi),minimum=numeric(manifest.minPlatformVersion)
  if(!api||api[0]!==1||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
  if(!numeric(manifest.version)||!minimum||compare(minimum,[0,19,0])<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
+ if(manifest.permissions.includes('schedules.run')&&compare(minimum,[0,40,0])<0)throw new Error('Schedules require Nooki 0.40.0')
  if(manifest.permissions.some(p=>['conversations.create','conversations.continue'].includes(p))&&compare(minimum,[0,39,0])<0)throw new Error('Conversation creation/continuation requires Nooki 0.39.0')
  if(manifest.permissions.some(p=>['board.read','board.update'].includes(p))&&compare(minimum,[0,36,0])<0)throw new Error('Scoped task reading/editing requires Nooki 0.36.0')
  if(manifest.permissions.includes('media.play-local')&&compare(minimum,[0,31,0])<0)throw new Error('media.play-local requires Nooki 0.31.0')
@@ -33,9 +34,10 @@ export function validateArchiveManifest(manifest){
  if(manifest.requiredServices.includes('activity')&&!manifest.permissions.some(p=>['activity.read','activity.write','documents.publish'].includes(p)))throw new Error('Activity requires a scoped permission')
  if(manifest.requiredServices.includes('jobs')&&compare(minimum,[0,37,0])<0)throw new Error('Page Jobs require Nooki 0.37.0')
  for(const name of manifest.requiredServices){
-  if(!['jobs','activity','media','environment','storage','library','documents','board','conversations','agents','services','artifacts','page','navigation'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
+  if(!['schedules','jobs','activity','media','environment','storage','library','documents','board','conversations','agents','services','artifacts','page','navigation'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
   if(manifest.optionalServices.includes(name))throw new Error('A service cannot be both required and optional')
  }
+ if(manifest.requiredServices.includes('schedules')&&!manifest.permissions.includes('schedules.run'))throw new Error('schedules requires schedules.run permission')
  if(manifest.requiredServices.includes('storage')&&!manifest.permissions.includes('storage'))throw new Error('Storage requires its permission')
  if(manifest.requiredServices.includes('services')&&!manifest.permissions.includes('services.run'))throw new Error('services requires services.run permission')
  if((Object.values(manifest.entries.pages??{}).some(page=>page.resourceKinds)||manifest.requiredServices.some(service=>['page','navigation'].includes(service)))&&compare(minimum,[0,29,0])<0)throw new Error('Page resource navigation requires Nooki 0.29.0 or later')

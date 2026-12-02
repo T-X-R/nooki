@@ -21,6 +21,7 @@ fn request<T:serde::de::DeserializeOwned>(caller:&str,value:Value)->Result<T,Str
 }
 impl AgentHost {
     fn owner(&self)->Result<&Executor,String> {self.executor.as_ref().ok_or_else(||"UNSUPPORTED_SERVICE: capability Codex component is unavailable".into())}
+    pub(crate) fn schedule_policy(&self)->Result<Value,String>{let policy=self.owner()?.policy("codex")?;Ok(json!({"digest":policy.digest,"component":policy.component}))}
     pub(crate) fn available(&self,state:&PlatformState,caller:&str,value:Value)->Result<Value,String> {
         let input:Invocation=request(caller,value)?;review::scope(state,&input.capability_id,&input.version)?;
         Ok(if self.owner().and_then(|owner|owner.policy("codex")).is_ok(){json!([{"id":"codex","name":"Codex"}])}else{json!([])})

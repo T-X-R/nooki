@@ -73,10 +73,11 @@ pub fn validate(value:&Value)->Result<(),String> {
     if value["permissions"].as_array().unwrap().iter().any(|v|v=="services.run")&&minimum<semver::Version::new(0,24,0){return Err("INCOMPATIBLE_VERSION: services.run requires Nooki 0.24.0 or later".into());}
     if (value["requiredServices"].as_array().unwrap().iter().any(|s|s=="activity") || value["permissions"].as_array().unwrap().iter().any(|p|p=="activity.read"||p=="activity.write")) && minimum<semver::Version::new(0,34,0){return Err("INCOMPATIBLE_VERSION: isolated activity requires Nooki 0.34.0".into());}
     if value["requiredServices"].as_array().unwrap().iter().any(|s|s=="activity") && !value["permissions"].as_array().unwrap().iter().any(|p|p=="activity.read"||p=="activity.write"||p=="documents.publish"){return Err("INVALID_INPUT: activity requires a scoped permission".into());}
+    if value["requiredServices"].as_array().unwrap().iter().any(|s|s=="schedules")&&!value["permissions"].as_array().unwrap().iter().any(|p|p=="schedules.run"){return Err("INVALID_INPUT: schedules requires schedules.run".into());}
     if value["requiredServices"].as_array().unwrap().iter().any(|s|s=="jobs") && minimum<semver::Version::new(0,37,0){return Err("INCOMPATIBLE_VERSION: page Jobs require Nooki 0.37.0".into());}
     // These are the initial isolated SDK surfaces. Others remain optional until their adapters ship.
     for service in value["requiredServices"].as_array().unwrap() {
-        if !matches!(service.as_str(),Some("jobs"|"activity"|"media"|"environment"|"storage"|"library"|"documents"|"board"|"conversations"|"agents"|"services"|"artifacts"|"page"|"navigation")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
+        if !matches!(service.as_str(),Some("schedules"|"jobs"|"activity"|"media"|"environment"|"storage"|"library"|"documents"|"board"|"conversations"|"agents"|"services"|"artifacts"|"page"|"navigation")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
         if value["optionalServices"].as_array().unwrap().contains(service) {return Err("INVALID_INPUT: a service cannot be both required and optional".into());}
     }
     if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="storage") && !value["permissions"].as_array().unwrap().iter().any(|v|v=="storage") {

@@ -1314,3 +1314,53 @@ Keep exact pending intent before submission; replaying an approved key returns i
 Creation, draft handoff and sending remain distinct operations. Legacy and browser preview Hosts
 report these new operations unavailable. [Chat notes](../../examples/isolated-chat/README.md) demonstrates
 selection, creation, confirmation, reply observation after reopening and publication to Library.
+
+### Weekly draft schedules (Nooki 0.40.0+, format 2)
+
+Declare `schedules.run` and the `schedules` service. `host.schedules.create(input, { idempotencyKey })`
+opens Host review and returns `{ status: 'dismissed' }` or `{ status: 'scheduled', schedule }`.
+Input binds `title`, a declared `job`, schema-valid static Job `input`, IANA `timezone`, ISO `weekday`
+(1 = Monday, 7 = Sunday), `hour` and `minute`. This first schedule policy accepts only
+`missedRun: 'skip'`, `sourcePolicy: 'selected-snapshots'` and `effect: 'draft'`. It creates no OS service.
+The Host must be running with its main UI/Job owner available. Closing the package page does not
+remove an approved schedule. No trigger or pending occurrence is automatically replayed after downtime.
+The native clock checks every five seconds; a discontinuity or delay over 60 seconds skips the due
+occurrence. Overlapping work for the same package Job is skipped rather than queued behind it.
+
+Times are interpreted in the stored timezone, independent of later device timezone changes.
+Nonexistent daylight-saving times are skipped; repeated local times use the first instant only.
+The native implementation uses the [Chrono-TZ IANA rules](https://docs.rs/chrono-tz/0.10.4/chrono_tz/).
+Each occurrence has a stable native identity; admitting the same occurrence returns the same Job.
+An occurrence cannot be retried as a new attempt. Use a separately reviewed manual Job to regenerate.
+
+An optional `agent: AgentStartInput` explicitly approves one exact scoped Codex request per occurrence.
+The Host captures the qualified component/policy and selected source revisions. Scheduled root Jobs
+call the existing `agents.start` API with that same proposal; the Host supplies a fixed occurrence key,
+checks the original occurrence policy stamp and binds the Agent to that Job. Changing caller keys
+cannot start extra runs. Other proposals, child Job attempts to inherit automatic Agent authority,
+changed policy, revoked sources and ended parents are refused. Without an approved Agent proposal,
+a schedule grants no automatic Agent execution. Ordinary manual Jobs keep their per-run review.
+
+Draft execution may use package-private state and the approved scoped Agent. Native effect checks
+block publication, shared task edits, chat sends and continuing services. Generated results remain
+in Job history for review. Publishing the selected draft is a separate page action.
+
+`list()` and `get(id)` expose this package's schedules. Snapshots include `input`, `status`, `nextAt`
+(UTC epoch seconds), `last: { at, taskId, state } | null` and an optional reason. Status is `active`,
+`paused`, `needs-review` or `removed`. Last occurrence state is `pending`, `admitted`, `missed` or `failed`;
+read the referenced Job for actual execution status/results. `pause(id)` / `remove(id)` prevent new
+triggers without deleting history or implicitly cancelling an already admitted Job. Stop that Job
+separately. `resume(id)` opens fresh Host review, revalidates version/schema/sources/policy and chooses
+the next future occurrence. Changing input or timing requires a newly reviewed schedule with a new
+key; remove the previous schedule explicitly. Reusing a key with changed input conflicts.
+
+Permission/version/installation/restore changes prevent admission and require review before future
+triggers. Re-enable does not resume or catch up automatically. Uninstall disables admission immediately;
+the next Host clock reconciliation marks retained schedules removed. Restored schedules cannot execute
+without fresh review. The native store allows 32 active schedules and 256 retained schedule records,
+with a 4 MB total limit; the existing runtime/Job concurrency limits still apply.
+
+[Weekly drafts](../../examples/isolated-weekly-report/README.md) demonstrates selection, reviewed
+scheduling, manual preview, retained draft history, pause/reviewed resume/removal and explicit Library
+publication. Installed/authenticated Codex and broad lifecycle acceptance are separate from synthetic
+browser fixtures and deterministic clock tests.

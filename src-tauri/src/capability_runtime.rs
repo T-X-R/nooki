@@ -86,6 +86,8 @@ pub enum CapabilityPermission {
   ConversationsCreate,
   #[serde(rename = "conversations.continue")]
   ConversationsContinue,
+  #[serde(rename = "schedules.run")]
+  SchedulesRun,
   #[serde(rename = "agents.run")]
   AgentsRun,
   #[serde(rename = "services.run")]
@@ -679,6 +681,7 @@ impl CapabilityPermission {
       Self::BoardAttachDelivery => "board.attach-delivery",
       Self::BoardRead => "board.read",
       Self::BoardUpdate => "board.update",
+      Self::SchedulesRun => "schedules.run",
       Self::ConversationsCreate => "conversations.create",
       Self::ConversationsContinue => "conversations.continue",
       Self::ConversationsHandoff => "conversations.handoff",
@@ -739,6 +742,7 @@ pub fn validate_manifest(manifest: &CapabilityManifest) -> Result<(), String> {
   if manifest.permissions.contains(&CapabilityPermission::BoardRequestDelegation) && minimum < semver::Version::new(0, 18, 0) {
     return Err("board.request-delegation requires minPlatformVersion 0.18.0 or newer".into());
   }
+  if manifest.permissions.contains(&CapabilityPermission::SchedulesRun) && minimum < semver::Version::new(0,40,0) {return Err("schedules.run requires Nooki 0.40.0".into());}
   if manifest.permissions.iter().any(|p|matches!(p,CapabilityPermission::ConversationsCreate|CapabilityPermission::ConversationsContinue)) && minimum < semver::Version::new(0,39,0) {return Err("Conversation creation/continuation requires Nooki 0.39.0".into());}
   if manifest.permissions.contains(&CapabilityPermission::ConversationsHandoff) && minimum < semver::Version::new(0, 11, 0) {
     return Err("conversations.handoff requires minPlatformVersion 0.11.0 or newer".into());
@@ -825,3 +829,6 @@ pub fn with_worker_board_authority<T>(root: &Path, caller: &str, handle: &str, o
   if !load_registry(root)?.accepts(context, operation) { return Err("PERMISSION_DENIED: stale installation generation".into()); }
   effect(context)
 }
+
+// Caller holds the authority fence; avoid re-entering it while validating a scheduled Job.
+pub(crate) fn schedule_package(root:&Path,id:&str)->Result<Option<InstalledCapability>,String>{Ok(load_registry(root)?.capabilities.into_iter().find(|item|item.manifest.id==id))}

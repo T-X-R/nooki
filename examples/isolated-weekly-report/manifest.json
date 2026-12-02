@@ -1,0 +1,12 @@
+{
+  "formatVersion": 2, "id": "example.weekly-drafts", "name": "Weekly drafts",
+  "description": "Schedule a Codex draft from selected notes, then review and publish it yourself.",
+  "locales": { "zh": { "name": "每周草稿", "description": "授权定时生成周报草稿，由你查看并发布。" } },
+  "version": "1.0.0", "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.40.0",
+  "permissions": ["storage", "documents.read-selected", "documents.publish", "agents.run", "schedules.run"],
+  "requiredServices": ["environment", "storage", "library", "documents", "agents", "schedules", "jobs"], "optionalServices": [],
+  "entries": {
+    "pages": { "main": { "entry": "main.js", "styles": "style.css" } },
+    "jobs": { "draft": { "entry": "draft.js", "inputSchema": { "type": "object", "additionalProperties": false, "required": ["title", "agent"], "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 120 }, "agent": { "type": "object" } } }, "outputSchema": { "type": "object", "required": ["title", "draft", "date"], "properties": { "title": { "type": "string" }, "draft": { "type": "string", "maxLength": 8000 }, "date": { "type": "string" } } } } }
+  }, "assets": {}
+}

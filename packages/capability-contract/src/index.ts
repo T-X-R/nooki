@@ -7,7 +7,7 @@ export type AiInvocationResult = {
 }
 
 export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
-export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.read' | 'board.update' | 'board.attach-delivery' | 'conversations.handoff' | 'conversations.create' | 'conversations.continue' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected' | 'media.play-local'
+export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.read' | 'board.update' | 'board.attach-delivery' | 'conversations.handoff' | 'conversations.create' | 'conversations.continue' | 'agents.run' | 'board.request-delegation' | 'schedules.run' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected' | 'media.play-local'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
 
@@ -50,6 +50,10 @@ export type TaskRecord = Readonly<{
   /** Native installation/restore binding for page-started Jobs; not package supplied. */
   packageContext?: string
   /** Host-derived lineage and effect ceiling for a dependent Job attempt. */
+  /** Host-issued execution policy stamp for this occurrence, not a package grant. */
+  schedulePolicy?: string
+  scheduleId?: string
+  scheduledAt?: number
   parentExecutionId?: string
   executionEffect?: CapabilityCommandEffect
   id: string
@@ -246,6 +250,27 @@ export type BoardCreateInput = {
   sources?: DocumentReference[]
 }
 
+/** Weekly wall-clock schedule. Initial policy: skip missed runs and produce drafts only. */
+export type CapabilityScheduleInput = {
+  title: string; job: string; input: unknown; timezone: string; weekday: number; hour: number; minute: number
+  missedRun: 'skip'; sourcePolicy: 'selected-snapshots'; effect: 'draft'; agent?: AgentStartInput
+}
+export type CapabilitySchedule = Readonly<{
+  id: string; capabilityId: string; version: string; input: CapabilityScheduleInput
+  status: 'active' | 'paused' | 'needs-review' | 'removed'; nextAt: number; reason: string | null
+  last: { at: number; taskId: string; state: 'pending' | 'admitted' | 'missed' | 'failed' } | null
+}>
+export type CapabilityScheduleResult = { status: 'dismissed' } | { status: 'scheduled'; schedule: CapabilitySchedule }
+export type CapabilitySchedules = {
+  create(input: CapabilityScheduleInput, options: IdempotencyOptions): Promise<CapabilityScheduleResult>
+  list(): Promise<readonly CapabilitySchedule[]>
+  get(id: string): Promise<CapabilitySchedule>
+  pause(id: string): Promise<CapabilitySchedule>
+  /** Re-review current version/sources/policy; never implicitly catch up. */
+  resume(id: string): Promise<CapabilityScheduleResult>
+  remove(id: string): Promise<CapabilitySchedule>
+}
+
 export type ConversationReference = Readonly<{ kind: 'conversation'; id: string; title?: string }>
 export type ConversationContinueInput = { target: Pick<ConversationReference, 'kind' | 'id'>; message: string; sources?: DocumentReference[] }
 export type ConversationRunSnapshot = Readonly<{
@@ -417,6 +442,7 @@ export type CapabilityMedia = {
   release(handle: string): Promise<void>
 }
 export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'conversations' | 'agents'> & {
+  schedules: CapabilitySchedules
   /** Pages manage package Jobs. Finite Jobs manage dependent children with inherited authority. */
   jobs: {
     start(job: string, input: unknown, options: IdempotencyOptions): Promise<PackageJob>

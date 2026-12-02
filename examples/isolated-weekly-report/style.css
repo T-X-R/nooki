@@ -1,0 +1,9 @@
+.weekly-drafts { max-width: 860px; margin: 0 auto; padding: 28px; font: 15px/1.6 system-ui,sans-serif; color: var(--text-primary,#202827); }
+.weekly-drafts label { display: grid; gap: 6px; margin-bottom: 16px; }
+.weekly-drafts input,.weekly-drafts select { padding: 10px; border: 1px solid #8a9a91; border-radius: 8px; font: inherit; color: inherit; background: transparent; }
+.weekly-drafts .schedule-time,.weekly-drafts .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.weekly-drafts button { padding: 8px 12px; margin: 4px 8px 4px 0; border: 1px solid #8a9a91; border-radius: 8px; font: inherit; cursor: pointer; }
+.weekly-drafts button:disabled { opacity: .5; cursor: default; }
+.weekly-drafts article { padding: 12px 0; border-bottom: 1px solid #8a9a9144; }
+.weekly-drafts pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.weekly-drafts [role=alert] { color: #b44129; }

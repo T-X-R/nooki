@@ -22,6 +22,16 @@ export function observeIsolatedJobs() {
           await invoke('capability_conversation_dispatch_failed', { id: chat.id }).catch(() => {})
         }
       }
+      const due = await invoke<{ id: string; scheduleId: string; policy: string; at: number; capabilityId: string; job: string; input: unknown; context: string }[]>('capability_schedule_pending')
+      for (const occurrence of due) {
+        if (stopped) break
+        try {
+          await taskRunner.start(occurrence.capabilityId, occurrence.job, occurrence.input, undefined, { id: occurrence.id, context: occurrence.context, scheduleId: occurrence.scheduleId, schedulePolicy: occurrence.policy, scheduledAt: occurrence.at, effect: 'draft', admission: { label: 'schedule-host', requestId: occurrence.id } })
+        } catch (error) {
+          console.error('Scheduled Job could not start', error)
+          await invoke('capability_schedule_failed', { id: occurrence.id }).catch(() => {})
+        }
+      }
       const requests = await invoke<Request[]>('isolated_jobs_pending')
       for (const request of requests) {
         if (stopped) break

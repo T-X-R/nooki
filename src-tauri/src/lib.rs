@@ -13,6 +13,7 @@ mod codex_background;
 pub mod conversation_documents;
 pub mod conversation_host;
 pub mod capability_conversations;
+pub mod capability_schedules;
 pub mod conversation_handoffs;
 pub mod conversation_handoff_selection;
 pub mod conversation_handoff_host;
@@ -546,8 +547,8 @@ fn tasks_read(state: tauri::State<'_, PlatformState>) -> Result<Vec<serde_json::
 }
 
 #[tauri::command]
-fn tasks_write(records: Vec<serde_json::Value>, admission: Option<isolated_runtime::jobs::Admission>, state: tauri::State<'_, PlatformState>, runtimes: tauri::State<'_, isolated_runtime::Runtimes>) -> Result<(), String> {
-  if let Some(admission)=admission {if admission.label=="conversation-host" {return capability_conversations::write(&state,&admission.request_id,&records);}isolated_runtime::jobs::write(&state,&runtimes,&admission,&records)} else {state.write_tasks(&records)}
+fn tasks_write(agents: tauri::State<'_, capability_agent_host::AgentHost>, records: Vec<serde_json::Value>, admission: Option<isolated_runtime::jobs::Admission>, state: tauri::State<'_, PlatformState>, runtimes: tauri::State<'_, isolated_runtime::Runtimes>) -> Result<(), String> {
+  if let Some(admission)=admission {if admission.label=="schedule-host" {return capability_schedules::write(&state,&agents,&admission.request_id,&records);}if admission.label=="conversation-host" {return capability_conversations::write(&state,&admission.request_id,&records);}isolated_runtime::jobs::write(&state,&runtimes,&admission,&records)} else {state.write_tasks(&records)}
 }
 
 #[tauri::command]
@@ -721,6 +722,7 @@ pub fn run() {
         .map_err(std::io::Error::other)?;
       app.manage(platform_state);
       app.manage(isolated_runtime::Runtimes::default());
+      app.manage(capability_schedules::Clock::default());
       let agent_owner=app.path().resource_dir().map_err(|e|e.to_string())
         .and_then(|resources|capability_agent_component::settings(&resources,&codex_home()));
       let agent_owner=match agent_owner {
@@ -813,6 +815,7 @@ pub fn run() {
       conversation_handoff_host::conversation_handoff_targets, conversation_handoff_host::conversation_handoff_commit,
       conversation_handoff_host::conversation_handoff_drafts, conversation_handoff_host::conversation_handoff_read,
       conversation_handoff_host::conversation_handoff_sources,
+      capability_schedules::capability_schedule_pending, capability_schedules::capability_schedule_list, capability_schedules::capability_schedule_control, capability_schedules::capability_schedule_failed,
       capability_conversations::capability_conversation_pending, capability_conversations::capability_conversation_dispatch_failed, capability_conversations::capability_conversation_sources, capability_conversations::capability_conversation_result,
       conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
       library_capture_sources, library_read_snapshot,

@@ -79,6 +79,7 @@ fn dispatch_current(state:&PlatformState,runtime:&mut Runtime,installed:&crate::
                 }id
             }else{
                 fields(input,&["id","attempt"])?;let id=text(input,"id")?;let record=owned(&records,runtime,id)?;
+                if method=="jobs.retry"&&record["scheduleId"].is_string(){return Err("PERMISSION_DENIED: scheduled occurrences cannot replay; start a separately reviewed Job".into());}
                 if record["packageContext"]!=scope{return Err("PERMISSION_DENIED: Job belongs to another installation or restore scope".into());}
                 if caller_parent.is_some()&&record["executionEffect"].as_str()!=effect.as_deref(){return Err("PERMISSION_DENIED: child Job effect scope changed".into());}
                 target_parent=caller_parent.clone().or_else(||record["parentExecutionId"].as_str().map(str::to_owned));

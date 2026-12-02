@@ -244,3 +244,16 @@ pending intent before submission and retry the exact key. Never create a replace
 uncertain creation without the user checking Host chats. Use `get`/`subscribe` to observe the retained
 turn after reopening, and ordinary document publication to retain an answer. `assets/isolated-chat`
 is the complete reference package. Read the canonical contract for limits and supported targets.
+
+## Weekly draft schedules
+
+On Nooki 0.40.0+, format-2 packages can declare `schedules.run` and use the `schedules` service.
+Bind the declared Job/static input, IANA timezone, weekday/time, selected-snapshot source policy and
+`draft` effect. The initial missed-run policy is `skip`: no OS daemon, automatic catch-up or duplicate
+occurrence retry. Persist exact creation intent and key before review. An optional exact Codex
+proposal authorizes one scoped request per occurrence; the Host supplies its identity and binds it to
+the scheduled root Job. Do not vary the proposal, reuse this authority in children or publish from the
+scheduled Job. Display retained drafts and publish only from an explicit page action. Pause/remove
+stops future triggers; running Jobs have separate stop controls. Resume needs fresh Host review and
+starts at the next future occurrence. `assets/isolated-weekly-report` is the complete reference flow.
+Read the canonical contract for limits, daylight-saving rules and version/source/policy revalidation.

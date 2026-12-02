@@ -163,6 +163,12 @@ export async function createIsolatedHost(call = request) {
     requestSelection: input => review('board.requestSelection', input),
     requestDelegation: (input, options) => review('board.requestDelegation', keyed(input, options)),
   })
+  const schedules = Object.freeze({
+    create: (input, options) => review('schedules.create', keyed(input, options)),
+    list: () => service('schedules.list'), get: id => service('schedules.get', { id }),
+    pause: id => service('schedules.pause', { id }), remove: id => service('schedules.remove', { id }),
+    resume: id => review('schedules.resume', { id }),
+  })
   const conversations = Object.freeze({
     create: (input, options) => service('conversations.create', keyed(input, options)),
     handoff: (input, options) => review('conversations.handoff', keyed({ ...input, sources: input.sources ?? [] }, options)),
@@ -355,7 +361,7 @@ export async function createIsolatedHost(call = request) {
     },
   })
   const activity = Object.freeze({ write: async event => { await call('activity.write', JSON.parse(JSON.stringify(event))) }, list: (query = {}) => service('activity.list', query) })
-  return Object.freeze({ environment, storage, library, documents, activity, board, conversations, agents, services, jobs, media, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  return Object.freeze({ environment, storage, library, documents, activity, board, conversations, agents, services, schedules, jobs, media, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
 
 // Only the injected execution bootstrap calls this. Native state determines kind/input/parent.

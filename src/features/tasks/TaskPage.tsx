@@ -1,3 +1,4 @@
+import { ScheduleList } from './ScheduleList.tsx'
 import { PageTargetButton } from '../capabilities/PageTargetButton.tsx'
 import { ChevronRightIcon } from '@radix-ui/react-icons'
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -53,7 +54,7 @@ export function TaskPage({ language, installed, selectedId, onOpenCapability, on
     const platform = record.ownerKind === 'platform' && record.capabilityId === CONVERSATION_OWNER
     const parent = record.parentExecutionId && records.find(item => `${item.id}:${item.attempt}` === record.parentExecutionId)
     const parentActive = !record.parentExecutionId || parent && parent.status === 'running'
-    const canRetry = parentActive && (platform || capability?.enabled && capability.manifest.version === record.capabilityVersion)
+    const canRetry = !record.scheduleId && parentActive && (platform || capability?.enabled && capability.manifest.version === record.capabilityVersion)
     return <article className={`capability-card ${nested ? 'task-group-entry' : ''} ${selectedId === record.id ? 'task-selected' : ''}`} id={`task-${record.id}`} key={record.id}>
       <div className="capability-card-copy">
         <div className="capability-card-title"><h3>{platform ? (record.job === 'respond' ? (zh ? '生成回复' : 'Generate reply') : record.job === 'save-answer' ? (zh ? '保存资料' : 'Save to Library') : record.job) : record.capabilityId === LEGACY_REVIEW ? (zh ? '以前的每周回顾' : 'Previous Weekly Review') : capability?.manifest.locales?.[language]?.name ?? capability?.manifest.name ?? record.capabilityId}</h3><span className={`task-status task-status-${record.status}`}>{statuses[record.status]}</span></div>
@@ -76,6 +77,7 @@ export function TaskPage({ language, installed, selectedId, onOpenCapability, on
   return <div className="content-column">
     <div className="page-header-row"><div><h1 className="task-intro-title"><span>{zh ? '从开始到结果，' : 'From start to outcome, '}</span><span>{zh ? '都有记录。' : 'every step is recorded.'}</span></h1><p>{zh ? '查看执行进度与结果，处理失败或中断的任务。' : 'Review progress and results, and resume failed or interrupted tasks.'}</p></div></div>
     {error && <p role="alert">{error}</p>}
+    <ScheduleList language={language} onOpenCapability={onOpenCapability} />
     {!records.length && <div className="surface activity-empty">{zh ? '暂无任务。开始一段对话，或运行一个能力。' : 'No tasks yet. Start a conversation or run a capability.'}</div>}
 
     <div className="capability-cards">{groups.map((group) => {

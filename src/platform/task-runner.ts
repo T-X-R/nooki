@@ -9,7 +9,7 @@ function canonical(value: unknown): string {
 export type TaskContext = Pick<CapabilityTaskContext, 'signal' | 'step'> & { executionId: string; commandId?: string }
 export type TaskJob = { run(input: unknown, context: TaskContext): Promise<unknown>; recover?(input: unknown, context: TaskContext): Promise<unknown> }
 export type JobAdmission = { label: string; requestId: string }
-export type JobStartOptions = { id: string; context: string; admission: JobAdmission; parentExecutionId?: string; effect?: TaskRecord['executionEffect'] }
+export type JobStartOptions = { id: string; context: string; admission: JobAdmission; parentExecutionId?: string; scheduleId?: string; schedulePolicy?: string; scheduledAt?: number; effect?: TaskRecord['executionEffect'] }
 export type TaskRunnerDependencies = {
   read(): Promise<TaskRecord[]>
   write(records: readonly TaskRecord[], admission?: JobAdmission): Promise<void>
@@ -190,6 +190,7 @@ export function createTaskRunner(dependencies: TaskRunnerDependencies) {
       if (record.attempt === expectedAttempt + 1) return
       throw new Error('Task attempt changed')
     }
+    if (record.scheduleId) throw new Error('Scheduled occurrences cannot replay; generate a separately reviewed draft')
     if (!['failed', 'interrupted', 'cancelled'].includes(record.status)) throw new Error('Only stopped tasks can be retried')
     await dependencies.prepareRetry?.(`${id}:${record.attempt}`)
     const definition = resolve(record)
@@ -215,7 +216,7 @@ export function createTaskRunner(dependencies: TaskRunnerDependencies) {
       const resolved = dependencies.resolve(capabilityId, job)
       const now = new Date().toISOString()
       const record: TaskRecord = {
-        id: options?.id ?? crypto.randomUUID(), ...(options && { packageContext: options.context, ...(options.parentExecutionId && { parentExecutionId: options.parentExecutionId }), ...(options.effect && { executionEffect: options.effect }) }), capabilityId, capabilityVersion: resolved.version, job, ownerKind: resolved.ownerKind, scope: resolved.scope?.(input),
+        id: options?.id ?? crypto.randomUUID(), ...(options && { packageContext: options.context, ...(options.scheduleId && { scheduleId: options.scheduleId, schedulePolicy: options.schedulePolicy, scheduledAt: options.scheduledAt }), ...(options.parentExecutionId && { parentExecutionId: options.parentExecutionId }), ...(options.effect && { executionEffect: options.effect }) }), capabilityId, capabilityVersion: resolved.version, job, ownerKind: resolved.ownerKind, scope: resolved.scope?.(input),
         ...(commandId && { commandId }), input: structuredClone(input), status: 'running', stage: null, attempt: 1,
         checkpoints: {}, result: null, error: null, createdAt: now, updatedAt: now,
       }

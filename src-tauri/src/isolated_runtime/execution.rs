@@ -20,7 +20,7 @@ fn checkpoints(state:&PlatformState,run:&Execution,key:&str,value:Option<&Value>
 fn bounded(value:&Value)->Result<(),String> {
     if serde_json::to_vec(value).map_err(|_|"INVALID_INPUT: expected JSON")?.len()>JSON_BYTES{return Err("RESOURCE_LIMIT: execution JSON exceeds 32 KiB".into());}Ok(())
 }
-pub(super) fn validate(schema:Option<&Value>,value:&Value)->Result<(),String> {
+pub(crate) fn validate(schema:Option<&Value>,value:&Value)->Result<(),String> {
     bounded(value)?;
     if let Some(schema)=schema {
         let validator=jsonschema::options().with_draft(jsonschema::Draft::Draft202012).offline().build(schema).map_err(|_|"INVALID_INPUT: execution schema")?;
@@ -36,7 +36,7 @@ pub(crate) fn admit(state:&PlatformState,runtime:&Runtime)->Result<(),String> {
 }
 pub(crate) fn operation(runtime:&Runtime,method:&str)->Result<(),String> {
     let effect=runtime.execution.as_ref().and_then(|run|run.effect.as_deref());
-    let shared_write=matches!(method,"board.update"|"activity.write"|"artifacts.begin"|"artifacts.chunk"|"artifacts.commit"|"continuing.start"|"continuing.stop"|"continuing.controlBegin"|"media.open"|"media.release"|"documents.publishBegin"|"documents.publishChunk"|"documents.publishCommit"|"board.create"|"board.attachDelivery"|"board.requestDelegation"|"conversations.handoff"|"conversations.create"|"conversations.continue");
+    let shared_write=method.starts_with("schedules.")&&!matches!(method,"schedules.get"|"schedules.list")||matches!(method,"board.update"|"activity.write"|"artifacts.begin"|"artifacts.chunk"|"artifacts.commit"|"continuing.start"|"continuing.stop"|"continuing.controlBegin"|"media.open"|"media.release"|"documents.publishBegin"|"documents.publishChunk"|"documents.publishCommit"|"board.create"|"board.attachDelivery"|"board.requestDelegation"|"conversations.handoff"|"conversations.create"|"conversations.continue");
     let private_write=matches!(method,"storage.begin"|"storage.chunk"|"storage.commit"|"storage.remove"|"agents.start"|"agents.resume"|"agents.cancel");
     if (shared_write&&matches!(effect,Some("read"|"draft")))||(private_write&&effect==Some("read")){return Err("PERMISSION_DENIED: operation exceeds the command's declared effect".into());}Ok(())
 }

@@ -24,6 +24,49 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Authorized weekly drafts — 0.40.0 development/core tests (T04–T06):**
+Weekly drafts 1.0 connects selected Library snapshots, a reviewed weekly schedule, one scoped Codex
+generation, retained Job results and explicit publication to Library. The same package offers a
+manual preview through the ordinary Agent review. Host Tasks shows schedules, next/missed occurrences,
+pause/remove controls and a route back to the package for review/results. Resuming requires a fresh
+Host review. Closing a page preserves its schedule; closing Nooki provides no scheduler service.
+
+The native schedule store binds package/version/restore identity, declared schema-valid Job input,
+fixed IANA timezone, selected-snapshot policy, skip-missed policy and draft effects. It uses the existing
+Job runner with durable stable occurrence admission. First polling after downtime skips missed work;
+polling discontinuities over 60 seconds, overdue and overlapping occurrences do not catch up.
+The review explicitly allows brief dispatch delays within one minute while the Host is running. Device timezone changes
+do not alter the stored zone. DST gaps skip that occurrence; repeated wall times use the first instant.
+Disablement/version/permission/restore changes prevent admission; re-enable does not silently resume.
+Uninstall prevents admission immediately and reconciliation marks schedules removed while retaining history.
+
+An optional exact Codex proposal is approved with the schedule. Native automatic admission accepts
+only that proposal on its original running root Job, binds its captured component/policy stamp and
+supplies one fixed Agent key per occurrence. Caller-selected keys, changed prompts and child Jobs cannot
+expand the approval. The existing native Codex owner and parent cancellation remain in use. Scheduled
+Jobs inherit `draft` effects, blocking shared publication/chat/board/service effects. Their occurrences
+cannot be retried as new attempts; manual regeneration gets separate review.
+
+Core evidence: two deterministic native flows cover weekly timezone/DST rules, no schedule before
+approval, exact creation/occurrence replay, admission effect checks, fixed Agent proposal/policy scope,
+missed restart, reviewed resume, disable/re-enable and uninstall. Nineteen focused SDK/review/Job-runner
+checks and TypeScript pass. The actual weekly page, Host review, Job module and runner pass one synthetic
+browser flow for dismissal, lost confirmation reply/reopen, a single generation for duplicate triggers,
+explicit publication, pause, reviewed resume and removal. No real model call is claimed by these tests.
+
+Contract 0.35.0 / kit 0.38.0 include the APIs, policies and complete example. An exported kit independently
+checks/packs the weekly ZIP outside the checkout using local dependencies. ZIP:
+`docs/local/isolated-weekly-report/example.weekly-drafts-1.0.0.capability.zip`. Logs:
+`/tmp/nooki-schedules-{core,js,types,ui,export}.log`. Actual installed/authenticated scheduled Codex
+execution, broad restart/lifecycle/fault matrices and M6/K10 acceptance remain in the consolidated pass.
+This completes the development/core portions of T04–T06, not the final scheduling gate.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep signature verification pass for
+installed Nooki 0.40.0 (700.94 MiB; native release compilation 44.63s). Installed executable SHA-256:
+`73eb7d731ac4313548852dbf683c29df5b3eec7272a56fbd7a6deda46bd898d7`. Built and installed executable code
+matches after accounting for installation signing. Logs: `/tmp/nooki-schedules-desktop-{build,install}.log`
+and `/tmp/nooki-schedules-installed-identity.log`.
+
 **Reviewed Codex chat and retained replies — 0.39.0 development/core tests (R02):**
 Chat notes 1.0 selects Library notes, creates an empty Codex chat, requests Host confirmation for
 one message, observes its reply after reopening and publishes the answer to Library. Separate
@@ -2585,7 +2628,10 @@ manifests, compatibility report.
 **Verify:** M7 is repeatable with only the distributed kit on a clean profile; developer reload is
 isolated and compatibility claims match evidence. No broad platform support claim without a test run.
 
-### [ ] T04 — Create an authorized in-app job schedule
+### [x] T04 — Create an authorized in-app job schedule
+
+**Development/core tests complete:** see the 0.40.0 weekly-draft delivery above. Installed/native
+clock and authenticated Codex acceptance remain in K10/T08.
 
 **Depends on:** T03, C07. **Size:** M.
 **Deliver:** Host review UI and persisted schedule binding job/version, source policy, timezone,
@@ -2596,7 +2642,10 @@ trigger only executes while the host is available and under the approved scope.
 contract/client, schedule persistence tests.
 **Verification:** Deterministic clock/restart tests and V-N; do not use real-time waiting as the only proof.
 
-### [ ] T05 — Apply missed-run and revocation policy to schedules
+### [x] T05 — Apply missed-run and revocation policy to schedules
+
+**Development/core tests complete:** 0.40.0 implements pause/reviewed resume/removal, stable occurrence
+identity and deterministic missed-run/timezone rules. Broad lifecycle combinations remain in K10/T08.
 
 **Depends on:** T04, R11. **Size:** M.
 **Deliver:** Pause/resume/remove, missed-occurrence handling and lifecycle integration.
@@ -2606,7 +2655,11 @@ revocation/disable/uninstall prevents further triggers; changed scope/version re
 schedule status UI, lifecycle/schedule tests.
 **Verification:** Fault/clock tests and V-N restart, disable/re-enable, update and uninstall.
 
-### [ ] T06 — Build the scheduled weekly-report reference package
+### [x] T06 — Build the scheduled weekly-report reference package
+
+**Development/core tests complete:** Weekly drafts 1.0 uses only the exported format-2 Host contract.
+Its page/review/Job flow has synthetic core evidence. The recorded real-agent generation and M6
+installed acceptance remain explicitly pending in K10/T08.
 
 **Depends on:** T05, R08, T01. **Size:** S.
 **Deliver:** A small report package using selected inputs, approved scheduling and reviewable drafts.

@@ -5,11 +5,11 @@ const RESULT_BYTES:usize=12_000_000;
 #[derive(Default)]
 pub(crate) struct Services {offer:Option<Offer>,transfer:Option<(String,Vec<u8>)>,leases:Vec<String>,resumable:Option<String>,busy:bool,pub(super) job:Option<jobs::Request>}
 #[derive(Clone)]
-struct Offer {id:String,kind:String,handle:String,description:Value,created:Instant,result:Option<Value>,committing:bool,conversation:Option<crate::capability_conversations::Review>}
+struct Offer {id:String,kind:String,handle:String,description:Value,created:Instant,result:Option<Value>,committing:bool,conversation:Option<crate::capability_conversations::Review>,schedule:Option<crate::capability_schedules::Review>}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Request {pub method:String,#[serde(default)]pub input:Value}
-pub(crate) fn handles(method:&str)->bool { ["jobs.","board.","conversations.","agents.","services.","review."].iter().any(|prefix|method.starts_with(prefix)) }
+pub(crate) fn handles(method:&str)->bool { ["schedules.","jobs.","board.","conversations.","agents.","services.","review."].iter().any(|prefix|method.starts_with(prefix)) }
 fn fields(value:&Value,names:&[&str])->Result<(),String> {
     if value.as_object().is_none_or(|object|object.keys().any(|key|!names.contains(&key.as_str()))) {return Err("INVALID_INPUT: service input".into());}Ok(())
 }
@@ -29,7 +29,7 @@ fn cancel(state:&PlatformState,offer:&Offer)->Result<(),String> {
     let input=json!({"requestId":offer.id});
     match offer.kind.as_str(){
         "board"=>crate::task_selection::cancel(state,"main",input),
-        "conversation"=>Ok(()),
+        "conversation"|"schedule"=>Ok(()),
         "handoff"=>crate::conversation_handoff_selection::cancel(state,"main",input),
         "agent"=>crate::capability_agent_review::cancel(state,"main",input),
         "delegation"=>crate::capability_delegation::cancel(state,"main",input),
@@ -52,10 +52,16 @@ fn begin(state:&PlatformState,agents:&AgentHost,runtime:&mut Runtime,scope:&Invo
     if runtime.services.offer.as_ref().is_some_and(|offer|offer.result.is_none()&&offer.created.elapsed()<Duration::from_secs(900)){return Err("RESOURCE_BUSY: finish the pending Host review".into());}
     if let Some(old)=runtime.services.offer.take(){cancel(state,&old)?;}
     let request_id=crate::capability_authority::nonce()?;
+    if matches!(method,"schedules.create"|"schedules.resume") {
+        let (review,result)=crate::capability_schedules::begin(state,scope,agents,method,input)?;
+        let Some(review)=review else{return Ok(result)};
+        runtime.services.offer=Some(Offer{id:request_id.clone(),kind:"schedule".into(),handle:request_id.clone(),description:result,created:Instant::now(),result:None,committing:false,conversation:None,schedule:Some(review)});
+        return Ok(json!({"status":"pending","requestId":request_id}));
+    }
     if method=="conversations.continue" {
         let (review,result)=crate::capability_conversations::begin(state,scope,input)?;
         let Some(review)=review else{return Ok(result)};
-        runtime.services.offer=Some(Offer{id:request_id.clone(),kind:"conversation".into(),handle:request_id.clone(),description:result,created:Instant::now(),result:None,committing:false,conversation:Some(review)});
+        runtime.services.offer=Some(Offer{id:request_id.clone(),kind:"conversation".into(),handle:request_id.clone(),description:result,created:Instant::now(),result:None,committing:false,conversation:Some(review),schedule:None});
         return Ok(json!({"status":"pending","requestId":request_id}));
     }
     let mut request=envelope(scope);request["requestId"]=json!(request_id);
@@ -92,15 +98,21 @@ fn begin(state:&PlatformState,agents:&AgentHost,runtime:&mut Runtime,scope:&Invo
         return Ok(json!({"status":"existing","run":result["run"]}));
     }
     let handle=id(&result,"handle")?;
-    runtime.services.offer=Some(Offer{id:request_id.clone(),kind:kind.into(),handle,description,created:Instant::now(),result:None,committing:false,conversation:None});
+    runtime.services.offer=Some(Offer{id:request_id.clone(),kind:kind.into(),handle,description,created:Instant::now(),result:None,committing:false,conversation:None,schedule:None});
     Ok(json!({"status":"pending","requestId":request_id}))
 }
 enum Action {Create{id:String,title:String},Board{handle:String,input:Value,attach:bool},Agent{input:Value,operation:String}}
-pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&AgentHost,bridge:Option<&ConversationHost>,label:&str,request:Request)->Result<Value,String> {
+pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&AgentHost,bridge:Option<&ConversationHost>,label:&str,mut request:Request)->Result<Value,String> {
+    if request.method=="agents.scheduledStart"{return Err("PERMISSION_DENIED: scheduled Agent admission is Host-owned".into());}
     let action={
         let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
         let runtime=all.get_mut(label).ok_or("PERMISSION_DENIED: runtime removed")?;runtime.last_seen=Instant::now();
-        execution::admit(state,runtime)?;execution::operation(runtime,&request.method)?;let scope=binding(&state,runtime)?;let input=&request.input;
+        execution::admit(state,runtime)?;execution::operation(runtime,&request.method)?;let scope=binding(&state,runtime)?;
+        if request.method=="agents.start"&&scope.parent.is_some() {
+            let policy=agents.schedule_policy()?;
+            if let Some(key)=crate::capability_schedules::agent_key(state,&scope,&request.input["input"],&policy)?{request.method="agents.scheduledStart".into();request.input["key"]=json!(key);}
+        }
+        let input=&request.input;
         if request.method=="services.read" {
             let (id,bytes)=runtime.services.transfer.as_ref().filter(|(id,_)|Some(id.as_str())==input["id"].as_str()).ok_or("PERMISSION_DENIED: result transfer missing")?;let _=id;
             let offset=input["offset"].as_u64().filter(|offset|*offset<=bytes.len() as u64).ok_or("INVALID_INPUT: result offset")? as usize;
@@ -110,7 +122,15 @@ pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&Age
         if runtime.services.busy {return Err("RESOURCE_BUSY: service operation pending".into());}
         if request.method.starts_with("jobs."){return jobs::dispatch(state,runtime,&request.method,input);}
         match request.method.as_str() {
-            "board.requestSelection"|"board.requestDelegation"|"conversations.handoff"|"conversations.continue"|"agents.start"=>{let value=begin(&state,&agents,runtime,&scope,&request.method,input)?;return transfer(runtime,value);},
+            "schedules.create"|"schedules.resume"|"board.requestSelection"|"board.requestDelegation"|"conversations.handoff"|"conversations.continue"|"agents.start"=>{let value=begin(&state,&agents,runtime,&scope,&request.method,input)?;return transfer(runtime,value);},
+            "schedules.get"|"schedules.list"|"schedules.pause"|"schedules.remove"=>{let value=crate::capability_schedules::call(state,&scope,&request.method,input)?;return transfer(runtime,value);},
+            "agents.scheduledStart"=>{
+                let proposal=json!({"capabilityId":scope.context.capability_id,"version":scope.context.capability_version,"requestId":crate::capability_authority::nonce()?,"executionId":scope.parent,"key":input["key"],"proposal":input["input"]});
+                let begun=agents.begin_bound(state,"main",proposal.clone(),Some(&scope))?;
+                let run=if begun["status"]=="existing"{begun["run"].clone()}else{agents.approve(state,"main",json!({"handle":begun["handle"]}))?};
+                runtime.services.busy=true;
+                Action::Agent{input:json!({"capabilityId":scope.context.capability_id,"version":scope.context.capability_version,"runId":run["id"]}),operation:if begun["status"]=="existing"&&run["status"]!="approved"{"scheduled-get"}else{"scheduled-start"}.into()}
+            },
             "review.result"=>{
                 let offer=runtime.services.offer.as_mut().filter(|offer|Some(offer.id.as_str())==input["requestId"].as_str()).ok_or("PERMISSION_DENIED: review missing")?;
                 if offer.result.is_none()&&offer.created.elapsed()>=Duration::from_secs(900){cancel(&state,offer)?;offer.result=Some(json!({"status":"dismissed"}));}
@@ -151,7 +171,7 @@ pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&Age
             let result=if *attach{crate::capability_host::board_attach(&state,label,input.clone()).await}else{crate::capability_host::board_create(&state,label,input.clone()).await};
             result.map_err(|e|{let value=serde_json::to_value(e).unwrap();format!("{}: {}",value["code"].as_str().unwrap_or("OUTCOME_UNKNOWN"),value["message"].as_str().unwrap_or("Board operation failed"))})
         },
-        Action::Agent{input,operation}=>agents.run(&state,"main",input.clone(),operation).await,
+        Action::Agent{input,operation}=>{agents.run(&state,"main",input.clone(),operation.strip_prefix("scheduled-").unwrap_or(operation)).await.map(|value|if operation.starts_with("scheduled-"){json!({"status":"started","run":value})}else{value})},
     };
     let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let released=if let Action::Board{handle,..}=&action {state.revoke_board_invocation(label,handle).is_ok()}else{true};
@@ -196,6 +216,7 @@ async fn confirm(app:&tauri::AppHandle,label:&str,request_id:&str,choice:Value)-
         let current=runtime.services.offer.as_mut().filter(|offer|offer.id==request_id).ok_or("PERMISSION_DENIED: review missing")?;
         if current.committing{return Err("RESOURCE_BUSY: approval pending".into());}current.committing=true;runtime.context.clone()};
     let result=async {match review.kind.as_str(){
+        "schedule"=>crate::capability_schedules::commit(&state,&app.state::<AgentHost>(),review.schedule.as_ref().ok_or("PERMISSION_DENIED: schedule review missing")?,chrono::Utc::now().timestamp()),
         "conversation"=>{
             let proposal=review.conversation.as_ref().ok_or("PERMISSION_DENIED: conversation review missing")?;
             crate::capability_conversations::target(&state,&app.state::<ConversationHost>(),proposal).await?;

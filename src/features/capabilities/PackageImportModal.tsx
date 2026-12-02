@@ -52,6 +52,7 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
     'artifacts.read-selected': zh ? '读取你选择的文件成果' : 'Read generated files you select',
     'artifacts.publish': zh ? '将文件成果保存到资料库' : 'Save generated files in the Library',
     'media.play-local': zh ? '读取并播放你选择的本地音频' : 'Read and play local audio you select',
+    'schedules.run': zh ? '经你授权，在 Nooki 打开时定时生成草稿' : 'Schedule draft Jobs while Nooki is open, after your approval',
     'services.run': zh ? '申请离开页面后继续运行的服务' : 'Request services that continue after leaving the page',
     'agents.run': zh ? '申请经你批准的 Agent 运行' : 'Request Agent runs for your approval',
     'board.request-delegation': zh ? '请求你确认后交给 Codex 独立执行' : 'Request your approval for independent Codex execution',

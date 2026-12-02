@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { libraryPicker } from './library-picker.ts'
 import { boardPicker } from './board-picker.ts'
 import { agentReview } from './agent-review.ts'
+import { scheduleReview } from './schedule-review.ts'
+import type { CapabilityScheduleInput, CapabilityScheduleResult } from '../../packages/capability-contract/src/index.ts'
 import { conversationReview, type ConversationReviewRequest } from './conversation-review.ts'
 import type { ConversationContinueResult } from '../../packages/capability-contract/src/index.ts'
 import { handoffReview } from './handoff-review.ts'
@@ -11,8 +13,8 @@ import type { DelegationDetails } from './delegation-review.ts'
 import type { HandoffTargets } from './handoff-review.ts'
 import type { AgentStartInput, AgentStartResult, BoardSelectionResult, BoardDelegationResult, ConversationHandoffInput, ConversationHandoffResult } from '../../packages/capability-contract/src/index.ts'
 
-export type IsolatedServiceReview = { requestId: string; kind: 'board' | 'agent' | 'handoff' | 'delegation' | 'conversation'; name: string; capabilityId: string; version: string }
-export const hostReviewPending = () => Boolean(conversationReview.getSnapshot() || continuingReviewPending() || libraryPicker.getSnapshot() || boardPicker.getSnapshot() || agentReview.getSnapshot() || handoffReview.getSnapshot() || delegationReview.getSnapshot())
+export type IsolatedServiceReview = { requestId: string; kind: 'board' | 'agent' | 'handoff' | 'delegation' | 'conversation' | 'schedule'; name: string; capabilityId: string; version: string }
+export const hostReviewPending = () => Boolean(scheduleReview.getSnapshot() || conversationReview.getSnapshot() || continuingReviewPending() || libraryPicker.getSnapshot() || boardPicker.getSnapshot() || agentReview.getSnapshot() || handoffReview.getSnapshot() || delegationReview.getSnapshot())
 export async function showIsolatedServiceReview(label: string, review: IsolatedServiceReview, signal: AbortSignal) {
   const { requestId, kind, ...recipient } = review
   const identity = { label, requestId }
@@ -42,6 +44,8 @@ export async function showIsolatedServiceReview(label: string, review: IsolatedS
           if (result.status !== 'delegated') throw new Error('Delegation was dismissed')
           return result.receipt
         } }); break
+      case 'schedule':
+        await scheduleReview.open({ ...recipient, requestId, signal, input: (details as { input: CapabilityScheduleInput }).input, confirm: () => confirm<CapabilityScheduleResult>() }); break
       case 'conversation':
         await conversationReview.open({ ...recipient, requestId, signal, input: details as ConversationReviewRequest['input'], confirm: () => confirm<ConversationContinueResult>() }); break
       case 'handoff': {
