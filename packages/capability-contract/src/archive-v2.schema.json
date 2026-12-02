@@ -85,7 +85,8 @@
           "agents.run",
           "services.run",
           "artifacts.publish",
-          "artifacts.read-selected"
+          "artifacts.read-selected",
+          "media.play-local"
         ]
       }
     },
@@ -329,6 +330,9 @@
             "type": "object"
           },
           "outputSchema": {
+            "type": "object"
+          },
+          "controlSchema": {
             "type": "object"
           }
         }

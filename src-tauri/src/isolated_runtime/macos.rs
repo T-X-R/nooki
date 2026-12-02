@@ -3,7 +3,7 @@ use super::*;
 use std::{cell::{Cell,RefCell},collections::{HashMap,VecDeque},io::Read,ptr::NonNull,rc::Rc,sync::{Arc,OnceLock}};
 use objc2::{class,define_class,msg_send,sel,AllocAnyThread,DeclaredClass,MainThreadMarker,MainThreadOnly,Message,rc::Retained,runtime::{AnyObject,Bool,ProtocolObject,Sel}};
 use objc2_foundation::{NSData,NSHTTPURLResponse,NSInputStream,NSMutableDictionary,NSObject,NSObjectProtocol,NSStreamStatus,NSString,NSURLRequest,NSUTF8StringEncoding};
-use objc2_web_kit::{WKPreferences,WKAudiovisualMediaTypes,WKWebsiteDataStore,WKURLSchemeHandler,WKURLSchemeTask,WKWebView,WKWebViewConfiguration};
+use objc2_web_kit::{WKPreferences,WKInactiveSchedulingPolicy,WKAudiovisualMediaTypes,WKWebsiteDataStore,WKURLSchemeHandler,WKURLSchemeTask,WKWebView,WKWebViewConfiguration};
 type Reply=tauri::http::Response<Vec<u8>>;
 
 pub fn availability()->Result<(),String> {
@@ -15,12 +15,18 @@ pub fn availability()->Result<(),String> {
     }) {Ok(())}else{Err("UNSUPPORTED_SERVICE: this macOS/WebKit combination has not been qualified for isolated packages".into())}
 }
 unsafe fn supports(object:&AnyObject,selector:Sel)->bool {let answer:Bool=msg_send![object,respondsToSelector:selector];answer.as_bool()}
-fn configuration(continuing:bool)->Result<Retained<WKWebViewConfiguration>,String> {
+fn configuration(continuing:bool,background:bool)->Result<Retained<WKWebViewConfiguration>,String> {
     let main=MainThreadMarker::new().ok_or("RESOURCE_UNAVAILABLE: WebKit requires the main thread")?;
     unsafe {
         let config=WKWebViewConfiguration::new(main);config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(main));
         if continuing{config.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::None);if config.mediaTypesRequiringUserActionForPlayback()!=WKAudiovisualMediaTypes::None{return Err("UNSUPPORTED_SERVICE: approved playback unavailable".into());}}
         let preferences:Retained<WKPreferences>=config.preferences();
+        // Host-owned services and finite handlers must still accept control while media is paused.
+        if background {
+            if !supports(&preferences,sel!(setInactiveSchedulingPolicy:)) || !supports(&preferences,sel!(inactiveSchedulingPolicy)) {return Err("UNSUPPORTED_SERVICE: background runtime scheduling unavailable".into());}
+            preferences.setInactiveSchedulingPolicy(WKInactiveSchedulingPolicy::None);
+            if preferences.inactiveSchedulingPolicy()!=WKInactiveSchedulingPolicy::None {return Err("UNSUPPORTED_SERVICE: background runtime scheduling could not be verified".into());}
+        }
         if ![sel!(_setAllowedNetworkHosts:),sel!(_allowedNetworkHosts),sel!(_setLoadsSubresources:),sel!(_loadsSubresources)].into_iter().all(|s|supports(&config,s))
             || ![sel!(_setPeerConnectionEnabled:),sel!(_peerConnectionEnabled),sel!(_setDNSPrefetchingEnabled:),sel!(_dnsPrefetchingEnabled)].into_iter().all(|s|supports(&preferences,s)) {return Err("UNSUPPORTED_SERVICE: required engine controls unavailable".into());}
         let hosts:Retained<AnyObject>=msg_send![class!(NSSet),new];
@@ -102,6 +108,7 @@ impl CapabilityReceiver {
                     if bytes.len()>WIRE_BYTES{return Err("RESOURCE_LIMIT: request exceeds 64 KiB".into());}
                     let request:services::Request=serde_json::from_slice(&bytes).map_err(|_|"INVALID_INPUT: runtime request")?;
                     if migration::is_migration(&app,&owner)? { app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes) }
+                    else if request.method.starts_with("media."){tauri::async_runtime::block_on(media::dispatch(&app,&owner,request))}
                     else if request.method.starts_with("continuing."){tauri::async_runtime::block_on(continuing::dispatch(&app,&owner,request))}
                     else if services::handles(&request.method){tauri::async_runtime::block_on(services::dispatch(&app.state::<PlatformState>(),&app.state::<Runtimes>(),&app.state::<crate::capability_agent_host::AgentHost>(),&owner,request))}
                     else{app.state::<Runtimes>().dispatch(&app.state::<PlatformState>(),&owner,&bytes)}
@@ -113,6 +120,10 @@ impl CapabilityReceiver {
         }
         if method!="GET" && method!="HEAD" {return Err("INVALID_INPUT: resource method".into());}
         if request.HTTPBody().is_some_and(|data|!data.is_empty())||request.HTTPBodyStream().is_some(){return Err("INVALID_INPUT: resource body".into());}
+        if let Some(handle)=url.path().strip_prefix("/__nooki/media/") {
+            let range=request.valueForHTTPHeaderField(&NSString::from_str("Range")).map(|value|bounded(&value,128)).transpose()?;
+            self.finish(id,media::resource(&self.ivars().app,&self.ivars().owner,handle,range.as_deref(),method=="HEAD")?);return Ok(());
+        }
         let runtimes=self.ivars().app.state::<Runtimes>();let all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
         let runtime=all.get(&self.ivars().owner).ok_or("PERMISSION_DENIED: removed runtime")?;
         let (mime,bytes)=runtime.files.get(url.path().trim_start_matches('/')).ok_or("PERMISSION_DENIED: undeclared resource")?;
@@ -133,7 +144,7 @@ impl CapabilityReceiver {
     }
 }
 pub fn open(app:&tauri::AppHandle,label:&str,bounds:Bounds,styles:Option<String>)->Result<(),String> {
-    availability()?;let continuing=app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.get(label).is_some_and(|r|r.continuing.is_some());let config=configuration(continuing)?;
+    availability()?;let (continuing,background)={let runtimes=app.state::<Runtimes>();let all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;let runtime=all.get(label).ok_or("PERMISSION_DENIED: runtime removed")?;(runtime.continuing.is_some(),runtime.continuing.is_some()||runtime.execution.is_some()||runtime.migration.is_some())};let config=configuration(continuing,background)?;
     let allocated=MainThreadMarker::new().unwrap().alloc::<CapabilityReceiver>().set_ivars(Ivars{app:app.clone(),owner:label.into(),serial:Cell::new(0),pending:RefCell::new(HashMap::new()),rate:RefCell::new(VecDeque::new())});
     let handler:Retained<CapabilityReceiver>=unsafe{msg_send![super(allocated),init]};
     for scheme in ["ipc","nooki","tauri","asset"] {unsafe{config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(&*handler)),&NSString::from_str(scheme));}}

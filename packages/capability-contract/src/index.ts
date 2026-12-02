@@ -7,7 +7,7 @@ export type AiInvocationResult = {
 }
 
 export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
-export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected'
+export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected' | 'media.play-local'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
 
@@ -346,7 +346,7 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
     pages?: Record<string, { entry: string; styles?: string; parametersSchema?: Record<string, unknown>; resourceKinds?: ('document' | 'artifact')[] }>
     commands?: Record<string, ArchiveEntry & { title: string; description: string; effect: 'read' | 'draft' | 'write' | 'external'; confirmation: 'never' | 'when-needed' | 'always' } & ({ execution: 'immediate'; job?: never } | { execution: 'job'; job: string })>
     jobs?: Record<string, ArchiveEntry>
-    services?: Record<string, ArchiveEntry>
+    services?: Record<string, ArchiveEntry & { controlSchema?: Record<string, unknown> }>
   }
   assets: Record<string, string>
 }
@@ -364,9 +364,11 @@ export type CapabilityServices = {
   get(id: string): Promise<CapabilityServiceSnapshot>
   list(): Promise<readonly CapabilityServiceSnapshot[]>
   stop(id: string): Promise<CapabilityServiceSnapshot>
+  control(id: string, input: unknown): Promise<void>
   subscribe(id: string, listener: (snapshot: CapabilityServiceSnapshot) => void, onError: (error: unknown) => void): () => void
 }
 export type IsolatedService = {
+  control?(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; report(state: unknown): Promise<void> }): void | Promise<void>
   start(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; report(state: unknown): Promise<void> }): void | Promise<void>
 }
 export type ArtifactReference = Readonly<{ kind: 'artifact'; artifactId: string; revision: string; title: string }>
@@ -383,7 +385,15 @@ export type CapabilityArtifacts = {
   /** Retain complete bytes in the Host Library. Unknown replies must not create a new key. */
   publish(input: ArtifactPublication, bytes: Uint8Array, options: IdempotencyOptions & { signal?: AbortSignal }): Promise<ArtifactReference>
 }
+export type LocalAudio = Readonly<{ handle: string; title: string; mediaType: string; bytes: number }>
+export type CapabilityMedia = {
+  selectAudio(input: { purpose: string }): Promise<{ status: 'dismissed' } | { status: 'selected'; audio: LocalAudio }>
+  describe(handle: string): Promise<LocalAudio>
+  open(handle: string): Promise<{ url: string; audio: LocalAudio }>
+  release(handle: string): Promise<void>
+}
 export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'board' | 'conversations' | 'agents'> & {
+  media: CapabilityMedia
   library: {
     requestSelection(request: LibrarySelectionRequest & { kinds: ['document'] }): Promise<LibrarySelectionResult>
     requestSelection(request: LibrarySelectionRequest & { kinds: ['artifact'] }): Promise<{ status: 'dismissed' } | { status: 'selected'; grant: ArtifactGrant }>

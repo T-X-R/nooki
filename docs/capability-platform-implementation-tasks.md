@@ -24,6 +24,34 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Selected local audio and immediate service controls — 0.31.0 development/core tests (R12):**
+the independent music package now selects local WAV/MP3/M4A/AAC audio through the native Host picker,
+starts an approved continuing service, and supports pause/resume/stop without AI or a Job. Selection
+returns bounded installation-scoped handles, never filesystem paths. Only the approved service can
+open a runtime-scoped range-readable URL. Changed files and stale generations/restore scopes are
+rejected; the last runtime releases selections. Disable/removal destroys playback views. The generic
+service control contract validates ownership, declared input schema and command effect, and awaits
+bounded acknowledgement rather than starting another service.
+
+Core evidence: two native tests cover selection ownership, changed files, handle cleanup and control
+schema/acknowledgement. Eight SDK/kit cases and TypeScript pass. The browser fixture covers picker
+dismissal, selection without autoplay, play, pause/resume and stop using the actual package page.
+The production native fixture approves a synthetic WAV through the same native selection boundary,
+runs the actual package, observes playback after page close, pauses in 433 ms, resumes, and verifies
+no Job creation plus stopped views/expired handles after disable. Native OS picker interaction,
+additional codecs and the broader installed lifecycle matrix remain in final acceptance. A paused
+background WebKit view initially suspended control delivery; Host-owned background runtime scheduling
+now keeps it responsive, while finite handlers retain native deadlines. No engine qualification
+matrix was reopened for this feature.
+
+Contract/kit 0.29.0 export the media/control interfaces and complete music package. An exported kit
+outside this checkout independently checks and packs `example.isolated-music` 1.1.0 (reusing local
+Node dependencies). Local ZIP: `docs/local/isolated-music/example.isolated-music-1.1.0.capability.zip`.
+Logs: `/tmp/nooki-local-music-{core,sdk-kit,ui,native,types}.log`.
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.31.0. Native release compilation: 47.92s; bundle: 698.79 MiB. Installed executable SHA-256: `a30c390299d2865c847cfcffeef37fd697ddfd05bc414e24b501e3122dfff691`.
+Build/install logs: `/tmp/nooki-local-music-desktop-{build,install}.log`. Next: R13 presentation generation/edit/export,
+then the remaining game/headless/Host integration work and consolidated acceptance.
+
 **Transactional private-data migration and compatible rollback — 0.30.0 development/core tests (R11):**
 format-2 packages can declare migrations from exact source data versions. After source approval, the
 Host copies private JSON values into a disposable store and runs the migration module in the existing
@@ -55,7 +83,7 @@ exported kit 0.28.0 include the migration interface and developer guidance. Logs
 `npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.30.0. Native release compilation: 48.58s; bundle: 698.58 MiB. Installed executable SHA-256: `c0854ea97dbc06c5c52c62b89b592767ff1a035e2fbfdcab4138215ff8539b45`.
 Build/install logs: `/tmp/nooki-migration-desktop-{build,install}.log`. Broad installed update/reinstall,
 ordered fault permutations and handoff/removal races remain in consolidated acceptance. Next:
-R12 local-file music, then complete presentation and non-AI game workflows. Scope is unchanged.
+R12 local-file music is delivered above; presentation and non-AI game workflows remain. Scope is unchanged.
 
 **Editor reopening and draft preservation — 0.29.0 development/core tests (R10):** isolated pages
 now receive schema-validated parameters, a stable private-draft context key and recipient-authorized
@@ -2157,7 +2185,9 @@ registry schema, crash/rollback tests.
 **Verification:** Focused V-P and native migration/rollback are complete. Ordered fault permutations,
 installed rollback/reinstall and handoff-versus-removal races remain in consolidated acceptance.
 
-### [ ] R12 — Play a user-selected local file through the music package
+### [x] R12 — Play a user-selected local file through the music package
+
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.31.0 entry above.
 
 **Depends on:** R05, R09, R10. **Size:** M.
 **Deliver:** Host local-file selection with a scoped media handle, plus the minimal music reference

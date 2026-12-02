@@ -15,6 +15,10 @@ export function validateArchiveManifest(manifest){
  const api=numeric(manifest.hostApi),minimum=numeric(manifest.minPlatformVersion)
  if(!api||api[0]!==1||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
  if(!numeric(manifest.version)||!minimum||compare(minimum,[0,19,0])<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
+ if(manifest.permissions.includes('media.play-local')&&compare(minimum,[0,31,0])<0)throw new Error('media.play-local requires Nooki 0.31.0')
+ if(manifest.requiredServices.includes('media')&&!manifest.permissions.includes('media.play-local'))throw new Error('media requires media.play-local')
+ if(Object.values(manifest.entries.services??{}).some(entry=>entry.controlSchema)&&compare(minimum,[0,31,0])<0)throw new Error('Service controls require Nooki 0.31.0')
+ if(Object.values(manifest.entries.jobs??{}).some(entry=>entry.controlSchema))throw new Error('Only continuing services accept controlSchema')
  if(manifest.migrations){
   if(compare(minimum,[0,30,0])<0||!manifest.permissions.includes('storage'))throw new Error('Migrations require Nooki 0.30.0 and storage permission')
   for(const from of Object.keys(manifest.migrations))if(Number(from)>2147483647||Number(from)===manifest.dataVersion)throw new Error('Invalid migration source version')
@@ -24,14 +28,14 @@ export function validateArchiveManifest(manifest){
  if(manifest.requiredServices.includes('artifacts')&&!manifest.permissions.some(p=>['artifacts.publish','artifacts.read-selected'].includes(p)))throw new Error('artifacts requires a publish or selected-read permission')
  if(manifest.permissions.includes('services.run')&&compare(minimum,[0,24,0])<0)throw new Error('services.run requires Nooki 0.24.0 or later')
  for(const name of manifest.requiredServices){
-  if(!['environment','storage','library','documents','board','conversations','agents','services','artifacts','page','navigation'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
+  if(!['media','environment','storage','library','documents','board','conversations','agents','services','artifacts','page','navigation'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
   if(manifest.optionalServices.includes(name))throw new Error('A service cannot be both required and optional')
  }
  if(manifest.requiredServices.includes('storage')&&!manifest.permissions.includes('storage'))throw new Error('Storage requires its permission')
  if(manifest.requiredServices.includes('services')&&!manifest.permissions.includes('services.run'))throw new Error('services requires services.run permission')
  if((Object.values(manifest.entries.pages??{}).some(page=>page.resourceKinds)||manifest.requiredServices.some(service=>['page','navigation'].includes(service)))&&compare(minimum,[0,29,0])<0)throw new Error('Page resource navigation requires Nooki 0.29.0 or later')
  for(const entry of Object.values(manifest.entries).flatMap(group=>Object.values(group))){
-  for(const name of ['inputSchema','outputSchema','parametersSchema'])if(entry[name]){
+  for(const name of ['inputSchema','outputSchema','parametersSchema','controlSchema'])if(entry[name]){
    if(Buffer.byteLength(JSON.stringify(entry[name]))>16384)throw new Error('Entry schema exceeds 16 KiB')
    // Synchronous compilation cannot load remote refs. A fresh instance avoids cross-entry $id reuse.
    new Ajv({strict:false,validateFormats:false}).compile(entry[name])

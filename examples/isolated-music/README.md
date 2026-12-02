@@ -1,25 +1,35 @@
-# Local music: continuing-service example
+# Local music: selected audio and continuing playback
 
-This R05 example plays an original packaged chime in a separately authorized service. Leave its
-page and playback continues; the Host Services control remains available to stop it. Package Play
-and Stop commands return immediately without creating Jobs. A service start needs Host approval
-for its continuing lifetime. Stopping, disabling/removing the package or quitting Nooki releases
-playback. Restart leaves the prior receipt interrupted and never autoplays.
+This independent format-2 package uses Nooki 0.31.0 to select a local WAV, MP3, M4A or AAC file
+(up to 64 MiB), start playback after Host approval, and pause/resume or stop without AI or a Job.
+The source file stays local and is not copied into the package or Library. Decoder support depends
+on the actual file; unsupported or changed audio produces an error and requires another selection.
 
-This is the packaged-audio stage, not complete M3 acceptance: local-file selection and pause/resume
-remain in R12. No Agent or network connection is required. The music file is generated from original
-notes by `create-demo-audio.mjs`; no downloaded recording or third-party license is involved.
+Leave the music page and the approved service keeps playing. Reopening observes the same service.
+Play, Pause and Stop are immediate commands; Play resumes an existing paused service or starts the
+file previously selected in the page. Selection alone never starts playback. The page stores the
+exact service-start intent before submission and reuses it after an uncertain reply.
 
-Copy this example's manifest, JS/CSS files and audio generator into a kit-created project. Run:
+Disabling/removing the package or closing Nooki stops playback and releases selected file handles.
+Reopening Nooki never autoplays; expired selections must be chosen again. A selected handle survives
+page navigation while a same-installation runtime (such as playback) remains alive. Selecting another
+file stops the old service; playback of the new file still requires an explicit Play action.
+
+Copy this example's manifest, JS/CSS files and optional audio generator into a kit-created project:
 
 ```sh
-node create-demo-audio.mjs
 node scripts/check.mjs
 node scripts/package-capability.mjs . dist
 ```
 
-Install on supported Nooki 0.24.0, approve private storage and continuing services, then click Play
-and confirm in the Host dialog. The page stores its exact request before starting and reuses the
-same key after an uncertain reply. Navigating/reopening only observes existing services. A new Play
-after stopping is an explicit new request. The runtime forcibly closes on stop; JavaScript cleanup
-is not required to stop the audio decoder.
+The exported kit includes `pause.js`, the media/continuing-service types and the static packer.
+Import the resulting ZIP into supported Nooki 0.31.0, approve storage, continuing services and reading/
+playing selected local audio. Choose audio, then Play and confirm the Host service review. Pause and
+Resume control that approved service without another Job or a second service start. The global Host
+Services control can stop playback from any page.
+
+For a synthetic local test file, run `node create-demo-audio.mjs`, then select `assets/calm.wav` through
+the native picker. This original eight-note WAV is a local test input, not bundled in the ZIP; no
+recording download or third-party license is involved. The runtime forcibly closes audio decoders on
+stop; cleanup callbacks are advisory. Native core verification uses this file and actual package
+modules; the final installed picker/codec/lifecycle acceptance remains in the consolidated pass.

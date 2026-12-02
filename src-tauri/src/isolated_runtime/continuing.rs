@@ -1,5 +1,6 @@
 //! Explicitly approved, package-owned services. The journal records outcomes, never restart commands.
 use super::*;
+#[path="continuing_control.rs"] mod control;
 use std::{fs::{self,File,OpenOptions},io::{Read,Write as IoWrite},path::Path};
 const FILE:&str="capability-services.json";
 const JOURNAL_BYTES:u64=4*1024*1024;
@@ -16,7 +17,7 @@ impl Record {
 }
 #[derive(Clone)]
 pub(crate) struct Request {id:String,service:String,key:String,input:Value,hash:String,created:Instant,result:Option<Value>}
-pub(crate) struct Instance {pub id:String,pub input:Value,output:Option<Value>}
+pub(crate) struct Instance {pub id:String,pub input:Value,output:Option<Value>,control_schema:Option<Value>,controls:BTreeMap<String,control::Control>}
 fn load(root:&Path)->Result<Vec<Record>,String> {
     let file=match File::open(root.join(FILE)){Ok(file)=>file,Err(error) if error.kind()==std::io::ErrorKind::NotFound=>return Ok(vec![]),Err(_)=>return Err("RESOURCE_UNAVAILABLE: service journal".into())};
     if file.metadata().map_err(|e|e.to_string())?.len()>JOURNAL_BYTES{return Err("RESOURCE_LIMIT: service journal".into());}
@@ -70,6 +71,7 @@ pub(crate) async fn dispatch(app:&tauri::AppHandle,label:&str,request:services::
     let state=app.state::<PlatformState>();let runtimes=app.state::<Runtimes>();
     let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let mut records=load(state.data_dir())?;if reconcile(&mut records,&all){save(state.data_dir(),&records)?;}
+    if request.method.starts_with("continuing.control") { return control::dispatch(&state,&mut all,&records,label,&request.method,&request.input); }
     let runtime=all.get_mut(label).ok_or("PERMISSION_DENIED: runtime removed")?;runtime.last_seen=Instant::now();
     let name=bound(&state,runtime,&request.method)?;let input=&request.input;
     match request.method.as_str() {
@@ -98,7 +100,7 @@ pub(crate) async fn dispatch(app:&tauri::AppHandle,label:&str,request:services::
         "continuing.report"|"continuing.ready"=>{
             let instance=runtime.continuing.as_ref().ok_or("PERMISSION_DENIED: not a service runtime")?;
             let record=records.iter_mut().find(|r|r.id==instance.id&&r.active()).ok_or("PERMISSION_DENIED: service stopped")?;
-            if request.method=="continuing.report"{validate(instance.output.as_ref(),input,4096)?;record.state=input.clone();}else{record.status="running".into();runtime.ready=true;}
+            if request.method=="continuing.report"{validate(instance.output.as_ref(),input,4096)?;record.state=input.clone();}else{if instance.control_schema.is_some()!=(input["control"].as_bool().unwrap_or(false)){return Err("INVALID_INPUT: service control export and declaration differ".into());}record.status="running".into();runtime.ready=true;}
             record.name=name;record.revision+=1;save(state.data_dir(),&records)?;Ok(Value::Null)
         },
         _=>Err("UNSUPPORTED_SERVICE: continuing operation".into()),
@@ -136,7 +138,7 @@ async fn review(app:&tauri::AppHandle,label:&str,request_id:&str,allow:bool)->Re
         let entry=inspected.manifest["entries"]["services"].get(&request.service).ok_or("INVALID_INPUT: service removed")?;validate(entry.get("inputSchema"),&request.input,32*1024)?;
         let id=crate::capability_authority::nonce()?;let target=format!("capability-{id}");
         let record=Record{id:id.clone(),context:caller.context.clone(),restored:caller.restored.clone(),service:request.service,key:request.key,input_hash:request.hash,name,status:"starting".into(),revision:1,state:Value::Null,error:None};
-        let runtime=Runtime{context:caller.context.clone(),restored:caller.restored.clone(),environment:caller.environment.clone(),files:archive_files(bytes,&inspected.files)?,entry:entry["entry"].as_str().unwrap().into(),execution:None,continuing:Some(Instance{id,input:request.input,output:entry.get("outputSchema").cloned()}),service_request:None,page:page::Page::default(),migration:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+        let runtime=Runtime{context:caller.context.clone(),restored:caller.restored.clone(),environment:caller.environment.clone(),files:archive_files(bytes,&inspected.files)?,entry:entry["entry"].as_str().unwrap().into(),execution:None,continuing:Some(Instance{id,input:request.input,output:entry.get("outputSchema").cloned(),control_schema:entry.get("controlSchema").cloned(),controls:BTreeMap::new()}),service_request:None,page:page::Page::default(),migration:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
         let snapshot=record.snapshot();let result=json!({"status":"started","service":snapshot});
         if all.len()>=4{return Err("RESOURCE_BUSY: runtime capacity reached".into());}
         records.push(record);save(state.data_dir(),&records)?;
@@ -187,7 +189,7 @@ mod tests {
         assert!(reconcile(&mut records,&BTreeMap::new()));assert_eq!(records[0].status,"interrupted");
         save(&root,&records).unwrap();assert_eq!(receipt(&load(&root).unwrap(),runtime,&request).unwrap().unwrap()["service"]["status"],"interrupted");
         records[0].status="running".into();save(&root,&records).unwrap();
-        let runtime=all.get_mut("a").unwrap();runtime.continuing=Some(Instance{id:"service-1".into(),input:Value::Null,output:None});
+        let runtime=all.get_mut("a").unwrap();runtime.continuing=Some(Instance{id:"service-1".into(),input:Value::Null,output:None,control_schema:None,controls:BTreeMap::new()});
         stopped(&state,runtime).unwrap();assert_eq!(load(&root).unwrap()[0].status,"stopped");
         assert!(validate(Some(&json!({"type":"number"})),&json!("wrong"),4096).is_err());
         assert!(validate(None,&json!("x".repeat(4096)),4096).is_err());

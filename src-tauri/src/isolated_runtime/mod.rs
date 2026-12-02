@@ -1,6 +1,7 @@
 //! Native identities and effects for format-2 runtimes. No package-supplied owner or native command.
 pub(crate) mod storage;
 pub mod migration;
+pub mod media;
 mod artifacts;
 pub mod page;
 pub mod library;
@@ -37,7 +38,7 @@ pub(crate) struct Runtime {
     page:page::Page,migration:Option<migration::Migration>,execution:Option<execution::Execution>,continuing:Option<continuing::Instance>,service_request:Option<continuing::Request>,artifact:Option<artifacts::Transfer>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
 }
 #[derive(Default)]
-pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>);
+pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>,Mutex<media::Store>);
 impl Runtimes {
     pub(crate) fn dispatch(&self,state:&PlatformState,label:&str,bytes:&[u8])->Result<Value,String> {
         if bytes.len()>WIRE_BYTES {return Err("RESOURCE_LIMIT: request exceeds 64 KiB".into());}
@@ -172,6 +173,7 @@ pub async fn isolated_page_stop(view:tauri::Webview,app:tauri::AppHandle,label:S
 fn remove_runtime(app:&tauri::AppHandle,label:&str)->Result<(),String> {
     let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let removed=all.remove(label);
+    runtimes.1.lock().map_err(|_|"RESOURCE_UNAVAILABLE: media state")?.release_unused(&all);
     let recorded=removed.as_ref().map(|runtime|continuing::stopped(&app.state::<PlatformState>(),runtime)).unwrap_or(Ok(()));drop(all);
     if let Some(runtime)=removed{let released=runtime.services.release(&app.state::<PlatformState>(),label);recorded.and(released)}else{recorded}
 }

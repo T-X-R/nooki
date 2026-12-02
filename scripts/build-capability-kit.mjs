@@ -47,7 +47,7 @@ export async function kitFiles() {
     ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-editor/${name}`, `assets/isolated-editor/${name}`]),
     ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-file-reader/${name}`, `assets/isolated-file-reader/${name}`]),
     ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-files/${name}`, `assets/isolated-files/${name}`]),
-    ...['manifest.json','main.js','playback.js','play.js','stop.js','style.css','create-demo-audio.mjs','README.md'].map(name => [`examples/isolated-music/${name}`, `assets/isolated-music/${name}`]),
+    ...['manifest.json','main.js','playback.js','play.js','pause.js','stop.js','style.css','create-demo-audio.mjs','README.md'].map(name => [`examples/isolated-music/${name}`, `assets/isolated-music/${name}`]),
     ['INFRASTRUCTURE.md', 'references/infrastructure.md'],
   ]) files[target] = await readFile(join(root, source), 'utf8')
   files['assets/starter/scripts/package-format2.mjs'] = files['assets/starter/scripts/package-format2.mjs'].replace('../packages/capability-contract/src/', '../contract/')

@@ -57,6 +57,10 @@ pub fn validate(value:&Value)->Result<(),String> {
     let api=semver::Version::parse(value["hostApi"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid Host API version")?;
     if api.major!=1 || api>semver::Version::parse(HOST_API).unwrap() {return Err(format!("INCOMPATIBLE_VERSION: Host API {HOST_API} does not satisfy the package"));}
     let minimum=semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid minimum platform version")?;
+    if value["permissions"].as_array().unwrap().iter().any(|p|p=="media.play-local") && minimum<semver::Version::new(0,31,0) {return Err("INCOMPATIBLE_VERSION: media.play-local requires Nooki 0.31.0".into());}
+    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="media") && !value["permissions"].as_array().unwrap().iter().any(|p|p=="media.play-local") {return Err("INVALID_INPUT: media requires media.play-local".into());}
+    if value["entries"]["services"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) && minimum<semver::Version::new(0,31,0) {return Err("INCOMPATIBLE_VERSION: service controls require Nooki 0.31.0".into());}
+    if value["entries"]["jobs"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) {return Err("INVALID_INPUT: only continuing services accept controlSchema".into());}
     if let Some(migrations) = value["migrations"].as_object() {
         if minimum < semver::Version::new(0,30,0) || !value["permissions"].as_array().unwrap().iter().any(|p|p=="storage") { return Err("INCOMPATIBLE_VERSION: migrations require Nooki 0.30.0 and storage permission".into()); }
         for from in migrations.keys() { if from.parse::<u64>().ok().is_none_or(|from|from>2147483647 || Some(from)==value["dataVersion"].as_u64()) { return Err("INVALID_INPUT: migration source version".into()); } }
@@ -69,7 +73,7 @@ pub fn validate(value:&Value)->Result<(),String> {
     if value["permissions"].as_array().unwrap().iter().any(|v|v=="services.run")&&minimum<semver::Version::new(0,24,0){return Err("INCOMPATIBLE_VERSION: services.run requires Nooki 0.24.0 or later".into());}
     // These are the initial isolated SDK surfaces. Others remain optional until their adapters ship.
     for service in value["requiredServices"].as_array().unwrap() {
-        if !matches!(service.as_str(),Some("environment"|"storage"|"library"|"documents"|"board"|"conversations"|"agents"|"services"|"artifacts"|"page"|"navigation")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
+        if !matches!(service.as_str(),Some("media"|"environment"|"storage"|"library"|"documents"|"board"|"conversations"|"agents"|"services"|"artifacts"|"page"|"navigation")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
         if value["optionalServices"].as_array().unwrap().contains(service) {return Err("INVALID_INPUT: a service cannot be both required and optional".into());}
     }
     if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="storage") && !value["permissions"].as_array().unwrap().iter().any(|v|v=="storage") {
@@ -77,7 +81,7 @@ pub fn validate(value:&Value)->Result<(),String> {
     }
     if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="services") && !value["permissions"].as_array().unwrap().iter().any(|v|v=="services.run") {return Err("INVALID_INPUT: services requires services.run permission".into());}
     for entry in value["entries"].as_object().unwrap().values().flat_map(|group|group.as_object().unwrap().values()) {
-        for field in ["inputSchema","outputSchema","parametersSchema"] {
+        for field in ["inputSchema","outputSchema","parametersSchema","controlSchema"] {
             if let Some(schema)=entry.get(field) {
                 if serde_json::to_vec(schema).map_err(|e|e.to_string())?.len()>16384 {return Err("RESOURCE_LIMIT: entry schema exceeds 16 KiB".into());}
                 jsonschema::options().with_draft(jsonschema::Draft::Draft202012).offline().with_pattern_options(jsonschema::PatternOptions::regex())

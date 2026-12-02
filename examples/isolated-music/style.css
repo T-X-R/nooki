@@ -5,9 +5,11 @@ main { max-width: 700px; margin: 64px auto; padding: 28px; }
 h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.2; }
 label { display: flex; align-items: center; gap: 20px; margin: 32px 0; }
 input { width: min(260px, 60vw); accent-color: #24614b; }
-.actions { display: flex; gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
 button { padding: 10px 24px; font: inherit; border-radius: 8px; border: 1px solid #24614b; background: #24614b; color: #fff; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 [role=alert] { color: #a12e29; }
 small { display: block; margin-top: 32px; }
 :root[data-theme=dark] body { background: #172821; color: #e2ecdf; }
+
+[data-file] { overflow-wrap: anywhere; font-weight: 600; }

@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.30.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.31.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -1099,3 +1099,50 @@ installed executable code: storage access fails explicitly if its schema differs
 package migration is installed. Restore invalidates local rollback snapshots and grants. A repair
 update does not offer rollback to code that was already incompatible with the restored data.
 Legacy format changes and unknown schema recovery remain blocked instead of guessing a migration.
+
+## Selected local audio and service controls (Nooki 0.31.0)
+
+Declare `media.play-local` and require `media` to read and play user-selected audio. The native picker
+shows the recipient package and your bounded `purpose`; no caller can pass a filesystem path.
+
+```ts
+const choice = await host.media.selectAudio({ purpose: 'Choose local audio to play' })
+if (choice.status === 'selected') {
+  // choice.audio: { handle, title, mediaType, bytes }; never a native path.
+  await host.services.start('playback', { handle: choice.audio.handle, volume: 0.3 },
+    { idempotencyKey: savedStartIntent })
+}
+```
+
+`selectAudio` returns `dismissed` without starting work. Selection supports regular WAV, MP3, M4A and
+AAC files up to 64 MiB, with signature and decoder validation. Four selections per installation and
+sixteen per Host bound open file handles. `media.describe(handle)` rechecks availability and returns
+metadata. Only an approved continuing-service runtime can call `media.open(handle)`, which returns
+`{ url, audio }` for its audio element. The URL supports bounded file-range reads and is scoped to
+that runtime; possession of a URL or handle alone cannot authorize another package. Selected reads
+are pinned to the opened file and reject changed size/modification state. There is no unrestricted
+file read, write, enumeration or network service.
+
+The handle belongs to the current installation generation and restore scope. Same-installation pages
+and commands can use its metadata while a runtime remains alive, allowing an approved service to
+outlive the selecting page. The last runtime's removal releases selections; update, disable/removal,
+restore and process restart invalidate old authority. `media.release(handle)` explicitly invalidates
+it and stops every consuming service; do this from a page/controller, since a consuming service
+cannot rely on JavaScript continuing after releasing its own source. Native view destruction stops
+the decoder even when package cleanup fails. Persisting a handle never grants access after restart;
+ask the user to select again, and never autoplay from stored intent.
+
+Continuing services can declare a `controlSchema` alongside their input/output schemas and export
+`control(input, { host, signal, report })`. For example, music declares a boolean `playing` and uses
+`host.services.control(serviceId, { playing: false })`. The Host validates current installation,
+service ownership, input schema and the caller's command effect. Read/draft commands cannot send
+controls. The control is delivered only while the caller remains authorized; the service acknowledges
+completion or a bounded error. The SDK waits for that acknowledgement without creating a Job or
+starting a second service. Use absolute operations such as `playing: false`, not blind toggles.
+
+Controls are transient: at most four outstanding requests per service, 4 KiB input, ten seconds for
+acknowledgement, and bounded thirty-second receipts. Unknown outcomes are not automatically replayed;
+inspect the service state before issuing a new intent. Returning from `start` keeps the service alive.
+The Host's background runtime scheduling keeps paused services responsive to control, while finite
+handlers retain their native deadlines. The music example's code and private start-intent handling
+are available in [Local music](../../examples/isolated-music/README.md).

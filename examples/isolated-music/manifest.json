@@ -4,23 +4,25 @@
   "name": "Local music",
   "locales": {
     "zh": {
-      "name": "本地音乐",
-      "description": "随包旋律在离开页面后继续播放。"
+      "name": "\u672c\u5730\u97f3\u4e50",
+      "description": "\u9009\u62e9\u672c\u5730\u97f3\u9891\uff0c\u5373\u65f6\u6682\u505c\u6216\u7eed\u64ad\uff0c\u79bb\u5f00\u9875\u9762\u540e\u7ee7\u7eed\u64ad\u653e\u3002"
     }
   },
-  "description": "Play an original local chime beyond the page, with Host service controls.",
-  "version": "1.0.0",
+  "description": "Select local audio, pause or resume immediately, and keep listening beyond the page.",
+  "version": "1.1.0",
   "hostApi": "1.0.0",
   "dataVersion": 1,
-  "minPlatformVersion": "0.24.0",
+  "minPlatformVersion": "0.31.0",
   "permissions": [
     "storage",
-    "services.run"
+    "services.run",
+    "media.play-local"
   ],
   "requiredServices": [
     "environment",
     "storage",
-    "services"
+    "services",
+    "media"
   ],
   "optionalServices": [],
   "entries": {
@@ -40,10 +42,15 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "handle": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
             }
           },
           "required": [
-            "volume"
+            "volume",
+            "handle"
           ],
           "additionalProperties": false
         },
@@ -58,7 +65,7 @@
           "properties": {
             "title": {
               "type": "string",
-              "maxLength": 100
+              "maxLength": 120
             },
             "position": {
               "type": "number"
@@ -71,6 +78,18 @@
             }
           },
           "additionalProperties": false
+        },
+        "controlSchema": {
+          "type": "object",
+          "required": [
+            "playing"
+          ],
+          "properties": {
+            "playing": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       }
     },
@@ -78,10 +97,10 @@
       "play": {
         "entry": "play.js",
         "execution": "immediate",
-        "title": "Play the local chime",
-        "description": "Start the packaged eight-note melody as a continuing service.",
+        "title": "Play or resume local audio",
+        "description": "Play the file selected in the music page, or resume the current service.",
         "effect": "external",
-        "confirmation": "always",
+        "confirmation": "when-needed",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -91,9 +110,7 @@
               "maximum": 1
             }
           },
-          "required": [
-            "volume"
-          ],
+          "required": [],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -106,7 +123,7 @@
         "title": "Stop playback",
         "description": "Stop the music service without creating a Job.",
         "effect": "write",
-        "confirmation": "when-needed",
+        "confirmation": "never",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -117,10 +134,26 @@
             "stopped"
           ]
         }
+      },
+      "pause": {
+        "entry": "pause.js",
+        "execution": "immediate",
+        "title": "Pause playback",
+        "description": "Pause the current local audio immediately, without AI or a Job.",
+        "effect": "write",
+        "confirmation": "never",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "paused"
+          ]
+        }
       }
     }
   },
-  "assets": {
-    "assets/calm.wav": "audio/wav"
-  }
+  "assets": {}
 }

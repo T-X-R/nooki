@@ -153,3 +153,12 @@ activates compatible code/data together; no network, Agent, board or publication
 Keep a key index for dynamic records. Do not transform data during page mount or fake migration
 success. The Host owns rollback loss review and retains one compatible prior pair; published work
 is independent. Read the contract for restored/unknown schema and concurrent-edit behavior.
+
+For local audio on Nooki 0.31.0+, declare `media.play-local` and require `media` / `services`.
+Use `media.selectAudio({ purpose })`, handle dismissal, and pass the opaque selection to an explicitly
+approved continuing service. Only that service opens its scoped media URL. Treat expired/changed
+files as requiring another selection; never store native paths or autoplay after restart. Declare
+`controlSchema` and export `control` for immediate pause/resume through `services.control`; use absolute
+states and report completion truthfully. Read/draft commands cannot control a service. Use
+`assets/isolated-music` for the complete selection/play/pause/resume/stop path and the contract for
+handle lifetime, limits and unknown control outcomes.

@@ -82,6 +82,8 @@ pub enum CapabilityPermission {
   AgentsRun,
   #[serde(rename = "services.run")]
   ServicesRun,
+  #[serde(rename = "media.play-local")]
+  MediaPlayLocal,
   #[serde(rename = "artifacts.publish")]
   ArtifactsPublish,
   #[serde(rename = "artifacts.read-selected")]
@@ -665,6 +667,7 @@ impl CapabilityPermission {
       Self::ConversationsHandoff => "conversations.handoff",
       Self::AgentsRun => "agents.run",
       Self::ServicesRun => "services.run",
+      Self::MediaPlayLocal => "media.play-local",
       Self::ArtifactsPublish => "artifacts.publish",
       Self::ArtifactsReadSelected => "artifacts.read-selected",
     }
@@ -723,6 +726,7 @@ pub fn validate_manifest(manifest: &CapabilityManifest) -> Result<(), String> {
   }
   if manifest.permissions.contains(&CapabilityPermission::ArtifactsReadSelected) && minimum < semver::Version::new(0, 28, 0) {return Err("artifacts.read-selected requires minPlatformVersion 0.28.0 or newer".into());}
   if manifest.permissions.contains(&CapabilityPermission::ArtifactsPublish) && minimum < semver::Version::new(0, 26, 0) {return Err("artifacts.publish requires minPlatformVersion 0.26.0 or newer".into());}
+  if manifest.permissions.contains(&CapabilityPermission::MediaPlayLocal) && minimum < semver::Version::new(0,31,0) {return Err("media.play-local requires minPlatformVersion 0.31.0 or newer".into());}
   if manifest.permissions.contains(&CapabilityPermission::ServicesRun) && minimum < semver::Version::new(0, 24, 0) {return Err("services.run requires minPlatformVersion 0.24.0 or newer".into());}
   if manifest.permissions.contains(&CapabilityPermission::AgentsRun) && minimum < semver::Version::new(0, 12, 0) {
     return Err("agents.run requires minPlatformVersion 0.12.0 or newer".into());

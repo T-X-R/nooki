@@ -188,6 +188,12 @@ export async function createIsolatedHost(call = request) {
       void read(); return stop
     },
   })
+  const media = Object.freeze({
+    selectAudio: async input => freeze(await call('media.selectAudio', JSON.parse(JSON.stringify(input)))),
+    describe: async handle => freeze(await call('media.describe', { handle })),
+    open: async handle => freeze(await call('media.open', { handle })),
+    release: async handle => { await call('media.release', { handle }) },
+  })
   const services = Object.freeze({
     async start(service, input, options) {
       const result = await call('continuing.start', { service, ...keyed(input, options) })
@@ -201,6 +207,15 @@ export async function createIsolatedHost(call = request) {
     get: async id => freeze(await call('continuing.get', { id })),
     list: async () => freeze(await call('continuing.list')),
     stop: async id => freeze(await call('continuing.stop', { id })),
+    async control(id, input) {
+      const { requestId } = await call('continuing.controlBegin', { id, input: JSON.parse(JSON.stringify(input)) })
+      for (;;) {
+        const result = await call('continuing.controlResult', { id, requestId })
+        if (result.status === 'completed') return
+        if (result.status === 'failed') throw new Error(result.error)
+        await new Promise(resolve => setTimeout(resolve, 150))
+      }
+    },
     subscribe(id, listener, onError) {
       let stopped = false, timer, revision = -1
       const stop = () => { stopped = true; clearTimeout(timer) }
@@ -282,7 +297,7 @@ export async function createIsolatedHost(call = request) {
       }
     },
   })
-  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, media, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
 
 // Only the injected execution bootstrap calls this. Native state determines kind/input/parent.
@@ -321,6 +336,22 @@ export async function executeIsolatedEntry(entry, host, call = request) {
 export async function executeIsolatedService(entry, host, call = request) {
   if (typeof entry.start !== 'function') throw new Error('Service entry must export start(input, context)')
   const input = await call('continuing.input'), controller = new AbortController()
-  await entry.start(input, Object.freeze({ host, signal: controller.signal, report: state => call('continuing.report', state) }))
-  await call('continuing.ready')
+  const context = Object.freeze({ host, signal: controller.signal, report: state => call('continuing.report', state) })
+  await entry.start(input, context)
+  await call('continuing.ready', { control: typeof entry.control === 'function' })
+  if (typeof entry.control === 'function') {
+    let busy = false
+    const timer = setInterval(async () => {
+      if (busy) return
+      busy = true
+      try {
+        for (const request of await call('continuing.controlPoll')) {
+          let error
+          try { await entry.control(request.input, context) } catch (cause) { error = String(cause?.message ?? cause).slice(0, 400) }
+          await call('continuing.controlReply', { requestId: request.id, ...(error ? { error } : {}) })
+        }
+      } catch (error) { clearInterval(timer); controller.abort(); await host.runtime.fault(String(error?.message ?? error)).catch(() => {}) }
+      finally { busy = false }
+    }, 150)
+  }
 }
