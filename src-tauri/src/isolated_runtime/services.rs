@@ -15,7 +15,7 @@ fn fields(value:&Value,names:&[&str])->Result<(),String> {
 }
 fn id(input:&Value,key:&str)->Result<String,String> {input[key].as_str().filter(|id|!id.is_empty()&&id.len()<=128).map(String::from).ok_or("INVALID_INPUT: service identity".into())}
 fn binding(state:&PlatformState,runtime:&Runtime)->Result<InvocationBinding,String> {
-    let binding=InvocationBinding{context:runtime.context.clone(),restored:runtime.restored.clone()};
+    let binding=InvocationBinding{context:runtime.context.clone(),restored:runtime.restored.clone(),parent:runtime.execution.as_ref().and_then(|run|run.parent.clone())};
     let _data=crate::task_worker::data_lock(state.data_dir())?.ok_or("RESOURCE_BUSY: user data is changing")?;
     state.with_isolated_context(&binding.context,|_|{crate::user_data::ensure_restore_complete(state.data_dir())?;binding.check(state.data_dir(),&binding.context)})?;Ok(binding)
 }
@@ -65,6 +65,7 @@ fn begin(state:&PlatformState,agents:&AgentHost,runtime:&mut Runtime,scope:&Invo
         },
         "agents.start"=>{
             fields(input,&["input","key"])?;request["key"]=input["key"].clone();request["proposal"]=input["input"].clone();
+            if let Some(parent)=runtime.execution.as_ref().and_then(|run|run.parent.as_ref()){request["executionId"]=json!(parent);}
             let result=agents.begin_bound(state,"main",request.clone(),Some(scope))?;
             ("agent",request["proposal"].clone(),result)
         },
@@ -91,7 +92,7 @@ pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&Age
     let action={
         let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
         let runtime=all.get_mut(label).ok_or("PERMISSION_DENIED: runtime removed")?;runtime.last_seen=Instant::now();
-        let scope=binding(&state,runtime)?;let input=&request.input;
+        execution::admit(state,runtime)?;execution::operation(runtime,&request.method)?;let scope=binding(&state,runtime)?;let input=&request.input;
         if request.method=="services.read" {
             let (id,bytes)=runtime.services.transfer.as_ref().filter(|(id,_)|Some(id.as_str())==input["id"].as_str()).ok_or("PERMISSION_DENIED: result transfer missing")?;let _=id;
             let offset=input["offset"].as_u64().filter(|offset|*offset<=bytes.len() as u64).ok_or("INVALID_INPUT: result offset")? as usize;
@@ -142,7 +143,7 @@ pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&Age
 }
 fn offer(state:&PlatformState,runtimes:&Runtimes,label:&str,request_id:&str)->Result<Offer,String> {
     let all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
-    let runtime=all.get(label).ok_or("PERMISSION_DENIED: runtime removed")?;binding(state,runtime)?;
+    let runtime=all.get(label).ok_or("PERMISSION_DENIED: runtime removed")?;execution::admit(state,runtime)?;binding(state,runtime)?;
     runtime.services.offer.as_ref().filter(|offer|offer.id==request_id&&offer.created.elapsed()<Duration::from_secs(900)).cloned().ok_or("PERMISSION_DENIED: review expired".into())
 }
 #[tauri::command]

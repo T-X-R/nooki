@@ -188,3 +188,35 @@ export async function createIsolatedHost(call = request) {
   })
   return Object.freeze({ environment, storage, library, documents, board, conversations, agents, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
+
+// Only the injected execution bootstrap calls this. Native state determines kind/input/parent.
+export async function executeIsolatedEntry(entry, host, call = request) {
+  const execution = await call('execution.input')
+  if (typeof entry.run !== 'function') throw new Error('Execution entry must export run(input, context)')
+  const controller = new AbortController()
+  let stepping = false
+  const context = { host, signal: controller.signal }
+  if (execution.kind === 'job') context.step = async (key, operation) => {
+    if (stepping) throw new Error('Job checkpoints must be sequential')
+    stepping = true
+    try {
+      const id = await call('execution.stepBegin', { key })
+      let performed = false
+      for (;;) {
+        const state = await call('execution.stepRead', { id })
+        if (state.status === 'completed') return state.value
+        if (state.status === 'running' && !performed) {
+          performed = true
+          const value = await operation()
+          await call('execution.stepValue', { id, value: value ?? null })
+        }
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+    } finally { stepping = false }
+  }
+  try {
+    await host.runtime.ready()
+    const value = await entry.run(execution.input, Object.freeze(context))
+    await call('execution.complete', value ?? null)
+  } finally { controller.abort() }
+}

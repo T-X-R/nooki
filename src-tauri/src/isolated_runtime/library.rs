@@ -112,6 +112,7 @@ pub(crate) fn confirm(runtimes:&Runtimes,state:&PlatformState,caller:&str,label:
     if caller!="main"{return Err("PERMISSION_DENIED: Host approval required".into());}
     let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let runtime=all.get_mut(label).ok_or("PERMISSION_DENIED: runtime removed")?;
+    execution::admit(state,runtime)?;
     let review=review(&mut runtime.library,&json!({"requestId":id}))?;
     if matches!(review.result,Some(None)){return Err("PERMISSION_DENIED: selection dismissed".into());}
     let grant=crate::document_selection::commit_scoped(state,&mut review.selection,&review.id,ids)?;

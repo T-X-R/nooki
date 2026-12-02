@@ -24,6 +24,45 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Commands and finite Jobs — 0.23.0 development/core tests (R04; R15 package):** chat discovers
+format-2 commands from static metadata. Immediate handlers return a validated result without a Job;
+long-work commands return a running task handle. The Host invocation receipt records intent before
+dispatch and retains immediate results. Unknown/interrupted invocations are not automatically replayed.
+The conversation card exposes results and execution navigation; execution records expose progress,
+result, cancellation and checkpoint retry. Headless packages list their commands and link to chat.
+
+Handlers run in independent native views. Immediate execution has a 30-second native deadline and a
+Host stop button; timeout never converts or replays work as a Job. Jobs reuse the existing task runner,
+keep their command identity across retry, and outlive page navigation. Native input/result schemas,
+command effect limits, installation/restore scope and parent attempts remain authoritative. Read
+commands cannot write; draft commands cannot publish shared work. Job-owned Codex starts and queued
+board leases retain the parent attempt; cancellation invalidates queued effects. Failed/orphaned Job
+attempts lose their runtime, while uncertain work is not restarted. Execution JSON is limited to
+32 KiB per input/result/checkpoint; a Job retains at most 128 checkpoints and 512 KiB across retries.
+
+The independent `examples/isolated-text` package and exported kit asset provide an immediate text
+count and a selected-Library-note collection Job. The latter uses saved selection/preparation/publication
+steps and an idempotent document key. Contract 0.22.0 and kit 0.21.0 describe both execution shapes.
+The kit scaffold at `/tmp/nooki-commands-kit-0SRUPY/text` checks and produces
+`docs/local/isolated-text/example.isolated-text-1.0.0.capability.zip`; this ZIP has not been installed.
+
+Core evidence: 31 broker/receipt/runner/SDK tests, four kit/packer tests, one native execution case
+and one browser flow pass. The native case covers schemas, deadlines, checkpoint sequencing and a
+real board lease before/after parent cancellation. The production native smoke verifies immediate
+results with no Job, denied writes from a read command, replayed Job checkpoints without repeated
+side effects, and native loop termination at 30,005 ms. The browser uses synthetic IPC with the actual
+execution controller/SDK/task runner and cards to verify result display, checkpoint retry, navigation
+and cancellation. It is not an authenticated model or installed-chat test. Logs:
+`/tmp/nooki-commands-{core,kit,native-core,native-smoke,ui}.log`.
+
+Desktop build (native release: 45.46s), required reinstall and strict deep signature verification
+pass. Installed app: 0.23.0; executable SHA-256:
+`bb3c1daa2d2dcc465a4c7878caa974bbaf5467dd4ead541495b593a1d4dfcdae`.
+R15's installed conversation-broker
+acceptance remains in the consolidated pass; R04's implementation does not close it. Next development:
+R05 continuing services with a usable local-audio consumer, followed by source continuity and lifecycle
+updates. Remaining R02 service surfaces, R06–R14 and T01–T08 keep their approved scope.
+
 **Isolated notes and follow-up — 0.22.0 development/core tests (R02):** isolated pages now use
 the public task-board, reviewed chat and Codex APIs through fixed native adapters. A package can
 select sources, request reviewed structured notes, observe progress/questions/cancellation, retain
@@ -1750,7 +1789,10 @@ stopped while host management remains usable; unmount removes view resources wit
 **Verify:** Actual desktop identity, native-bridge, DOM/style/storage, egress and forced-stop evidence
 matches P02. A browser error boundary or mocked IPC cannot pass this checkpoint. Legacy paths work.
 
-### [ ] R04 — Support immediate command results without background Jobs
+### [x] R04 — Support immediate command results without background Jobs
+
+**Development/core tests complete:** see the 0.23.0 entry above, including build/install delivery.
+Installed chat and full lifecycle acceptance remain in the consolidated final pass.
 
 **Depends on:** R03. **Size:** M.
 **Deliver:** Discriminated immediate-result/long-work responses in the broker and new-format contract.
@@ -1884,6 +1926,9 @@ unresponsive package code is stoppable without breaking shell management or anot
 **Verification:** V-K and V-N with two packages, infinite loop, DOM/style attempts, disable and reinstall.
 
 ### [ ] R15 — Verify headless invocation through the real conversation broker
+
+**Package/runtime implementation available:** `examples/isolated-text` and the 0.23.0 delivery above
+provide both command shapes. Real installed chat discovery/invocation remains pending final acceptance.
 
 **Depends on:** R04, R07, C07. **Size:** S.
 **Deliver:** Page-free package with one immediate operation and one long-work command.

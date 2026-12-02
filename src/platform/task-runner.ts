@@ -1,6 +1,6 @@
 import type { CapabilityTaskContext, TaskRecord } from '../../packages/capability-contract/src/index.ts'
 
-export type TaskContext = Pick<CapabilityTaskContext, 'signal' | 'step'> & { executionId: string }
+export type TaskContext = Pick<CapabilityTaskContext, 'signal' | 'step'> & { executionId: string; commandId?: string }
 export type TaskJob = { run(input: unknown, context: TaskContext): Promise<unknown>; recover?(input: unknown, context: TaskContext): Promise<unknown> }
 export type TaskRunnerDependencies = {
   read(): Promise<TaskRecord[]>
@@ -81,7 +81,7 @@ export function createTaskRunner(dependencies: TaskRunnerDependencies) {
         let stepActive = false
         const operation = recovering ? definition.recover! : definition.run
         const result = await operation(structuredClone(record.input), {
-          executionId: `${record.id}:${record.attempt}`,
+          executionId: `${record.id}:${record.attempt}`, commandId: record.commandId,
           signal,
           async step<T>(key: string, operation: () => Promise<T>): Promise<T> {
             assertActive()
@@ -155,13 +155,13 @@ export function createTaskRunner(dependencies: TaskRunnerDependencies) {
     initialize,
     getSnapshot: () => records,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
-    async start(capabilityId: string, job: string, input: unknown) {
+    async start(capabilityId: string, job: string, input: unknown, commandId?: string) {
       await initialize()
       const resolved = dependencies.resolve(capabilityId, job)
       const now = new Date().toISOString()
       const record: TaskRecord = {
         id: crypto.randomUUID(), capabilityId, capabilityVersion: resolved.version, job, ownerKind: resolved.ownerKind, scope: resolved.scope?.(input),
-        input: structuredClone(input), status: 'running', stage: null, attempt: 1,
+        ...(commandId && { commandId }), input: structuredClone(input), status: 'running', stage: null, attempt: 1,
         checkpoints: {}, result: null, error: null, createdAt: now, updatedAt: now,
       }
       const definition = resolve(record)

@@ -1,0 +1,127 @@
+{
+  "formatVersion": 2,
+  "id": "example.isolated-text",
+  "name": "Text tools",
+  "description": "Count text immediately or collect selected notes into the Library. No package page or AI required.",
+  "version": "1.0.0",
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.23.0",
+  "permissions": [
+    "documents.read-selected",
+    "documents.publish"
+  ],
+  "requiredServices": [
+    "environment",
+    "library",
+    "documents"
+  ],
+  "optionalServices": [],
+  "entries": {
+    "commands": {
+      "count": {
+        "entry": "count.js",
+        "execution": "immediate",
+        "title": "Count text",
+        "description": "Count characters, whitespace-separated words and lines.",
+        "effect": "read",
+        "confirmation": "never",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 12000
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "characters",
+            "words",
+            "lines"
+          ],
+          "properties": {
+            "characters": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "words": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "collect": {
+        "entry": "collect.js",
+        "execution": "job",
+        "job": "collect",
+        "title": "Collect selected notes",
+        "description": "Choose up to three Library notes and save a combined copy.",
+        "effect": "write",
+        "confirmation": "always",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "title",
+            "documents",
+            "savedTo"
+          ]
+        }
+      }
+    },
+    "jobs": {
+      "collect": {
+        "entry": "collect.js",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "title",
+            "documents",
+            "savedTo"
+          ]
+        }
+      }
+    }
+  },
+  "assets": {}
+}

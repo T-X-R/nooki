@@ -50,6 +50,7 @@ function App() {
     load(); window.addEventListener('workbench:library-changed', load)
     return () => { current = false; window.removeEventListener('workbench:library-changed', load) }
   }, [])
+  const [executionTarget, setExecutionTarget] = useState<string | null>(null)
   const [taskTarget, setTaskTarget] = useState<string | null>(null)
   const [handoffTarget, setHandoffTarget] = useState<string | null>(null)
   const [conversationTarget, setConversationTarget] = useState<string | null>(null)
@@ -155,13 +156,15 @@ function App() {
     navigate('library')
   }
   useEffect(() => {
+    const execution = (event: Event) => { setExecutionTarget((event as CustomEvent<string>).detail); navigate('tasks') }
+    window.addEventListener('workbench:open-execution', execution)
     const open = (event: Event) => openDocument((event as CustomEvent<DocumentReference>).detail)
     const conversation = (event: Event) => { setConversationTarget((event as CustomEvent<string>).detail); navigate('conversations') }
     const handoff = (event: Event) => { setHandoffTarget((event as CustomEvent<string>).detail); setConversationTarget(null); navigate('conversations') }
     window.addEventListener('workbench:open-handoff', handoff)
     window.addEventListener('workbench:open-conversation', conversation)
     window.addEventListener('workbench:open-document', open)
-    return () => { window.removeEventListener('workbench:open-handoff', handoff); window.removeEventListener('workbench:open-document', open); window.removeEventListener('workbench:open-conversation', conversation) }
+    return () => { window.removeEventListener('workbench:open-execution', execution); window.removeEventListener('workbench:open-handoff', handoff); window.removeEventListener('workbench:open-document', open); window.removeEventListener('workbench:open-conversation', conversation) }
   }, [])
 
   const chooseAgent = async (id: string) => {
@@ -198,7 +201,7 @@ function App() {
               <div className={view === 'today' ? 'page-wrap task-board-wrap' : 'page-wrap'}>
               {view === 'today' && <TaskBoardPage targetId={taskTarget} onTargetConsumed={() => setTaskTarget(null)} language={language} agentAvailable={codexAvailable} onConversation={id => { setConversationTarget(id); navigate('conversations') }} toolbar={<Topbar onOpenCommand={() => setCommandOpen(true)} />} />}
               {view === 'conversations' && <ConversationPage incomingHandoffId={handoffTarget} onHandoffConsumed={() => setHandoffTarget(null)} onTask={id => { setTaskTarget(id); navigate('today') }} onSelected={setActiveConversationId} language={language} selectedAgent={capabilityAgent} targetId={conversationTarget} onTargetConsumed={() => setConversationTarget(null)} incomingSelection={conversationDocuments} onConsumed={() => setConversationDocuments({ documentIds: [], folders: [] })} onDocument={openDocument} />}
-              {view === 'tasks' && <TaskPage onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} language={language} installed={installedCapabilities} onOpenCapability={openCapability} />}
+              {view === 'tasks' && <TaskPage selectedId={executionTarget} onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} language={language} installed={installedCapabilities} onOpenCapability={openCapability} />}
               {view === 'skills' && <SkillPoolPage language={language} />}
               {view === 'library' && <LibraryPage onOpenCommand={() => setCommandOpen(true)} organization={organization} organizationError={organizationError} onAddToConversation={(ids) => { setConversationDocuments(ids); navigate('conversations') }} installed={installedCapabilities} target={documentTarget} onOpenCapability={openCapability} onDocument={openDocument} />}
               {view === 'capabilities' && <CapabilitiesPage installed={installedCapabilities.filter((cap) => cap.manifest.id !== LEGACY_REVIEW)} onRefresh={refreshCapabilities} onOpenCapability={openCapability} onNotice={showNotice} />}

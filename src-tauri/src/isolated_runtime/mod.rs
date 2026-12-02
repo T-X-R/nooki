@@ -2,6 +2,7 @@
 mod storage;
 pub mod library;
 pub mod services;
+pub mod execution;
 #[cfg(target_os="macos")] mod macos;
 use crate::{capability_runtime::{PlatformState,CapabilityPermission},capability_authority::InvocationContext};
 use serde::{Deserialize,Serialize};
@@ -29,7 +30,7 @@ struct Write {key:String,bytes:usize,data:Vec<u8>,updated:Instant}
 pub(crate) struct Runtime {
     context:InvocationContext,restored:Option<String>,environment:Value,
     pub(crate) files:BTreeMap<String,(String,Vec<u8>)>,pub(crate) entry:String,
-    library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
+    execution:Option<execution::Execution>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
 }
 #[derive(Default)]
 pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>);
@@ -49,6 +50,8 @@ impl Runtimes {
             let _data=crate::library_management::DATA_LOCK.lock().map_err(|_|"RESOURCE_UNAVAILABLE: data")?;
             crate::user_data::ensure_restore_complete(state.data_dir())?;
             if crate::user_data::restored_id(state.data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored; reopen the page".into());}
+            execution::admit(state,runtime)?;execution::operation(runtime,&request.method)?;
+            if request.method.starts_with("execution.") {return execution::dispatch(state,runtime,&request.method,&request.input);}
             if request.method.starts_with("library.")||request.method.starts_with("documents.") {return library::dispatch(state,runtime,installed,&request.method,&request.input);}
             if request.method.starts_with("storage.") && !installed.manifest.permissions.contains(&CapabilityPermission::Storage) {return Err("PERMISSION_DENIED: storage permission missing".into());}
             let input=&request.input;
@@ -110,18 +113,13 @@ pub async fn isolated_page_open(view:tauri::Webview,app:tauri::AppHandle,id:Stri
         let validator=jsonschema::options().with_draft(jsonschema::Draft::Draft202012).offline().build(schema).map_err(|_|"INVALID_INPUT: page parameter schema")?;
         if !validator.is_valid(&json!({})) {return Err("INVALID_INPUT: this page requires parameters; parameterized navigation is not available yet".into());}
     }
-    let mut files=BTreeMap::new();let mut zip=zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_|"INVALID_INPUT: archive")?;
-    use std::io::Read;
-    for file in &inspected.files {
-        let mut content=Vec::new();zip.by_name(&file.path).map_err(|_|"INVALID_INPUT: archive file")?.take(crate::package_v2::MAX_ENTRY as u64+1).read_to_end(&mut content).map_err(|_|"INVALID_INPUT: archive file")?;
-        files.insert(file.path.clone(),(file.media_type.clone(),content));
-    }
+    let files=archive_files(bytes,&inspected.files)?;
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),execution:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     let styles=entry["styles"].as_str().map(str::to_owned);
     {
         let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
-        if all.len()>=4 || all.values().any(|r|r.context.capability_id==id) {return Err("RESOURCE_BUSY: close the existing capability page".into());}
+        if all.len()>=4 || all.values().any(|r|r.context.capability_id==id&&r.execution.is_none()) {return Err("RESOURCE_BUSY: close the existing capability page".into());}
         all.insert(label.clone(),runtime);
     }
     #[cfg(target_os="macos")] {
@@ -137,7 +135,7 @@ pub fn isolated_page_state(view:tauri::Webview,app:tauri::AppHandle,label:String
     controller(&view)?;let runtimes=app.state::<Runtimes>();let all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let runtime=all.get(&label).ok_or("PERMISSION_DENIED: runtime removed")?;
     if crate::user_data::restored_id(app.state::<PlatformState>().data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored".into());}
-    app.state::<PlatformState>().with_isolated_context(&runtime.context,|installed|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5),"review":library::pending(runtime,&installed.manifest.name),"offer":services::pending(runtime,&installed.manifest.name),"navigation":runtime.library.navigation})))
+    app.state::<PlatformState>().with_isolated_context(&runtime.context,|installed|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5),"review":library::pending(runtime,&installed.manifest.name),"offer":services::pending(runtime,&installed.manifest.name),"navigation":runtime.library.navigation,"execution":execution::snapshot(runtime)})))
 }
 #[tauri::command]
 pub async fn isolated_page_change(view:tauri::Webview,app:tauri::AppHandle,label:String,bounds:Bounds,environment:Environment)->Result<(),String> {
@@ -185,7 +183,7 @@ mod tests {
     }
     pub(super) fn register(runtimes:&Runtimes,state:&PlatformState,id:&str,label:&str) {
         let context=state.isolated_context(id,"1.0.0").unwrap();
-        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
+        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),execution:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
     }
     #[test]
     fn native_caller_storage_and_revocation_form_one_persistent_path() {
@@ -281,5 +279,16 @@ pub fn stop_all(app:&tauri::AppHandle)->Result<(),String> {
 pub async fn isolated_page_visible(view:tauri::Webview,app:tauri::AppHandle,label:String,visible:bool)->Result<(),String> {
     controller(&view)?;
     if !app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.contains_key(&label){return Err("PERMISSION_DENIED: runtime removed".into());}
+    let visible=visible&&app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.get(&label).is_some_and(|r|r.execution.is_none());
     if let Some(page)=app.get_webview(&label){if visible {page.show()}else{page.hide()}.map_err(|e|e.to_string())?;}Ok(())
+}
+
+fn archive_files(bytes:Vec<u8>,entries:&[crate::package_v2::FileInfo])->Result<BTreeMap<String,(String,Vec<u8>)>,String> {
+    let mut files=BTreeMap::new();let mut zip=zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_|"INVALID_INPUT: archive")?;
+    use std::io::Read;
+    for file in entries {
+        let mut content=Vec::new();zip.by_name(&file.path).map_err(|_|"INVALID_INPUT: archive file")?.take(crate::package_v2::MAX_ENTRY as u64+1).read_to_end(&mut content).map_err(|_|"INVALID_INPUT: archive file")?;
+        files.insert(file.path.clone(),(file.media_type.clone(),content));
+    }
+    Ok(files)
 }

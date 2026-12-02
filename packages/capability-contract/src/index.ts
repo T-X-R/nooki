@@ -51,6 +51,7 @@ export type TaskRecord = Readonly<{
   capabilityId: string
   capabilityVersion: string
   job: string
+  commandId?: string
   input: unknown
   status: TaskStatus
   stage: string | null
@@ -358,4 +359,13 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
 }
 export type IsolatedPage = {
   mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown> }): void | Promise<void>
+}
+
+/** Format-2 immediate commands are limited to 30 seconds and 32 KiB JSON input/output. */
+export type IsolatedCommand = {
+  run(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal }): unknown | Promise<unknown>
+}
+/** Finite Jobs run independently of pages. Cancellation terminates the native runtime. */
+export type IsolatedJob = {
+  run(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; step<T>(key: string, operation: () => Promise<T>): Promise<T> }): Promise<unknown>
 }

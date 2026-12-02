@@ -24,8 +24,8 @@ function validResponse(value: unknown): value is CapabilityBrokerResponse {
   const response = value as Record<string, unknown>
   if (response.ok === true) return response.action === 'invoke'
     && typeof response.invocationId === 'string'
-    && typeof response.taskId === 'string'
-    && response.status === 'completed'
+    && (response.kind === 'immediate' && response.status === 'completed'
+      || typeof response.taskId === 'string' && (response.status === 'completed' || response.kind === 'job' && response.status === 'running'))
   if (response.ok !== false || !response.error || typeof response.error !== 'object') return false
   const error = response.error as Record<string, unknown>
   return typeof error.code === 'string' && errorCodes.includes(error.code) && typeof error.message === 'string'
@@ -122,12 +122,13 @@ export function createCapabilityInvocationStore(storage: InvocationStorage) {
         commandId: record.command.commandId, input: record.input, language: record.language, context: record.context,
       })
       if (recordedSignature !== signature) return 'conflict'
-      if (record.status === 'completed' && record.taskId) return record.response ?? {
+      if (record.status === 'completed' && record.command.execution === 'immediate') return { ok: true, action: 'invoke', kind: 'immediate', invocationId: record.invocationId, status: 'completed', result: record.result }
+      if (record.status === 'completed' && record.taskId) return {
         ok: true, action: 'invoke', invocationId: record.invocationId, taskId: record.taskId, status: 'completed', result: record.result,
       }
-      if (record.status === 'cancelled') return record.response ?? { ok: false, error: { code: 'EXECUTION_CANCELLED', message: record.error || 'Capability command was cancelled' } }
-      if (record.status === 'failed') return record.response ?? { ok: false, error: { code: 'EXECUTION_FAILED', message: record.error || 'Capability command failed' } }
-      if (record.status === 'interrupted') return record.response ?? { ok: false, error: { code: 'EXECUTION_INTERRUPTED', message: record.error || 'Capability command was interrupted' } }
+      if (record.status === 'cancelled') return record.response?.ok === false ? record.response : { ok: false, error: { code: 'EXECUTION_CANCELLED', message: record.error || 'Capability command was cancelled' } }
+      if (record.status === 'failed') return record.response?.ok === false ? record.response : { ok: false, error: { code: 'EXECUTION_FAILED', message: record.error || 'Capability command failed' } }
+      if (record.status === 'interrupted') return { ok: false, error: { code: 'EXECUTION_INTERRUPTED', message: record.error || 'Capability command was interrupted' } }
       return undefined
     },
   }

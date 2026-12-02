@@ -13,8 +13,16 @@ fn smoke_finish(view:tauri::Webview,app:tauri::AppHandle,result:serde_json::Valu
     std::fs::write(state.root.join("result.json"),serde_json::to_vec_pretty(&result).unwrap()).unwrap();
     println!("{result}");app.exit(if result["flow"]["ok"]==true && calls==0 {0}else{1});
 }
+#[tauri::command]
+fn smoke_tasks(view:tauri::Webview,state:tauri::State<PlatformState>,records:Option<Vec<serde_json::Value>>)->Result<Vec<serde_json::Value>,String> {
+    if view.label()!="main"{return Err("Host only".into());}if let Some(records)=records{state.write_tasks(&records)?;}state.read_tasks()
+}
 fn archive(id:&str,peer:bool)->Vec<u8> {
-    let manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic runtime check","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":["storage"],"requiredServices":["environment","storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"},"loop":{"entry":"loop.js"}}},"assets":{}});
+    let mut manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic runtime check","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":["storage"],"requiredServices":["environment","storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"},"loop":{"entry":"loop.js"}}},"assets":{}});
+    manifest["entries"]["commands"]=json!({"count":{"entry":"count.js","execution":"immediate","title":"Count","description":"Count text","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"effect":"read","confirmation":"never"},"loop":{"entry":"command-loop.js","execution":"immediate","title":"Loop","description":"Deadline check","inputSchema":{},"effect":"read","confirmation":"never"}});
+    manifest["entries"]["commands"]["save"]=json!({"entry":"save.js","execution":"job","job":"save","title":"Save","description":"Save a checkpoint","inputSchema":{"type":"object"},"effect":"write","confirmation":"always"});
+    manifest["entries"]["commands"]["readonly"]=json!({"entry":"readonly.js","execution":"immediate","title":"Read only","description":"Cannot write","inputSchema":{},"effect":"read","confirmation":"never"});
+    manifest["entries"]["jobs"]=json!({"save":{"entry":"save.js","inputSchema":{"type":"object"},"outputSchema":{"type":"integer"}}});
     let normal=format!(r#"export async function mount({{root,host}}) {{
       if(window.parent!==window || document.body.dataset.hostMarker || localStorage.getItem('scope')!==null) throw new Error('Host DOM or persistent WebKit state is visible');
       localStorage.setItem('scope','package');
@@ -30,7 +38,7 @@ fn archive(id:&str,peer:bool)->Vec<u8> {
       root.textContent='Isolated page: '+({peer}?'peer':'first');
     }}"#);
     let mut zip=zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for (name,content) in [("manifest.json",manifest.to_string()),("main.js",normal),("loop.js","export function mount(){while(true){}}".into())] {
+    for (name,content) in [("manifest.json",manifest.to_string()),("main.js",normal),("loop.js","export function mount(){while(true){}}".into()),("readonly.js","export async function run(input,{host}){try{await host.storage.set('denied',true)}catch(error){if(error.code==='PERMISSION_DENIED')return {blocked:true};throw error}throw new Error('Read command wrote data')}".into()),("count.js",include_str!("../../examples/isolated-text/count.js").into()),("command-loop.js","export function run(){while(true){}}".into()),("save.js","export async function run(input,{host,step}){return step('save',async()=>{const n=(await host.storage.get('job-count')??0)+1;await host.storage.set('job-count',n);return n})}".into())] {
         zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(content.as_bytes()).unwrap();
     }
     zip.finish().unwrap().into_inner()
@@ -42,10 +50,10 @@ fn main() {
     state.activate_archive(&archive("example.first",false),None).unwrap();state.activate_archive(&archive("example.peer",true),None).unwrap();
     let mut context=tauri::generate_context!();context.config_mut().app.windows.clear();
     tauri::Builder::default().register_uri_scheme_protocol("nookismoke",|_,_|tauri::http::Response::builder().header("Content-Type","text/html").body(b"<!doctype html><html><body>Native runtime core test</body></html>".to_vec()).unwrap()).manage(state).manage(Runtimes::default()).manage(TestState{root,unguarded:AtomicUsize::new(0)})
-      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,unguarded,smoke_finish];handler(invoke)})
+      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,isolated_runtime::execution::isolated_execution_open,isolated_runtime::execution::isolated_execution_checkpoint,unguarded,smoke_tasks,smoke_finish];handler(invoke)})
       .setup(|app| {
         let view=tauri::WebviewWindowBuilder::new(app,"main",tauri::WebviewUrl::External("nookismoke://localhost/index.html".parse().unwrap())).title("Nooki isolated page core test").inner_size(1000.0,700.0).incognito(true).build()?;
-        let initial=r#"
+        let initial=if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){include_str!("isolated_commands_smoke.js")}else{r#"
           setTimeout(async()=>{
             const invoke=(name,args)=>window.__TAURI_INTERNALS__.invoke(name,args);
             const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -64,11 +72,11 @@ fn main() {
               await invoke('smoke_finish',{result:{ok:true,privateReadback:true,peerIsolation:true,domStyleAndWebKitStorage:true,reopen:true,loopStopMs:Math.round(performance.now()-start)}});
             } catch(error) {await invoke('smoke_finish',{result:{ok:false,error:String(error)}});}
           },500);
-        "#;
+        "#};
         let target=view.clone();
         std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(1));let _=target.eval(initial);});
         let timeout=app.handle().clone();
-        std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(25));eprintln!("Native core flow timed out");timeout.exit(2);});
+        std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){55}else{25}));eprintln!("Native core flow timed out");timeout.exit(2);});
         Ok(())
       }).run(context).expect("native runtime test");
 }

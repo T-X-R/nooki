@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { CapabilityTasks, TaskRecord } from '../../packages/capability-contract/src/index.ts'
+import { runIsolatedEntry } from './isolated-execution.ts'
 import { createTaskRunner } from './task-runner.ts'
 import { createCapabilityHost, releaseCapabilityHost } from './capability-host.ts'
 // Layering exception: platform reaches into a feature here. Conversations are the one
@@ -22,6 +23,10 @@ export const taskRunner = createTaskRunner({
     const installed = getRuntimeInstalledCapability(capabilityId)
     const module = getCapabilityModule(capabilityId)
     if (!installed?.enabled || !module) throw new Error('Capability is not installed or enabled')
+    if (installed.archive) {
+      if (!installed.archive.manifest.entries.jobs?.[job]) throw new Error('Capability Job is not declared')
+      return { version: installed.manifest.version, definition: { run: (input, context) => runIsolatedEntry(capabilityId, installed.manifest.version, job, input, context) } }
+    }
     if (!module.manifest.entrypoints.includes('job') || !module.jobs?.[job]) throw new Error('Capability job not found')
     return { version: module.manifest.version, definition: { run: async (input, context) => {
       const host = createCapabilityHost(capabilityId, module.manifest.permissions, module.manifest.name, { id: context.executionId, signal: context.signal })

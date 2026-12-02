@@ -66,7 +66,7 @@ async fn scoped_workflow_reuses_real_board_grants_and_retained_handoff_without_m
     assert!(crate::task_selection::begin_bound(&state,"main",json!({"requestId":"stale","capabilityId":"example.first","version":"1.0.0","purpose":"Stale","operations":["attachDelivery"],"limit":1}),Some(&stale)).is_err());
     assert!(call(&state,&runtimes,&agents,"a","board.create",json!({"key":"stale","input":{"title":"Denied"}})).await.is_err());
     runtimes.0.lock().unwrap()["a"].services.release(&state,"a").unwrap();
-    let fresh=InvocationBinding{context:state.isolated_context("example.first","1.0.0").unwrap(),restored:crate::user_data::restored_id(&root).unwrap()};
+    let fresh=InvocationBinding{context:state.isolated_context("example.first","1.0.0").unwrap(),restored:crate::user_data::restored_id(&root).unwrap(),parent:None};
     let queued=state.grant_board_operation_bound("a","example.first","1.0.0","board.create",Some(&fresh)).unwrap();
     let backup=crate::user_data::capture(&root,BTreeMap::new(),serde_json::to_value(state.list_capabilities().unwrap()).unwrap()).unwrap();
     crate::user_data::restore(&root,&backup,"isolated-work-restore").unwrap();

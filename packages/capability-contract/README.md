@@ -783,3 +783,41 @@ blocks retry while any prior child has an uncertain outcome. Page disposal only 
 The native owner observes active sessions without requiring a page subscription and requests
 interruption when installation/source authority or parent lifetime ends. Prepared Nooki 0.15.0 macOS builds include startup reconciliation and component activation.
 Authentication and installed end-to-end acceptance remain pending.
+
+## Format-2 commands and finite Jobs
+
+The static command catalog is available to chat without importing package code. Immediate commands
+export `run(input, { host, signal })` from their declared entry; `execution: "job"` commands dispatch
+the named `entries.jobs` entry, whose `run` also receives `step(key, operation)`. There is no Page
+requirement. Input/output schemas are validated by the native runtime; command schemas also apply
+at the broker. Format-2 schemas use Draft 2020-12.
+
+Immediate replies are `{ ok: true, action: "invoke", kind: "immediate", invocationId,
+status: "completed", result }` with no Task ID. Job replies are `{ ok: true, action: "invoke",
+kind: "job", invocationId, taskId, status: "running" }`; the chat card follows the Host execution
+record and links to progress, result, cancellation and retry. Legacy Job commands retain their
+existing completed response and checkpoint/retry behavior. The Host persists invocation intent
+before dispatch and the final immediate result after completion. An interrupted/unknown invocation
+is not automatically resubmitted. A returned Job handle is not a completed result.
+
+Immediate work has a native 30-second wall-clock deadline, including Host waits. Timeout closes the
+runtime; it never silently creates or replays a Job. Use a Job for user selection and long work.
+Inputs, results and individual checkpoint values are limited to 32 KiB of JSON. Job execution is
+independent of page navigation and has an actual Host-owned task attempt. Codex starts from a Job
+are bound to that native attempt. Concurrent steps are rejected; completed steps are reused on
+retry. Effects must be idempotent because an operation may complete before its checkpoint is saved.
+Cancellation and disable/removal terminate the runtime and revoke its authority. The JS signal
+is advisory; forced termination does not guarantee JS cleanup. Restart leaves unfinished Jobs
+interrupted for explicit retry, without automatic execution.
+
+See [Text tools](../../examples/isolated-text/README.md), exported as `assets/isolated-text`, for
+an immediate text count and a Library selection/collection Job. Continuing services are separate
+and are not yet exposed by this finite execution API.
+
+A Job retains at most 128 checkpoints and 512 KiB of checkpoint JSON across retries.
+
+Command effects also constrain native operations: a `read` command cannot mutate private/shared
+data or start/cancel an Agent; a `draft` command cannot publish or mutate shared Host work.
+A `write`/`external` command requires broker confirmation and still needs each service permission
+and selection/review. Job attempts retain their command ID across retry, so a command cannot evade
+its effect restriction by declaring a Job.

@@ -73,3 +73,15 @@ The packer copies already-built JavaScript/CSS and declared passive assets witho
 Run `scripts/check.mjs` and `scripts/package-capability.mjs`. Never use the legacy shared-realm loader
 as a fallback. Use `assets/isolated-page` as the minimal page template. Check the installation UI's runtime
 availability before proposing execution.
+
+## Commands and finite Jobs
+
+Use `assets/isolated-text` for a format-2 package without a Page. An immediate command exports
+`run(input, { host, signal })`; a declared Job exports `run(input, { host, signal, step })`.
+A command with `execution: "job"` dispatches its named Job entry directly. Immediate commands
+return a result without a Task record; Job commands return a running handle and expose Host task
+controls. Keep immediate work under 30 seconds and each execution input/result/checkpoint under
+32 KiB of JSON. Long work and user selection belong in Jobs. Side effects inside checkpoints must
+be idempotent. Forced cancellation closes the native runtime; JS cleanup is not guaranteed.
+
+A Job retains at most 128 checkpoints and 512 KiB of checkpoint JSON across retries.

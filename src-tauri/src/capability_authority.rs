@@ -33,19 +33,20 @@ pub struct InvocationContext {
 
 /// Native-captured runtime identity; never deserialized from package requests.
 #[derive(Clone)]
-pub(crate) struct InvocationBinding { pub context: InvocationContext, pub restored: Option<String> }
+pub(crate) struct InvocationBinding { pub context: InvocationContext, pub restored: Option<String>, pub parent: Option<String> }
 impl InvocationBinding {
     // Call while holding the operation's data/authority fences.
     pub(crate) fn check(&self, root: &Path, current: &InvocationContext) -> Result<(), String> {
         if current != &self.context || crate::user_data::restored_id(root)? != self.restored {
             return Err("PERMISSION_DENIED: runtime installation or restore scope changed".into());
         }
+        if self.parent.is_some() {crate::capability_agent_runs::parent_current(root,&crate::capability_agent_runs::Scope{installation:current.clone(),restore_id:self.restored.clone()},self.parent.as_deref())?;}
         Ok(())
     }
 }
 
 #[derive(Serialize, Deserialize)]
-struct Invocation { caller: String, context: InvocationContext, #[serde(default = "create_operation")] operation: String, #[serde(default)] restore: Option<RestoreScope> }
+struct Invocation { caller: String, context: InvocationContext, #[serde(default = "create_operation")] operation: String, #[serde(default)] restore: Option<RestoreScope>, #[serde(default)] parent: Option<String> }
 #[derive(Serialize, Deserialize)]
 struct RestoreScope { id: Option<String> }
 fn create_operation() -> String { "board.create".into() }
@@ -73,7 +74,7 @@ impl Authority {
         let handle = nonce()?;
         let key = digest(&handle)?;
         if self.invocations.contains_key(&key) { return Err("RESOURCE_UNAVAILABLE: invocation identity collision".into()); }
-        self.invocations.insert(key, Invocation { caller:caller.into(), context, operation:operation.into(), restore:binding.map(|binding|RestoreScope{id:binding.restored.clone()}) });
+        self.invocations.insert(key, Invocation { caller:caller.into(), context, operation:operation.into(), restore:binding.map(|binding|RestoreScope{id:binding.restored.clone()}), parent:binding.and_then(|binding|binding.parent.clone()) });
         Ok(handle)
     }
     pub fn context(&self, root: &Path, caller: &str, handle: &str, operation: &str, resource: &str) -> Result<&InvocationContext, String> {
@@ -82,6 +83,7 @@ impl Authority {
             return Err("PERMISSION_DENIED: invocation scope mismatch".into());
         }
         if let Some(scope)=&entry.restore {if crate::user_data::restored_id(root)?!=scope.id {return Err("PERMISSION_DENIED: runtime data was restored".into());}}
+        if entry.parent.is_some(){crate::capability_agent_runs::parent_current(root,&crate::capability_agent_runs::Scope{installation:entry.context.clone(),restore_id:entry.restore.as_ref().and_then(|s|s.id.clone())},entry.parent.as_deref())?;}
         Ok(&entry.context)
     }
     pub fn revoke(&mut self, caller: &str, handle: &str) -> Result<(), String> {

@@ -70,7 +70,11 @@ export function IsolatedCapabilityPage({ installed }: { installed: InstalledCapa
       void opening.then(label => invoke('isolated_page_stop', { label })).catch(() => {})
     }
   }, [installed.manifest.id, installed.manifest.version, page, attempt, stopped])
-  if (!pages.length) return <div className="content-column"><p>{zh ? '此包没有页面入口。命令与持续服务入口将在对应功能接通后使用。' : 'This package has no page. Command and service entry points require their runtime support.'}</p></div>
+  if (!pages.length) return <div className="content-column"><h1>{installed.manifest.locales?.[zh ? 'zh' : 'en']?.name ?? installed.manifest.name}</h1>
+    {Object.entries(installed.archive?.manifest.entries.commands ?? {}).map(([id, command]) => <article className="capability-card" key={id}><div><h2>{command.title}</h2><p>{command.description}</p><small>{command.execution === 'immediate' ? (zh ? '直接返回结果' : 'Returns a result directly') : (zh ? '支持进度查看、取消和重试' : 'Supports progress, cancellation and retry')}</small></div></article>)}
+    <p>{zh ? '在聊天中描述你想完成的事，即可使用这些命令。' : 'Describe what you want to do in chat to use these commands.'}</p>
+    <button className="primary-button" onClick={() => window.dispatchEvent(new CustomEvent('workbench:open-conversation', { detail: 'new' }))}>{zh ? '打开聊天' : 'Open chat'}</button>
+  </div>
   return <section style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 400 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 20px', flexShrink: 0 }}>
       <strong>{installed.manifest.locales?.[zh ? 'zh' : 'en']?.name ?? installed.manifest.name}</strong>
