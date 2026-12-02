@@ -214,7 +214,27 @@ export async function createIsolatedHost(call = request) {
       void read(); return stop
     },
   })
-  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  let artifactTransfers = Promise.resolve()
+  const artifacts = Object.freeze({
+    publish(input, data, options) {
+      if (!(data instanceof Uint8Array) || data.byteLength > 16777216) return Promise.reject(new Error('RESOURCE_LIMIT: artifact bytes must be a Uint8Array up to 16 MiB'))
+      const bytes = Uint8Array.from(data), intent = keyed(JSON.parse(JSON.stringify(input)), { idempotencyKey: options?.idempotencyKey }), signal = options?.signal
+      const check = () => { if (signal?.aborted) throw Object.assign(new Error('Artifact publication cancelled'), { code: 'CANCELLED' }) }
+      const operation = artifactTransfers.then(async () => {
+        check()
+        const { handle } = await call('artifacts.begin', { key: intent.key, metadata: { ...intent.input, bytes: bytes.length } })
+        try {
+          for (let offset = 0; offset < bytes.length; offset += 16384) {
+            check(); await call('artifacts.chunk', { handle, offset, hex: hex(bytes.subarray(offset, offset + 16384)) })
+          }
+          check(); return freeze(await call('artifacts.commit', { handle }))
+        } finally { await call('artifacts.abort', { handle }).catch(() => {}) }
+      })
+      artifactTransfers = operation.catch(() => {})
+      return operation
+    },
+  })
+  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, artifacts, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
 
 // Only the injected execution bootstrap calls this. Native state determines kind/input/parent.

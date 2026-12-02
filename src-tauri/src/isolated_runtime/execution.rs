@@ -34,7 +34,7 @@ pub(crate) fn admit(state:&PlatformState,runtime:&Runtime)->Result<(),String> {
 }
 pub(crate) fn operation(runtime:&Runtime,method:&str)->Result<(),String> {
     let effect=runtime.execution.as_ref().and_then(|run|run.effect.as_deref());
-    let shared_write=matches!(method,"continuing.start"|"continuing.stop"|"documents.publishBegin"|"documents.publishChunk"|"documents.publishCommit"|"board.create"|"board.attachDelivery"|"board.requestDelegation"|"conversations.handoff");
+    let shared_write=matches!(method,"artifacts.begin"|"artifacts.chunk"|"artifacts.commit"|"continuing.start"|"continuing.stop"|"documents.publishBegin"|"documents.publishChunk"|"documents.publishCommit"|"board.create"|"board.attachDelivery"|"board.requestDelegation"|"conversations.handoff");
     let private_write=matches!(method,"storage.begin"|"storage.chunk"|"storage.commit"|"storage.remove"|"agents.start"|"agents.resume"|"agents.cancel");
     if (shared_write&&matches!(effect,Some("read"|"draft")))||(private_write&&effect==Some("read")){return Err("PERMISSION_DENIED: operation exceeds the command's declared effect".into());}Ok(())
 }
@@ -75,7 +75,7 @@ pub async fn isolated_execution_open(view:tauri::Webview,app:tauri::AppHandle,id
         let (task,attempt)=parent.rsplit_once(':').ok_or("INVALID_INPUT: Job attempt")?;
         if !state.read_tasks()?.iter().any(|r|r["id"]==task&&r["attempt"].as_u64()==attempt.parse::<u64>().ok()&&r["job"]==entry&&r["commandId"].as_str()==command.as_deref()&&r["input"]==input&&r["capabilityId"]==id&&r["capabilityVersion"]==version&&r["status"]=="running") {return Err("PERMISSION_DENIED: Job input or attempt changed".into());}
     }
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files:archive_files(bytes,&inspected.files)?,entry:declared["entry"].as_str().unwrap().into(),execution:Some(Execution{parent,effect:command_entry.and_then(|entry|entry["effect"].as_str()).map(str::to_owned),input,output:declared.get("outputSchema").cloned(),started:Instant::now(),result:None,step:None}),continuing:None,service_request:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files:archive_files(bytes,&inspected.files)?,entry:declared["entry"].as_str().unwrap().into(),execution:Some(Execution{parent,effect:command_entry.and_then(|entry|entry["effect"].as_str()).map(str::to_owned),input,output:declared.get("outputSchema").cloned(),started:Instant::now(),result:None,step:None}),continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     admit(&state,&runtime)?;
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
     {let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;

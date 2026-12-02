@@ -23,6 +23,7 @@ pub mod task_selection;
 pub mod capability_delegation;
 pub(crate) mod task_attachments;
 pub mod capability_runtime;
+pub mod artifact_store;
 pub mod capability_authority;
 pub mod capability_agent_runs;
 pub mod capability_agent_review;
@@ -788,6 +789,7 @@ pub fn run() {
       library_capture_sources, library_read_snapshot,
       library_management::library_organization, library_management::library_change,
       library_management::library_history,
+      artifact_store::library_artifacts_list, artifact_store::library_artifact_export,
       user_data::user_data_export, user_data::user_data_restore, user_data::user_data_restored_id, user_data::library_export_markdown, user_data::conversation_export_document,
       tasks_read,
       tasks_write,

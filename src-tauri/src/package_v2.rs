@@ -58,10 +58,12 @@ pub fn validate(value:&Value)->Result<(),String> {
     if api.major!=1 || api>semver::Version::parse(HOST_API).unwrap() {return Err(format!("INCOMPATIBLE_VERSION: Host API {HOST_API} does not satisfy the package"));}
     let minimum=semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid minimum platform version")?;
     if minimum<semver::Version::new(0,19,0) {return Err("INCOMPATIBLE_VERSION: format 2 requires Nooki 0.19.0 or later".into());}
+    if value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish")&&minimum<semver::Version::new(0,26,0){return Err("INCOMPATIBLE_VERSION: artifacts.publish requires Nooki 0.26.0 or later".into());}
+    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="artifacts")&&!value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish"){return Err("INVALID_INPUT: artifacts requires artifacts.publish permission".into());}
     if value["permissions"].as_array().unwrap().iter().any(|v|v=="services.run")&&minimum<semver::Version::new(0,24,0){return Err("INCOMPATIBLE_VERSION: services.run requires Nooki 0.24.0 or later".into());}
     // These are the initial isolated SDK surfaces. Others remain optional until their adapters ship.
     for service in value["requiredServices"].as_array().unwrap() {
-        if !matches!(service.as_str(),Some("environment"|"storage"|"library"|"documents"|"board"|"conversations"|"agents"|"services")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
+        if !matches!(service.as_str(),Some("environment"|"storage"|"library"|"documents"|"board"|"conversations"|"agents"|"services"|"artifacts")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
         if value["optionalServices"].as_array().unwrap().contains(service) {return Err("INVALID_INPUT: a service cannot be both required and optional".into());}
     }
     if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="storage") && !value["permissions"].as_array().unwrap().iter().any(|v|v=="storage") {

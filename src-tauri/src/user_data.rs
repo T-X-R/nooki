@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Write, path::{Component, Path}};
 use tauri::Manager;
 
-const ROOTS: &[&str] = &["capability-private", "document-library", "document-history", "library-organization.json", "source-snapshots", "document-grants", "codex-turn-receipts", "conversation-document-state", "conversation-workspaces", "conversation-agents.json", "conversation-handoffs.json", "capability-agent-runs.json", "capability-tool-threads.json", "agent-sessions", "tasks.json", "task-board.json", "task-inputs", "task-outputs"];
+const ROOTS: &[&str] = &["artifact-library", "capability-private", "document-library", "document-history", "library-organization.json", "source-snapshots", "document-grants", "codex-turn-receipts", "conversation-document-state", "conversation-workspaces", "conversation-agents.json", "conversation-handoffs.json", "capability-agent-runs.json", "capability-tool-threads.json", "agent-sessions", "tasks.json", "task-board.json", "task-inputs", "task-outputs"];
 const LIMIT: usize = 128_000_000;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

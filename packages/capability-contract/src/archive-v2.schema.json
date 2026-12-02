@@ -83,7 +83,8 @@
           "board.request-delegation",
           "conversations.handoff",
           "agents.run",
-          "services.run"
+          "services.run",
+          "artifacts.publish"
         ]
       }
     },

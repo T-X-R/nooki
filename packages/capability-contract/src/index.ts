@@ -7,7 +7,7 @@ export type AiInvocationResult = {
 }
 
 export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
-export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run'
+export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
 
@@ -366,7 +366,14 @@ export type CapabilityServices = {
 export type IsolatedService = {
   start(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; report(state: unknown): Promise<void> }): void | Promise<void>
 }
+export type ArtifactReference = Readonly<{ kind: 'artifact'; artifactId: string; revision: string; title: string }>
+export type ArtifactPublication = { title: string; fileName: string; mediaType: string }
+export type CapabilityArtifacts = {
+  /** Retain complete bytes in the Host Library. Unknown replies must not create a new key. */
+  publish(input: ArtifactPublication, bytes: Uint8Array, options: IdempotencyOptions & { signal?: AbortSignal }): Promise<ArtifactReference>
+}
 export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'library' | 'board' | 'conversations' | 'agents'> & {
+  artifacts: CapabilityArtifacts
   services: CapabilityServices
   documents: Pick<CapabilityHost['documents'], 'readSelected'> & {
     publish(document: Omit<DocumentPublication, 'activity'>): Promise<void>

@@ -24,6 +24,47 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Retained file output — 0.26.0 development/core tests (R07):** isolated packages publish complete
+binary content into the Host Library through permission-checked, bounded transfer handles. The SDK
+captures input/bytes, serializes 16 KiB chunks, supports cancellation before commit and releases the
+transfer. The native owner computes the digest and atomically publishes complete metadata/content;
+partial or cancelled transfers are absent from the Library. Exact-key/content retries return the same
+immutable artifact reference; changed content conflicts. Native installation/restore/effect checks
+apply to each operation. A reference alone grants another package no read access.
+
+Library now has a Generated files view with title, file name, size, producer and export. The native
+save dialog chooses the destination; cancellation is distinct from success. Export checks the stored
+revision/digest. Outputs survive removal of their producer and join the existing user-data backup
+roots; staging is excluded. Files are limited to 16 MiB, with 1,000 files / 64 MiB original content per
+profile. Lossless hex storage reuses portable JSON backups and counts toward their existing 128 MB
+encoded limit. Initial file types are images, audio, text/JSON, PDF and PPTX; MIME declarations are
+not format/decoder certification and the Host does not execute retained content.
+
+The independent [Sound files package](../examples/isolated-files/README.md) generates an original
+one-second WAV, retains the exact save intent and directs the user to Library export. It needs no
+Agent/network and does not play automatically. Contract/kit 0.24.0 include the API and example. The
+exported kit at `/tmp/nooki-artifacts-kit-kq7UZH/files` checks and produces
+`docs/local/isolated-files/example.isolated-files-1.0.0.capability.zip` (ignored; not installed in a
+user profile).
+
+Core evidence: one native transfer/store case covers permission/ownership denial, incomplete/aborted
+writes, repeat/conflicting commit, uninstall revocation, original-byte readback and backup inclusion.
+Two SDK tests cover captured metadata/bytes, bounded chunks, cancellation and no replay after a lost
+commit reply. Four kit/packer cases and one browser flow pass. The browser uses synthetic IPC to
+exercise the real example and Host list/export cancellation/success. The production native smoke
+uploads the generated 64,044-byte WAV twice through the actual SDK, retains one output, removes its
+producer and independently writes/reads back the original bytes. This native smoke uses a synthetic
+export destination; actual save-dialog interaction remains in final installed acceptance. Logs:
+`/tmp/nooki-artifacts-{core,sdk,kit,ui,native-smoke}.log`.
+
+Desktop build (native release: 50.73s), required reinstall and strict deep signature verification pass.
+Installed app: 0.26.0; executable SHA-256:
+`ca6322ae8138ed7cff522076a6117d65316abddbc23eb1107aa435a4af8766b5`.
+Build/install logs: `/tmp/nooki-artifacts-desktop-{build,install}.log`.
+Dependent publication assets and selected cross-package reads remain
+R08/R09; editor reopening, migration/rollback and complete music/PPT/game flows keep their scope.
+Next: retain publication dependencies and make retained files available through Host selection.
+
 **Reviewed updates and reinstalls — 0.25.0 development/core tests (R06):** the installer now records
 manual local-file approval and the exact accepted ZIP digest with the native registry. A changed or
 unrecorded source requires a separate replacement/retained-data decision alongside requested grants.
@@ -1899,7 +1940,10 @@ private data before approval; declining replacement or new grants preserves the 
 **Verify:** Immediate commands produce no fake Jobs; service lifetime is explicit; update data access
 is gated before executable/migration inspection. No unrelated package is stopped by these operations.
 
-### [ ] R07 — Commit and export a binary artifact
+### [x] R07 — Commit and export a binary artifact
+
+**Development/core tests complete:** see the 0.26.0 entry above, including build/install delivery. The actual
+installed save-dialog walkthrough and broad lifecycle acceptance remain in the final pass.
 
 **Depends on:** R02, C02. **Size:** M.
 **Deliver:** Host-held transfer handles, bounded writes, atomic artifact commit, revision references

@@ -80,6 +80,8 @@ pub enum CapabilityPermission {
   AgentsRun,
   #[serde(rename = "services.run")]
   ServicesRun,
+  #[serde(rename = "artifacts.publish")]
+  ArtifactsPublish,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -650,6 +652,7 @@ impl CapabilityPermission {
       Self::ConversationsHandoff => "conversations.handoff",
       Self::AgentsRun => "agents.run",
       Self::ServicesRun => "services.run",
+      Self::ArtifactsPublish => "artifacts.publish",
     }
   }
 }
@@ -704,6 +707,7 @@ pub fn validate_manifest(manifest: &CapabilityManifest) -> Result<(), String> {
   if manifest.permissions.contains(&CapabilityPermission::ConversationsHandoff) && minimum < semver::Version::new(0, 11, 0) {
     return Err("conversations.handoff requires minPlatformVersion 0.11.0 or newer".into());
   }
+  if manifest.permissions.contains(&CapabilityPermission::ArtifactsPublish) && minimum < semver::Version::new(0, 26, 0) {return Err("artifacts.publish requires minPlatformVersion 0.26.0 or newer".into());}
   if manifest.permissions.contains(&CapabilityPermission::ServicesRun) && minimum < semver::Version::new(0, 24, 0) {return Err("services.run requires minPlatformVersion 0.24.0 or newer".into());}
   if manifest.permissions.contains(&CapabilityPermission::AgentsRun) && minimum < semver::Version::new(0, 12, 0) {
     return Err("agents.run requires minPlatformVersion 0.12.0 or newer".into());

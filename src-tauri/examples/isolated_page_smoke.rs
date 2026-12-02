@@ -19,6 +19,17 @@ fn smoke_tasks(view:tauri::Webview,state:tauri::State<PlatformState>,records:Opt
 }
 #[tauri::command]
 fn smoke_view_exists(view:tauri::Webview,app:tauri::AppHandle,label:String)->bool {use tauri::Manager;view.label()=="main"&&app.get_webview(&label).is_some()}
+#[tauri::command]
+fn smoke_artifact_retention(view:tauri::Webview,state:tauri::State<PlatformState>,test:tauri::State<TestState>)->Result<serde_json::Value,String> {
+    if view.label()!="main"{return Err("Host only".into());}
+    state.uninstall_capability("example.first")?;
+    let files=app_lib::artifact_store::list(state.data_dir())?;if files.len()!=1{return Err("Retained file missing".into());}
+    let reference=&files[0].reference;let (_,bytes)=app_lib::artifact_store::read(state.data_dir(),&reference.artifact_id,&reference.revision)?;
+    if bytes.len()!=64044||&bytes[..4]!=b"RIFF"||&bytes[8..12]!=b"WAVE"{return Err("WAV bytes changed".into());}
+    let target=test.root.join("exported-tone.wav");std::fs::write(&target,&bytes).map_err(|e|e.to_string())?;
+    if std::fs::read(&target).map_err(|e|e.to_string())?!=bytes{return Err("Export byte readback differs".into());}
+    Ok(json!({"survivesProducerRemoval":true,"exportByteReadback":true,"bytes":bytes.len()}))
+}
 fn archive(id:&str,peer:bool)->Vec<u8> {
     let mut manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic runtime check","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":["storage"],"requiredServices":["environment","storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"},"loop":{"entry":"loop.js"}}},"assets":{}});
     manifest["entries"]["commands"]=json!({"count":{"entry":"count.js","execution":"immediate","title":"Count","description":"Count text","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"effect":"read","confirmation":"never"},"loop":{"entry":"command-loop.js","execution":"immediate","title":"Loop","description":"Deadline check","inputSchema":{},"effect":"read","confirmation":"never"}});
@@ -31,6 +42,11 @@ fn archive(id:&str,peer:bool)->Vec<u8> {
         manifest["entries"]["pages"]["unused"]=json!({"entry":"main.js"});
         manifest["entries"]["services"]=json!({"playback":{"entry":"playback.js","inputSchema":{"type":"object","required":["volume"]}}});
         manifest["assets"]=json!({"assets/calm.wav":"audio/wav"});
+    }
+    if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts") {
+        manifest["minPlatformVersion"]=json!("0.26.0");manifest["permissions"]=json!(["storage","artifacts.publish"]);manifest["requiredServices"]=json!(["environment","storage","artifacts"]);
+        manifest["entries"]["pages"]["main"]["entry"]=json!("artifact-page.js");
+        manifest["entries"]["pages"]["unused"]=json!({"entry":"main.js"});manifest["entries"]["pages"]["generator"]=json!({"entry":"generator.js"});
     }
     let normal=format!(r#"export async function mount({{root,host}}) {{
       if(window.parent!==window || document.body.dataset.hostMarker || localStorage.getItem('scope')!==null) throw new Error('Host DOM or persistent WebKit state is visible');
@@ -53,6 +69,9 @@ fn archive(id:&str,peer:bool)->Vec<u8> {
     if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("services") {
         for (name,bytes) in [("service-page.js",b"export async function mount({root,host}){const a=await host.services.start('playback',{volume:0},{idempotencyKey:'start-1'});if(a.status!=='started')throw new Error('Start dismissed');const b=await host.services.start('playback',{volume:0},{idempotencyKey:'start-1'});if(b.service.id!==a.service.id)throw new Error('Duplicate service');root.textContent='Service approved'}".as_slice()),("playback.js",include_bytes!("../../examples/isolated-music/playback.js").as_slice()),("assets/calm.wav",include_bytes!("../../examples/isolated-music/assets/calm.wav").as_slice())] {zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(bytes).unwrap();}
     }
+    if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts") {
+        for (name,bytes) in [("artifact-page.js",b"import{makeTone}from'/generator.js';export async function mount({root,host}){const input={title:'Native tone',fileName:'tone.wav',mediaType:'audio/wav'},bytes=makeTone(440),options={idempotencyKey:'tone-1',signal:new AbortController().signal};const a=await host.artifacts.publish(input,bytes,options);const b=await host.artifacts.publish(input,bytes,options);if(a.artifactId!==b.artifactId)throw new Error('Duplicate file');root.textContent='File retained'}".as_slice()),("generator.js",include_bytes!("../../examples/isolated-files/main.js").as_slice())] {zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(bytes).unwrap();}
+    }
     zip.finish().unwrap().into_inner()
 }
 fn main() {
@@ -62,10 +81,10 @@ fn main() {
     state.activate_archive(&archive("example.first",false),None).unwrap();state.activate_archive(&archive("example.peer",true),None).unwrap();
     let mut context=tauri::generate_context!();context.config_mut().app.windows.clear();
     tauri::Builder::default().register_uri_scheme_protocol("nookismoke",|_,_|tauri::http::Response::builder().header("Content-Type","text/html").body(b"<!doctype html><html><body>Native runtime core test</body></html>".to_vec()).unwrap()).manage(state).manage(Runtimes::default()).manage(TestState{root,unguarded:AtomicUsize::new(0)})
-      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,isolated_runtime::execution::isolated_execution_open,isolated_runtime::execution::isolated_execution_checkpoint,isolated_runtime::continuing::isolated_services_state,isolated_runtime::continuing::isolated_service_review,isolated_runtime::continuing::isolated_service_stop,unguarded,smoke_tasks,smoke_view_exists,smoke_finish];handler(invoke)})
+      .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>|{eprintln!("Core command: {}",invoke.message.command());let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![isolated_runtime::isolated_page_open,isolated_runtime::isolated_page_change,isolated_runtime::isolated_page_state,isolated_runtime::isolated_page_stop,isolated_runtime::execution::isolated_execution_open,isolated_runtime::execution::isolated_execution_checkpoint,isolated_runtime::continuing::isolated_services_state,isolated_runtime::continuing::isolated_service_review,isolated_runtime::continuing::isolated_service_stop,app_lib::artifact_store::library_artifacts_list,smoke_artifact_retention,unguarded,smoke_tasks,smoke_view_exists,smoke_finish];handler(invoke)})
       .setup(|app| {
         let view=tauri::WebviewWindowBuilder::new(app,"main",tauri::WebviewUrl::External("nookismoke://localhost/index.html".parse().unwrap())).title("Nooki isolated page core test").inner_size(1000.0,700.0).incognito(true).build()?;
-        let initial=if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("services"){include_str!("isolated_services_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){include_str!("isolated_commands_smoke.js")}else{r#"
+        let initial=if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("artifacts"){include_str!("isolated_artifacts_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("services"){include_str!("isolated_services_smoke.js")}else if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){include_str!("isolated_commands_smoke.js")}else{r#"
           setTimeout(async()=>{
             const invoke=(name,args)=>window.__TAURI_INTERNALS__.invoke(name,args);
             const sleep=ms=>new Promise(r=>setTimeout(r,ms));

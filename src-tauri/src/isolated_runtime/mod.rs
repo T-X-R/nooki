@@ -1,5 +1,6 @@
 //! Native identities and effects for format-2 runtimes. No package-supplied owner or native command.
 mod storage;
+mod artifacts;
 pub mod library;
 pub mod services;
 pub mod execution;
@@ -31,7 +32,7 @@ struct Write {key:String,bytes:usize,data:Vec<u8>,updated:Instant}
 pub(crate) struct Runtime {
     context:InvocationContext,restored:Option<String>,environment:Value,
     pub(crate) files:BTreeMap<String,(String,Vec<u8>)>,pub(crate) entry:String,
-    execution:Option<execution::Execution>,continuing:Option<continuing::Instance>,service_request:Option<continuing::Request>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
+    execution:Option<execution::Execution>,continuing:Option<continuing::Instance>,service_request:Option<continuing::Request>,artifact:Option<artifacts::Transfer>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
 }
 #[derive(Default)]
 pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>);
@@ -52,6 +53,7 @@ impl Runtimes {
             crate::user_data::ensure_restore_complete(state.data_dir())?;
             if crate::user_data::restored_id(state.data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored; reopen the page".into());}
             execution::admit(state,runtime)?;execution::operation(runtime,&request.method)?;
+            if request.method.starts_with("artifacts.") {return artifacts::dispatch(state,runtime,installed,&request.method,&request.input);}
             if request.method.starts_with("execution.") {return execution::dispatch(state,runtime,&request.method,&request.input);}
             if request.method.starts_with("library.")||request.method.starts_with("documents.") {return library::dispatch(state,runtime,installed,&request.method,&request.input);}
             if request.method.starts_with("storage.") && !installed.manifest.permissions.contains(&CapabilityPermission::Storage) {return Err("PERMISSION_DENIED: storage permission missing".into());}
@@ -116,7 +118,7 @@ pub async fn isolated_page_open(view:tauri::Webview,app:tauri::AppHandle,id:Stri
     }
     let files=archive_files(bytes,&inspected.files)?;
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),execution:None,continuing:None,service_request:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),execution:None,continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     let styles=entry["styles"].as_str().map(str::to_owned);
     {
         let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
@@ -185,7 +187,7 @@ mod tests {
     }
     pub(super) fn register(runtimes:&Runtimes,state:&PlatformState,id:&str,label:&str) {
         let context=state.isolated_context(id,"1.0.0").unwrap();
-        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),execution:None,continuing:None,service_request:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
+        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),execution:None,continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
     }
     #[test]
     fn native_caller_storage_and_revocation_form_one_persistent_path() {

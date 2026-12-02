@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.25.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.26.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -56,7 +56,7 @@ input/output schemas. All metadata is readable without importing these files. En
 JSON Schema 2020-12, local references only, at most 16 KiB each.
 
 `requiredServices` currently recognizes `environment`, `storage`, `library`, `documents`, `board`,
-`conversations`, `agents` and `services` for the isolated SDK;
+`conversations`, `agents`, `services` and `artifacts` for the isolated SDK;
 other required services fail inspection. Unknown optional services can be declared for future fallback;
 declaring an optional service does not make it available.
 Permission declarations remain necessary; required storage also needs `storage` permission.
@@ -880,3 +880,36 @@ blocked until the planned migration flow is available. This delivery does not ad
 or format-2 rollback. The later transactional migration milestone must provide compatible code/data
 pairs and explicit review before rollback discards private edits. Published Host documents are never
 rewound by package replacement.
+
+## Retained binary files (Nooki 0.26.0)
+
+Declare `artifacts.publish` and require `artifacts` to use
+`host.artifacts.publish({ title, fileName, mediaType }, bytes, { idempotencyKey, signal? })`.
+`bytes` is a `Uint8Array`, captured when called, up to 16 MiB. The SDK serializes uploads and sends
+16 KiB chunks through an opaque native transfer handle. There is one pending transfer per runtime;
+it expires after five minutes of inactivity and disappears when its runtime stops. `signal` can stop
+further chunks; it cannot undo a commit already made. Unknown transport outcomes are never retried
+automatically. Persist the original input/bytes recipe and key before publication.
+
+The Host computes the content digest and commits metadata and complete content together. Incomplete,
+cancelled or corrupt transfers never enter the Library. Repeating a committed key with the exact
+metadata/bytes returns the original reference; changed content conflicts. Keys are bound to the native
+installation generation and restore identity. A successful result is
+`{ kind: "artifact", artifactId, revision, title }`, with an immutable content revision. This reference
+alone grants no read access to another package. Publication is a shared-write effect: read/draft
+commands cannot publish even if the package has permission.
+
+The initial passive file types are PNG/JPEG/WebP/GIF, WAV/MP3/OGG, text/JSON, PDF and PPTX. Type and
+extension are validated; content declarations are not decoder or document-format certification.
+The Host does not execute retained files. Up to 1,000 files / 64 MiB of original content are retained
+per profile. Content uses lossless hex in the existing JSON backup format; encoded size counts toward
+the existing 128 MB backup limit. Staging is excluded from listing and backup.
+
+Open **Library → Generated files** to see metadata and export through the Host save dialog. Cancellation
+returns no success. Export verifies the exact stored revision and bytes, without depending on the
+producer's installation. Files and their revisions survive producer disable/removal and are included
+in user-data backup/restore. Dependent document assets and cross-package selected reads remain in R08/R09.
+
+The independent [Sound files example](../../examples/isolated-files/README.md), exported in the kit as
+`assets/isolated-files`, generates an original one-second WAV, persists its exact save intent, and
+retains it for Host export. It needs no Agent, network or account and does not play automatically.

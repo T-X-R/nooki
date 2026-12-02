@@ -109,3 +109,12 @@ a package ID or version does not establish publisher identity. Changed ZIP bytes
 manual source approval. Incompatible/unknown retained schemas and format changes require the later
 migration flow and currently fail without replacing the old installation. Do not work around this by
 renaming a package to claim its retained data or calling native installer commands.
+
+For retained binary output on Nooki 0.26.0+, declare `artifacts.publish` and require `artifacts`.
+Use `host.artifacts.publish({ title, fileName, mediaType }, Uint8Array, { idempotencyKey, signal? })`.
+Persist the exact input/byte recipe and key before calling; retry unknown outcomes with that intent.
+Use the exported `assets/isolated-files` example for generation, cancellation and retained intent.
+The Host owns complete file commits and Library export; never supply a filesystem destination or
+claim that a returned reference grants another package access. Respect the 16 MiB file limit and
+supported passive types. Dependent publication assets and selected cross-package reads are separate
+milestones. Preview mocks do not establish native retention or export.
