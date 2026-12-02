@@ -24,6 +24,39 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Isolated Library notes — 0.21.0 development/core tests (R02):** an independent package page can
+request documents, wait for Host selection, read the approved snapshot, edit a copy, publish it to
+the Library and open the retained result. The native child is hidden during Host review; the package
+cannot submit an approval. The adapter reuses existing grant/publication owners and lock ordering,
+checks installation/restore authority and grant revocation, and transfers up to 2 MB through bounded
+chunks. Unknown publication commits are reported without automatic replay. Pending selection cannot
+cross backup restoration. Own published documents and unchanged approved references can be opened;
+arbitrary foreign document IDs are denied.
+
+The [Library notes package](../examples/isolated-notes/README.md) is included in the exported kit as
+`assets/isolated-notes`. It was scaffolded, checked and packed outside the repository using the
+exported kit; the ZIP is retained locally at
+`docs/local/isolated-notes/example.isolated-notes-1.0.0.capability.zip` (ignored; not installed into a
+user profile). It makes no Agent/network calls. Unpublished edits remain page-local; explicit
+publication retains the note in the Host Library. Contract: 0.20.0; kit: 0.19.0.
+
+Core evidence: three native runtime cases pass, including the real document grant/read/publication
+path, 2 MB readback, foreign caller/approval denial, revoked reads and restore invalidation. All 24
+directly affected document selection/grant/publication regressions pass. Eight SDK/kit/packer cases
+pass, including multibyte transfer and no replay of an uncertain publication. One browser flow checks
+the actual Host picker hide/confirm/dismiss/return, canonical navigation, and the exported notes
+editor's import/edit/publish/open behavior with synthetic IPC/Host. The native isolation evidence
+from 0.20.0 is reused; this does not claim installed-app/authenticated or full lifecycle acceptance.
+Logs: `/tmp/nooki-isolated-library-{core,regression,kit,ui}.log`.
+
+R02 remains in progress: task/chat/Codex adapters and the remaining document/activity surfaces still
+need to be connected to isolated callers. R04–R15 and T01–T08 retain their original feature scope.
+Broad platform, lifecycle, fault and installed/authenticated checks remain in the consolidated pass.
+Desktop build (native release: 49.62s), required reinstall and strict deep signature verification pass.
+Installed app: 0.21.0; executable SHA-256:
+`ff52d08874645218525d1c7cc0b2c0ca36d4132abeb425ac20bee9072ce177b8`.
+Build/install logs: `/tmp/nooki-isolated-library-desktop-{build,install}.log`.
+
 **Independent pages — 0.20.0 development/core tests (R02/R03):** format-2 installation now stores
 an immutable archive/digest and static registry metadata, then mounts its page in a separate
 nonpersistent WKWebView. The Host owns page selection, layout, environment updates, fault/unresponsive
@@ -1643,7 +1676,9 @@ starter checker, `src-tauri/tests/package_installer_test.rs`.
 ### [ ] R02 — Bind the isolated runtime bridge to a real caller
 
 **In progress:** 0.20.0 implements the native caller/generation boundary and environment/private-data
-adapter. Complete the remaining isolated Host adapters before closing this task.
+adapter. 0.21.0 adds reviewed Library selection, approved reads, publication and canonical document
+opening with a usable notes package. Complete task/chat/Codex and the remaining document/activity
+adapters before closing this task; consolidated acceptance remains pending.
 
 **Depends on:** R01, C01, P02. **Size:** M.
 **Deliver:** The selected transport with host-issued caller/generation identity and a typed SDK adapter.

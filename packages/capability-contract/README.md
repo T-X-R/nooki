@@ -4,8 +4,9 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.20.0. Legacy archives retain their existing Host contract. Format 2
-supports independent pages with environment and private storage on the qualified macOS runtime.
+The exported kit targets Nooki 0.21.0. Legacy archives retain their existing Host contract. Format 2
+supports independent pages with environment, private storage, reviewed Library selection and document
+read/publication/open on the qualified macOS runtime.
 Other isolated Host adapters, immediate commands, Jobs and continuing services remain in development.
 
 The canonical types include the current document references, selected snapshots, publications and
@@ -52,7 +53,7 @@ parameter schema. Commands declare title, description, input/output schemas, eff
 input/output schemas. All metadata is readable without importing these files. Entry schemas use
 JSON Schema 2020-12, local references only, at most 16 KiB each.
 
-`requiredServices` currently recognizes `environment` and `storage` for the initial isolated SDK;
+`requiredServices` currently recognizes `environment`, `storage`, `library` and `documents` for the isolated SDK;
 other required services fail inspection. Unknown optional services can be declared for future fallback;
 declaring an optional service does not make it available.
 Permission declarations remain necessary; required storage also needs `storage` permission.
@@ -98,8 +99,8 @@ A minimal headless manifest:
 ### Independent pages (Nooki 0.20.0+)
 
 Each declared page exports `mount({ root, host, parameters })`. `root` belongs to the independent
-view; `host` implements `IsolatedCapabilityHost`, currently environment snapshot/subscription and
-private JSON storage. Pages receive `{}` parameters in this increment; a schema requiring other
+view; `host` implements `IsolatedCapabilityHost`, currently environment snapshot/subscription,
+private JSON storage and the document operations below. Pages receive `{}` parameters in this increment; a schema requiring other
 parameters is rejected before execution until parameterized navigation is connected.
 
 ```js
@@ -130,6 +131,32 @@ a claim of completed K4/platform/fault acceptance. The complete installed-app ma
 
 Use the [counter example](../../examples/isolated-counter/README.md) as the minimal page caller.
 Its package files can be built in an independently exported kit without Nooki source imports.
+
+### Isolated Library selection and publication (Nooki 0.21.0+)
+
+Declare `documents.read-selected` for `host.library.requestSelection` and
+`host.documents.readSelected`. Selection uses the existing Host picker: the native package view is
+hidden before review and restored after confirmation or dismissal. Identity, selected IDs and the
+grant commit belong to the Host; the package cannot confirm its own request. One pending selection
+per view expires after 15 minutes. Only Markdown documents are supported, with up to 50 selections
+and the existing 8 MB total snapshot bound. Returned metadata contains no document content.
+
+Read the selected snapshot with `readSelected(grant.id, documentId)`; content supports the existing
+2 MB document limit through bounded transfers. Reads recheck native installation/restore authority
+and grant revocation. Selected references may be passed unchanged to `await documents.open(ref)`.
+Own published documents can also be opened; arbitrary foreign document IDs cannot be opened through
+this adapter. The Host consumes canonical navigation and opens its Library view.
+
+Declare `documents.publish` for `await host.documents.publish(document)`. The adapter uses the existing
+Library publication/version owner and bounded UTF-8 transfers. It does not accept the optional
+`activity` field yet. An uncertain commit is surfaced without automatic replay. Uncommitted transfers
+are discarded with the view; published documents remain Host-owned. `documents.listGrants`, activity,
+task/chat and Agent adapters are still pending for isolated callers; do not call the legacy bridge as
+a fallback. File-backed/binary artifacts are part of the later artifact work.
+
+The [Library notes example](../../examples/isolated-notes/README.md), exported as `assets/isolated-notes`,
+demonstrates selection → approved read → editing → publication → opening the retained note without
+any Agent or network calls. Its unpublished editor contents are page-local.
 
 ### Independent task execution (Nooki 0.18.0+)
 

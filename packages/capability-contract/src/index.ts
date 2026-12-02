@@ -350,7 +350,12 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
 }
 
 /** Services currently available inside the independent format-2 view. */
-export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage'>
+export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'library'> & {
+  documents: Pick<CapabilityHost['documents'], 'readSelected'> & {
+    publish(document: Omit<DocumentPublication, 'activity'>): Promise<void>
+    open(reference: DocumentReference): Promise<void>
+  }
+}
 export type IsolatedPage = {
   mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown> }): void | Promise<void>
 }

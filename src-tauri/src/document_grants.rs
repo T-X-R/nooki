@@ -72,7 +72,7 @@ pub(crate) fn grant_for_selection(state: &PlatformState, data_dir: &Path, capabi
   if ids.is_empty() || ids.len() > 50 { return Err("Select between 1 and 50 documents".into()); }
   let target = path(data_dir, id)?;
   state.with_document_authority(capability_id, |context| {
-    if selection.is_some_and(|selection| selection.context != *context) {
+    if selection.is_some_and(|selection| selection.context != *context || crate::user_data::restored_id(data_dir).ok() != Some(selection.restored.clone())) {
       return Err("PERMISSION_DENIED: installation changed while selecting documents".into());
     }
     if revoked(data_dir, id)? { return Err("PERMISSION_DENIED: document grant is revoked".into()); }
@@ -167,12 +167,15 @@ pub fn list(state: &PlatformState, data_dir: &Path, capability_id: &str) -> Resu
 
 pub fn read_selected(state: &PlatformState, data_dir: &Path, capability_id: &str, grant_id: &str, document_id: &str) -> Result<SelectedDocument, String> {
   state.with_document_authority(capability_id, |context| {
-    let record = read(data_dir, grant_id)?;
-    if !record.authorizes(context) || revoked(data_dir, grant_id)? {
-      return Err("PERMISSION_DENIED: document grant is revoked or belongs to another installation; select documents again".into());
-    }
-    source(record.grant, document_id)
+    read_selected_unlocked(data_dir,context,grant_id,document_id)
   })
+}
+pub(crate) fn read_selected_unlocked(data_dir:&Path,context:&crate::capability_authority::InvocationContext,grant_id:&str,document_id:&str)->Result<SelectedDocument,String> {
+  let record=read(data_dir,grant_id)?;
+  if !record.authorizes(context) || revoked(data_dir,grant_id)? {
+    return Err("PERMISSION_DENIED: document grant is revoked or belongs to another installation; select documents again".into());
+  }
+  source(record.grant,document_id)
 }
 
 // The board worker already holds task-data.lock and the authority fence through its commit.
@@ -234,7 +237,7 @@ fn revocation_path(root: &Path, id: &str) -> Result<std::path::PathBuf, String> 
   path(root, id)?;
   Ok(root.join("document-grant-revocations").join(format!("{id}.json")))
 }
-fn revoked(root: &Path, id: &str) -> Result<bool, String> {
+pub(crate) fn revoked(root: &Path, id: &str) -> Result<bool, String> {
   let marker = revocation_path(root, id)?;
   // Any present marker denies access, including an unreadable/malformed one. Never fail open.
   match fs::symlink_metadata(marker) {

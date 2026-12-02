@@ -60,7 +60,7 @@ pub fn validate(value:&Value)->Result<(),String> {
     if minimum<semver::Version::new(0,19,0) {return Err("INCOMPATIBLE_VERSION: format 2 requires Nooki 0.19.0 or later".into());}
     // These are the initial isolated SDK surfaces. Others remain optional until their adapters ship.
     for service in value["requiredServices"].as_array().unwrap() {
-        if !matches!(service.as_str(),Some("environment"|"storage")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
+        if !matches!(service.as_str(),Some("environment"|"storage"|"library"|"documents")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
         if value["optionalServices"].as_array().unwrap().contains(service) {return Err("INVALID_INPUT: a service cannot be both required and optional".into());}
     }
     if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="storage") && !value["permissions"].as_array().unwrap().iter().any(|v|v=="storage") {

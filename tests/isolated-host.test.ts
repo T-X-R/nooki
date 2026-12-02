@@ -37,3 +37,53 @@ test('isolated SDK does not replay an uncertain commit or hide a failed write', 
   assert.equal(calls.filter(value => value === 'storage.commit').length, 1)
   assert.equal(calls.at(-1), 'storage.abort')
 })
+test('isolated document SDK transfers approved snapshots and publications through bounded requests', async () => {
+  const content = '资料笔记🙂'.repeat(30000), bytes = Buffer.from(content)
+  const grant = { id: 'grant', documents: [{ reference: { documentId: 'source' } }] }
+  const metadata = Buffer.from(JSON.stringify(grant)), calls: string[] = [], uploaded: Buffer[] = []
+  let published = false, dismiss = false
+  const host = await createIsolatedHost(async (method: string, input: any) => {
+    calls.push(method)
+    assert.ok(Buffer.byteLength(JSON.stringify({ method, input })) <= 65536)
+    switch (method) {
+      case 'environment.get': return { language: 'zh', locale: 'zh-CN', theme: 'light' }
+      case 'library.begin': return { requestId: 'selection' }
+      case 'library.result': return dismiss ? { status: 'dismissed' } : { status: 'selected', bytes: metadata.length }
+      case 'library.resultChunk': return { hex: metadata.subarray(input.offset, input.offset + 16384).toString('hex') }
+      case 'documents.read': assert.equal(input.grantId, grant.id); assert.equal(input.documentId, 'source'); return { reference: { documentId: 'source' }, documentDate: '2026-12-02', transfer: { id: 'transfer', bytes: bytes.length } }
+      case 'documents.readChunk': assert.equal(input.id, 'transfer'); return { hex: bytes.subarray(input.offset, input.offset + 16384).toString('hex') }
+      case 'documents.readClose': return null
+      case 'documents.publishBegin': assert.equal(input.bytes, bytes.length); assert.equal(input.content, undefined); return null
+      case 'documents.publishChunk': assert.equal(input.offset, Buffer.concat(uploaded).length); uploaded.push(Buffer.from(input.hex, 'hex')); return null
+      case 'documents.publishCommit': published = true; return null
+      case 'documents.open': assert.equal(published, true); return null
+      default: throw new Error(method)
+    }
+  })
+  const selected = await host.library.requestSelection({ kinds: ['document'], purpose: 'Edit a copy', limit: 1 })
+  assert.deepEqual(selected.grant, grant)
+  const source = await host.documents.readSelected(grant.id, 'source')
+  assert.equal(source.content, content); assert.equal(calls.at(-1), 'documents.readClose')
+  await host.documents.publish({ key: 'notes', title: 'Notes', collectionKey: 'notes', collectionName: 'Notes', documentDate: source.documentDate, content })
+  assert.equal(Buffer.concat(uploaded).toString(), content)
+  await host.documents.open({ kind: 'library-document', documentId: 'own', title: 'Notes' })
+  dismiss = true
+  assert.deepEqual(await host.library.requestSelection({ kinds: ['document'], purpose: 'Cancel' }), { status: 'dismissed' })
+  assert.equal(calls.filter(method => method === 'documents.read').length, 1)
+})
+test('isolated publication never replays an uncertain commit and releases failed reads', async () => {
+  const calls: string[] = []
+  const host = await createIsolatedHost(async (method: string) => {
+    calls.push(method)
+    if (method === 'environment.get') return { language: 'en', locale: 'en-US', theme: 'light' }
+    if (method === 'documents.read') return { transfer: { id: 'transfer', bytes: 4 } }
+    if (method === 'documents.readChunk') throw new Error('PERMISSION_DENIED: revoked')
+    if (method === 'documents.publishCommit') throw new Error('OUTCOME_UNKNOWN')
+    return null
+  })
+  await assert.rejects(host.documents.readSelected('grant', 'source'), /revoked/)
+  assert.equal(calls.at(-1), 'documents.readClose')
+  await assert.rejects(host.documents.publish({ key: 'notes', title: 'Notes', collectionKey: 'notes', collectionName: 'Notes', documentDate: '2026-12-02', content: 'notes' }), /OUTCOME_UNKNOWN/)
+  assert.equal(calls.filter(value => value === 'documents.publishCommit').length, 1)
+  assert.equal(calls.at(-1), 'documents.publishAbort')
+})

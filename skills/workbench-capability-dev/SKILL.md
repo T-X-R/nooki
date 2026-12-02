@@ -58,7 +58,11 @@ Format 2 supports static authoring/inspection since Nooki 0.19.0 and independent
 macOS runtime since 0.20.0. Read `assets/starter/contract/archive-v2.schema.json` and the archive/page
 sections of `references/contract.md`. Use separately versioned metadata and static entry maps; a page
 is optional. Pages export `mount({ root, host, parameters })` and receive `IsolatedCapabilityHost`,
-currently environment and private storage. Other isolated Host adapters and command/Job/service
+currently environment, private storage and (since 0.21.0) reviewed Library selection, selected-document
+read, publication without `activity`, and asynchronous document opening. Declare the corresponding
+document permissions. Only the Host picker can commit selected access. Use `assets/isolated-notes`
+for the complete select/edit/publish/open flow; publication does not automatically retry an uncertain
+commit. Other isolated Host adapters and command/Job/service
 execution remain unavailable. Do not imply that a declared entry or permission implements a service.
 The packer copies already-built JavaScript/CSS and declared passive assets without importing code.
 Run `scripts/check.mjs` and `scripts/package-capability.mjs`. Never use the legacy shared-realm loader

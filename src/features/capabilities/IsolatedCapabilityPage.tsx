@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { libraryPicker } from '../../platform/library-picker.ts'
+import { showIsolatedLibraryReview, type IsolatedLibraryReview } from '../../platform/isolated-library-controller.ts'
 import type { InstalledCapability } from '../../../packages/capability-contract/src/index.ts'
 
 function environment() {
@@ -17,7 +19,8 @@ export function IsolatedCapabilityPage({ installed }: { installed: InstalledCapa
   const zh = environment().language === 'zh'
   useEffect(() => {
     if (!page || stopped || !region.current) return
-    let disposed = false, observing = false
+    let disposed = false, observing = false, reviewing = false
+    const reviewLifetime = new AbortController()
     const bounds = () => { const rect = region.current!.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }
     setFault(''); setStatus(zh ? '正在打开…' : 'Opening…')
     // Serialize React cleanup/reopen so a late create response cannot leave a detached native view.
@@ -38,13 +41,22 @@ export function IsolatedCapabilityPage({ installed }: { installed: InstalledCapa
       observing = true
       try {
         const label = await opening
-        const state = await invoke<{ ready: boolean; fault: string | null; unresponsive: boolean }>('isolated_page_state', { label })
-        if (!disposed) { setStatus(state.unresponsive ? (zh ? '页面暂无响应，可停止后重开' : 'Page is unresponsive; stop and reopen it') : state.ready ? '' : zh ? '页面运行中，可随时停止' : 'Page running; Stop remains available'); if (state.fault) setFault(state.fault) }
+        const state = await invoke<{ ready: boolean; fault: string | null; unresponsive: boolean; review?: IsolatedLibraryReview | null; navigation?: { id: string } | null }>('isolated_page_state', { label })
+        if (!disposed && state.review && !reviewing && !libraryPicker.getSnapshot()) {
+          reviewing = true
+          void showIsolatedLibraryReview(label, state.review, reviewLifetime.signal)
+            .catch(error => { if (!disposed) setFault(String(error)) }).finally(() => { reviewing = false })
+        }
+        if (!disposed && state.navigation) {
+          const reference = await invoke('isolated_document_take', { label, id: state.navigation.id })
+          if (!disposed) window.dispatchEvent(new CustomEvent('workbench:open-document', { detail: reference }))
+        }
+        if (!disposed) { setStatus(state.review ? (zh ? '等待资料授权' : 'Waiting for document selection') : state.unresponsive ? (zh ? '页面暂无响应，可停止后重开' : 'Page is unresponsive; stop and reopen it') : state.ready ? '' : zh ? '页面运行中，可随时停止' : 'Page running; Stop remains available'); if (state.fault) setFault(state.fault) }
       } catch (error) { if (!disposed) setFault(String(error)) }
       finally { observing = false }
     }, 1000)
     return () => {
-      disposed = true; clearInterval(timer); resize.disconnect(); preferences.disconnect(); window.removeEventListener('resize', change)
+      disposed = true; reviewLifetime.abort(); clearInterval(timer); resize.disconnect(); preferences.disconnect(); window.removeEventListener('resize', change)
       void opening.then(label => invoke('isolated_page_stop', { label })).catch(() => {})
     }
   }, [installed.manifest.id, installed.manifest.version, page, attempt, stopped])

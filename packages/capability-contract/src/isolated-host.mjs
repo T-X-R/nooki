@@ -65,5 +65,58 @@ export async function createIsolatedHost(call = request) {
     },
     async remove(key) { await writes; await call('storage.remove', { key }) },
   })
-  return Object.freeze({ environment, storage, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  const readChunks = async (method, input, size) => {
+    const bytes = new Uint8Array(size)
+    for (let offset = 0; offset < size;) {
+      const part = await call(method, { ...input, offset }), chunk = unhex(part.hex)
+      if (!chunk.length || offset + chunk.length > size) throw new Error('INVALID_RESULT: incomplete document transfer')
+      bytes.set(chunk, offset); offset += chunk.length
+    }
+    return decoder.decode(bytes)
+  }
+  let selecting = false, reads = Promise.resolve(), publications = Promise.resolve()
+  const library = Object.freeze({
+    async requestSelection(input) {
+      if (selecting) throw Object.assign(new Error('A document selection is already pending'), { code: 'RESOURCE_BUSY' })
+      selecting = true
+      try {
+        const { requestId } = await call('library.begin', input)
+        for (;;) {
+          const result = await call('library.result', { requestId })
+          if (result.status === 'dismissed') return Object.freeze({ status: 'dismissed' })
+          if (result.status === 'selected') return Object.freeze({ status: 'selected', grant: JSON.parse(await readChunks('library.resultChunk', { requestId }, result.bytes)) })
+          if (result.status !== 'pending') throw new Error('INVALID_RESULT: selection state')
+          await new Promise(resolve => setTimeout(resolve, 500))
+        }
+      } finally { selecting = false }
+    },
+  })
+  const documents = Object.freeze({
+    readSelected(grantId, documentId) {
+      const operation = reads.then(async () => {
+        const { transfer, ...source } = await call('documents.read', { grantId, documentId })
+        try { return Object.freeze({ ...source, content: await readChunks('documents.readChunk', { id: transfer.id }, transfer.bytes) }) }
+        finally { await call('documents.readClose', { id: transfer.id }).catch(() => {}) }
+      })
+      reads = operation.catch(() => {})
+      return operation
+    },
+    publish(document) {
+      const { content, ...metadata } = document
+      if (typeof content !== 'string') return Promise.reject(new Error('INVALID_INPUT: publication content'))
+      const bytes = encoder.encode(content)
+      if (bytes.length > 2000000) return Promise.reject(new Error('RESOURCE_LIMIT: publication exceeds 2 MB'))
+      const operation = publications.then(async () => {
+        await call('documents.publishBegin', { ...metadata, bytes: bytes.length })
+        try {
+          for (let offset = 0; offset < bytes.length; offset += 16384) await call('documents.publishChunk', { offset, hex: hex(bytes.subarray(offset, offset + 16384)) })
+          await call('documents.publishCommit')
+        } catch (error) { await call('documents.publishAbort').catch(() => {}); throw error }
+      })
+      publications = operation.catch(() => {})
+      return operation
+    },
+    async open(reference) { await call('documents.open', reference) },
+  })
+  return Object.freeze({ environment, storage, library, documents, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }

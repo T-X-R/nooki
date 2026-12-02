@@ -1,5 +1,6 @@
 //! Native identities and effects for format-2 runtimes. No package-supplied owner or native command.
 mod storage;
+pub mod library;
 #[cfg(target_os="macos")] mod macos;
 use crate::{capability_runtime::{PlatformState,CapabilityPermission},capability_authority::InvocationContext};
 use serde::{Deserialize,Serialize};
@@ -27,7 +28,7 @@ struct Write {key:String,bytes:usize,data:Vec<u8>,updated:Instant}
 pub(crate) struct Runtime {
     context:InvocationContext,restored:Option<String>,environment:Value,
     pub(crate) files:BTreeMap<String,(String,Vec<u8>)>,pub(crate) entry:String,
-    write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
+    library:library::Library,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
 }
 #[derive(Default)]
 pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>);
@@ -39,11 +40,15 @@ impl Runtimes {
         let mut runtimes=self.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtime state")?;
         let runtime=runtimes.get_mut(label).ok_or("PERMISSION_DENIED: runtime removed")?;
         runtime.last_seen=Instant::now();
-        let _restore=crate::library_management::fence(state.data_dir())?;
-        let _data=crate::library_management::DATA_LOCK.lock().map_err(|_|"RESOURCE_UNAVAILABLE: data")?;
-        crate::user_data::ensure_restore_complete(state.data_dir())?;
-        if crate::user_data::restored_id(state.data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored; reopen the page".into());}
-        state.with_isolated_context(&runtime.context,|installed| {
+        // Match selected-document/task transactions: task data -> authority -> Library -> local data.
+        let _tasks=crate::task_worker::data_lock(state.data_dir())?.ok_or("RESOURCE_BUSY: user data is changing")?;
+        let context=runtime.context.clone();
+        state.with_isolated_context(&context,|installed| {
+            let _restore=crate::library_management::fence(state.data_dir())?;
+            let _data=crate::library_management::DATA_LOCK.lock().map_err(|_|"RESOURCE_UNAVAILABLE: data")?;
+            crate::user_data::ensure_restore_complete(state.data_dir())?;
+            if crate::user_data::restored_id(state.data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored; reopen the page".into());}
+            if request.method.starts_with("library.")||request.method.starts_with("documents.") {return library::dispatch(state,runtime,installed,&request.method,&request.input);}
             if request.method.starts_with("storage.") && !installed.manifest.permissions.contains(&CapabilityPermission::Storage) {return Err("PERMISSION_DENIED: storage permission missing".into());}
             let input=&request.input;
             let key=||input["key"].as_str().filter(|key|!key.is_empty()&&key.len()<=256).ok_or("INVALID_INPUT: storage key".to_string());
@@ -111,7 +116,7 @@ pub async fn isolated_page_open(view:tauri::Webview,app:tauri::AppHandle,id:Stri
         files.insert(file.path.clone(),(file.media_type.clone(),content));
     }
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),library:library::Library::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     let styles=entry["styles"].as_str().map(str::to_owned);
     {
         let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
@@ -131,7 +136,7 @@ pub fn isolated_page_state(view:tauri::Webview,app:tauri::AppHandle,label:String
     controller(&view)?;let runtimes=app.state::<Runtimes>();let all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let runtime=all.get(&label).ok_or("PERMISSION_DENIED: runtime removed")?;
     if crate::user_data::restored_id(app.state::<PlatformState>().data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored".into());}
-    app.state::<PlatformState>().with_isolated_context(&runtime.context,|_|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5)})))
+    app.state::<PlatformState>().with_isolated_context(&runtime.context,|installed|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5),"review":library::pending(runtime,&installed.manifest.name),"navigation":runtime.library.navigation})))
 }
 #[tauri::command]
 pub async fn isolated_page_change(view:tauri::Webview,app:tauri::AppHandle,label:String,bounds:Bounds,environment:Environment)->Result<(),String> {
@@ -165,18 +170,20 @@ pub fn stop_package(app:&tauri::AppHandle,id:&str)->Result<(),String> {
 mod tests {
     use super::*;
     use std::io::Write as IoWrite;
+    static SERIAL:std::sync::Mutex<()>=std::sync::Mutex::new(());
     fn archive(id:&str,permission:bool)->Vec<u8> {
-        let manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic page","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":if permission{vec!["storage"]}else{vec![]},"requiredServices":["environment"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"}}},"assets":{}});
+        let manifest=json!({"formatVersion":2,"id":id,"name":"Synthetic page","version":"1.0.0","hostApi":"1.0.0","dataVersion":1,"minPlatformVersion":"0.19.0","permissions":if permission{vec!["storage","documents.read-selected","documents.publish"]}else{vec![]},"requiredServices":["environment"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"}}},"assets":{}});
         let mut zip=zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         for (path,bytes) in [("manifest.json",manifest.to_string()),("main.js","export function mount() {}".into())] {zip.start_file(path,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(bytes.as_bytes()).unwrap();}
         zip.finish().unwrap().into_inner()
     }
     fn register(runtimes:&Runtimes,state:&PlatformState,id:&str,label:&str) {
         let context=state.isolated_context(id,"1.0.0").unwrap();
-        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),write:None,fault:None,ready:false,last_seen:Instant::now()});
+        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),library:library::Library::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
     }
     #[test]
     fn native_caller_storage_and_revocation_form_one_persistent_path() {
+        let _serial=SERIAL.lock().unwrap();
         let root=std::env::temp_dir().join(format!("nooki-isolated-core-{}",crate::capability_authority::nonce().unwrap()));
         let state=PlatformState::load(root.clone()).unwrap();
         for (id,permission) in [("example.first",true),("example.peer",true),("example.denied",false)] {state.activate_archive(&archive(id,permission),None).unwrap();}
@@ -208,6 +215,50 @@ mod tests {
         drop(state);std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn selected_documents_publish_and_open_through_the_scoped_native_adapter() {
+        let _serial=SERIAL.lock().unwrap();
+        let root=std::env::temp_dir().join(format!("nooki-isolated-library-{}",crate::capability_authority::nonce().unwrap()));
+        let state=PlatformState::load(root.clone()).unwrap();
+        for id in ["example.first","example.peer"]{state.activate_archive(&archive(id,true),None).unwrap();}
+        let runtimes=Runtimes::default();register(&runtimes,&state,"example.first","a");register(&runtimes,&state,"example.peer","b");
+        let call=|label,method,input|runtimes.dispatch(&state,label,&serde_json::to_vec(&json!({"method":method,"input":input})).unwrap());
+        let content="x".repeat(2_000_000);
+        let source=crate::document_library::publish_document(&root,"example.source","Synthetic source",crate::document_library::DocumentPublication {
+            key:"source".into(),title:"Selected source".into(),collection_key:"notes".into(),collection_name:"Notes".into(),document_date:"2026-12-02".into(),content:content.clone(),
+        }).unwrap();
+        let request=call("a","library.begin",json!({"purpose":"Write notes","kinds":["document"],"limit":1})).unwrap();
+        let request_id=request["requestId"].as_str().unwrap();
+        assert!(call("b","library.result",request.clone()).is_err());
+        assert!(call("a","library.confirm",json!({"requestId":request_id,"ids":[source.id]})).is_err());
+        assert!(library::confirm(&runtimes,&state,"capability-a","a",request_id,vec![source.id.clone()]).is_err());
+        let grant=library::confirm(&runtimes,&state,"main","a",request_id,vec![source.id.clone()]).unwrap();
+        assert!(grant.documents[0].content.is_none());
+        assert_eq!(call("a","library.result",request.clone()).unwrap()["status"],"selected");
+        assert!(call("b","documents.read",json!({"grantId":grant.id,"documentId":source.id})).is_err());
+        let selected=call("a","documents.read",json!({"grantId":grant.id,"documentId":source.id})).unwrap();
+        let mut captured=Vec::new();
+        for offset in (0..content.len()).step_by(CHUNK_BYTES) {
+            let part=call("a","documents.readChunk",json!({"id":selected["transfer"]["id"],"offset":offset})).unwrap();
+            captured.extend(decode(part["hex"].as_str().unwrap()).unwrap());
+        }
+        assert_eq!(captured,content.as_bytes());
+        call("a","documents.publishBegin",json!({"key":"notes","title":"Retained notes","collectionKey":"notes","collectionName":"Notes","documentDate":"2026-12-02","bytes":captured.len()})).unwrap();
+        for (index,bytes) in captured.chunks(CHUNK_BYTES).enumerate(){call("a","documents.publishChunk",json!({"offset":index*CHUNK_BYTES,"hex":encode(bytes)})).unwrap();}
+        call("a","documents.publishCommit",Value::Null).unwrap();assert!(call("a","documents.publishCommit",Value::Null).is_err());
+        let id="example.first/notes/2026/12/notes";
+        assert_eq!(crate::document_library::read_document(&root,id).unwrap().content,content);
+        assert!(call("b","documents.open",json!({"kind":"library-document","documentId":id})).is_err());
+        call("a","documents.open",json!({"kind":"library-document","documentId":id})).unwrap();
+        assert_eq!(runtimes.0.lock().unwrap()["a"].library.navigation.as_ref().unwrap()["reference"]["documentId"],id);
+        crate::document_grants::revoke(&root,&grant.id).unwrap();
+        assert!(call("a","documents.readChunk",json!({"id":selected["transfer"]["id"],"offset":0})).is_err());
+        let pending=call("a","library.begin",json!({"purpose":"New notes","kinds":["document"]})).unwrap();
+        let backup=crate::user_data::capture(&root,BTreeMap::new(),serde_json::to_value(state.list_capabilities().unwrap()).unwrap()).unwrap();
+        crate::user_data::restore(&root,&backup,"isolated-library-restore").unwrap();
+        assert!(library::confirm(&runtimes,&state,"main","a",pending["requestId"].as_str().unwrap(),vec![source.id]).unwrap_err().contains("PERMISSION_DENIED"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn chunks_and_bounds_reject_overflow_before_allocating_or_positioning() {
         assert!(decode(&"ff".repeat(CHUNK_BYTES+1)).is_err());assert!(decode("zz").is_err());
         assert!(Bounds{x:f64::NAN,y:0.0,width:500.0,height:500.0}.validate().is_err());
@@ -218,4 +269,11 @@ mod tests {
 pub fn stop_all(app:&tauri::AppHandle)->Result<(),String> {
     let labels=app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.keys().cloned().collect::<Vec<_>>();
     for label in labels {stop(app,&label)?;}Ok(())
+}
+
+#[tauri::command]
+pub async fn isolated_page_visible(view:tauri::Webview,app:tauri::AppHandle,label:String,visible:bool)->Result<(),String> {
+    controller(&view)?;
+    if !app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.contains_key(&label){return Err("PERMISSION_DENIED: runtime removed".into());}
+    if let Some(page)=app.get_webview(&label){if visible {page.show()}else{page.hide()}.map_err(|e|e.to_string())?;}Ok(())
 }
