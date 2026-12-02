@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.37.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.38.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, scoped task creation/read/draft-edit/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -33,13 +33,36 @@ retry cannot create a third attempt. Do not change input or automatically retry 
 An app restart leaves Jobs interrupted unless their existing Host adapter supports recovery.
 Installation generation changes and restores retain history but set `controllable: false` for
 older page-created Jobs. Command-started Jobs are observable here; their controls remain in the
-Host execution UI. Execution/service contexts cannot call this page-management surface: nested
-Jobs with inherited authority and cancellation parentage remain pending under R02.
+Host execution UI. Finite Job callers can manage dependent children as described below; immediate
+commands and continuing services must use a declared finite Job entry instead of this surface.
 
 See [Note bundles](../../examples/isolated-job-notes/README.md) for an installable page that
 collects approved Library notes, stores the pending request, observes work after reopening and
 offers explicit cancellation/retry. A rejected or stale pending request can be discarded only
 through the example's explicit action after checking history; this does not cancel accepted work.
+
+### Dependent Jobs (0.38.0)
+
+A finite Job can use the same `host.jobs` operations for its own direct children. The Host derives
+`parentExecutionId` and the inherited command effect from the active runtime; these are not request
+fields. A read/draft command's child keeps that effect ceiling. Every effect checks the complete
+active ancestry and the installation/restore scope; cancelled ancestors cannot be revived by a
+stale renderer write. Job contexts receive their Host-issued `executionId` (including attempt).
+
+A child's start key is scoped to the logical parent Job and installation, so a new parent attempt
+finds its existing child/result instead of silently executing another copy. A failed/interrupted/
+cancelled child needs explicit `retry`. That operation reconciles the old attempt before binding
+its new attempt to the current live parent; it never reparents live work. A completed child stays
+completed. Checkpoint the child's final result in the parent so retries after publication failures
+reuse it. Do not repeatedly retry a child inside the same parent attempt.
+
+Cancelling a parent revokes the complete descendant tree before acknowledging cancellation. Normal
+completion/failure also stops unfinished children. A pending remote Agent cancellation remains
+visible and prevents retries until reconciled; local cancellation does not prove remote termination.
+A child cannot be retried independently after its parent ends. The Host task view links the parent
+and directs the user to retry it. Package pages can observe all owned history, while finite Job
+callers can only observe/control their own direct logical children. Existing runtime-count and
+one-active-run-per-Job limits still apply; ancestry validation is bounded to eight Job records.
 
 The canonical types include the current document references, selected snapshots, publications and
 conversation attachment inputs and reviewed chat handoff. Reviewed observable Agent runs are available through the bindings below. `ai.invoke` is the existing model gateway, not an agent-run handle.

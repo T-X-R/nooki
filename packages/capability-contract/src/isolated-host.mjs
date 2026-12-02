@@ -345,6 +345,7 @@ export async function executeIsolatedEntry(entry, host, call = request) {
   const controller = new AbortController()
   let stepping = false
   const context = { host, signal: controller.signal }
+  if (execution.kind === 'job') context.executionId = execution.executionId
   if (execution.kind === 'job') context.step = async (key, operation) => {
     if (stepping) throw new Error('Job checkpoints must be sequential')
     stepping = true

@@ -24,6 +24,49 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Dependent Jobs and complete parent cancellation — 0.38.0 development/core tests (R02):**
+Note bundles 1.1 now runs a dependent `assemble` Job to read selected snapshots and return text;
+the parent checkpoints that result and publishes the retained collection. Its page shows both
+parent/child history and results. The Host task view links children to their parent and disables
+independent retry after the owning parent attempt ends.
+
+Finite Job callers can use the existing Jobs API for their direct logical children. The Host
+captures the active parent attempt and inherited command effect; package input cannot supply
+those fields. Native effect admission walks the active ancestry, including durable cancellation,
+installation and restore identity. Cancelling a parent revokes descendant Job and Agent authority
+in the same cancellation journal operation. The existing task runner aborts dependent local work;
+normal parent completion/failure also stops unfinished children. Pending Agent termination stays
+visible and blocks retries until reconciled.
+
+Child start identity includes the logical parent rather than its attempt. Retrying a parent finds
+the existing child/result. Only explicit retry of stopped child work binds a new child attempt to
+the current parent, after reconciling the old one; live work is never reparented. Completed child
+results and parent checkpoints prevent publication retries from rerunning finished preparation.
+Job context now includes its Host-issued `executionId`. Immediate commands and continuing services
+cannot create detached work through this API; declared finite Job entries remain their long-work path.
+
+Core evidence: two native Jobs flows cover page regression, inherited effect/ownership, cancelled
+ancestry, rejected late creation and explicit retry rebinding without a new child ID. One native
+Agent-journal flow verifies grandchild revocation and retained remote uncertainty without a real
+model call. Sixteen task-runner checks pass, including full-tree cancellation, late-write rejection,
+normal-end cleanup and pending cancellation. SDK/command checks and TypeScript pass. The actual page,
+parent/child Job code and runner pass a synthetic Host browser flow for a lost start reply, failed
+child read followed by explicit parent/child retry, failed publication with checkpoint reuse, reopen
+and parent cancellation while a child read is pending.
+
+Contract 0.33.0 / kit 0.36.0 include the updated example and guidance. An exported kit independently
+checks and packages version 1.1 outside the checkout using local dependencies. ZIP:
+`docs/local/isolated-job-notes/example.job-notes-1.1.0.capability.zip`. Logs:
+`/tmp/nooki-job-tree-{native,agents,runner,js,commands,types,ui,export,pack}.log`. Installed/authenticated Codex execution,
+full lifecycle/restore combinations and broader concurrency acceptance remain deferred. R02 stays
+open for conversation creation/continuation and the remaining subscription/recovery contract work.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep signature verification pass for
+installed Nooki 0.38.0 (699.33 MiB; native release compilation 40.85s). Installed executable SHA-256:
+`8054f8c9d484392d6d2c9becb1036a400b181992538b04ac07cef96635e52131`. The executable matches the built
+code after accounting for installation signing. Logs: `/tmp/nooki-job-tree-desktop-{build,install}.log`
+and `/tmp/nooki-job-tree-installed-identity.log`.
+
 **Page-managed background Jobs — 0.37.0 development/core tests (R02):**
 The Note bundles page starts a declared Job, selects Library notes through the existing Host
 picker, collects approved snapshots and publishes a retained copy. It lists execution history,

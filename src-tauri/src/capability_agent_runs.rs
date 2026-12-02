@@ -345,14 +345,21 @@ fn parent_valid(id:&str)->bool {
 pub(crate) fn parent_current(root:&Path,scope:&Scope,parent:Option<&str>)->Result<(),String> {
     let Some(parent)=parent else{return Ok(())};
     if !parent_valid(parent) {return Err("INVALID_INPUT: invalid Agent parent attempt".into());}
-    if load(root)?.cancelled_parents.contains(parent) {return Err("CANCELLED: Agent parent attempt is cancelled".into());}
-    let (id,attempt)=parent.rsplit_once(':').unwrap();let attempt=attempt.parse::<u32>().unwrap();
+    let ledger=load(root)?;
     let tasks:Vec<serde_json::Value>=serde_json::from_slice(&fs::read(root.join("tasks.json")).map_err(|_|"PERMISSION_DENIED: Agent parent unavailable")?)
         .map_err(|_|"PERMISSION_DENIED: Agent parent unavailable")?;
-    if !tasks.iter().any(|task|task["id"]==id && task["attempt"]==attempt && task["status"]=="running"
-        && task["capabilityId"]==scope.installation.capability_id && task["capabilityVersion"]==scope.installation.capability_version) {
-        return Err("PERMISSION_DENIED: Agent parent attempt is no longer active".into());
-    } Ok(())
+    let stamp=crate::isolated_runtime::jobs::context_stamp(&scope.installation,&scope.restore_id)?;
+    let mut current=Some(parent);let mut seen=BTreeSet::new();
+    while let Some(parent)=current {
+        if !parent_valid(parent)||!seen.insert(parent)||seen.len()>8{return Err("PERMISSION_DENIED: invalid or excessive Job ancestry".into());}
+        if ledger.cancelled_parents.contains(parent){return Err("CANCELLED: Agent parent attempt is cancelled".into());}
+        let (id,attempt)=parent.rsplit_once(':').unwrap();let attempt=attempt.parse::<u32>().unwrap();
+        let task=tasks.iter().find(|task|task["id"]==id&&task["attempt"]==attempt&&task["status"]=="running"
+            &&task["capabilityId"]==scope.installation.capability_id&&task["capabilityVersion"]==scope.installation.capability_version)
+            .ok_or("PERMISSION_DENIED: Agent parent attempt is no longer active")?;
+        if !task["packageContext"].is_null()&&task["packageContext"]!=stamp{return Err("PERMISSION_DENIED: Job installation or restore scope changed".into());}
+        current=task["parentExecutionId"].as_str();
+    }Ok(())
 }
 pub(crate) fn admission(root:&Path,run:&Run)->Result<(),String> {
     let ledger=load(root)?;let retained=owned(&ledger,&run.scope,&run.id)?;
@@ -375,8 +382,14 @@ pub(crate) fn cancel_parent(root:&Path,parent:&str)->Result<bool,String> {
     let _data=crate::task_worker::data_lock(root)?.ok_or("RESOURCE_BUSY: Agent cancellation is waiting for user data")?;
     crate::user_data::ensure_restore_complete(root)?;let _authority=crate::capability_authority::fence(root)?;
     let restore=crate::user_data::restored_id(root)?;let mut ledger=load(root)?;
-    ledger.cancelled_parents.insert(parent.into());let mut pending=false;
-    for run in ledger.runs.values_mut().filter(|r|!r.restored && r.scope.restore_id==restore && r.parent.as_deref()==Some(parent) && r.outcome.is_none()) {
+    let tasks:Vec<serde_json::Value>=match fs::read(root.join("tasks.json")){Ok(bytes)=>serde_json::from_slice(&bytes).map_err(|_|"RESOURCE_UNAVAILABLE: Job ancestry unreadable")?,Err(e)if e.kind()==std::io::ErrorKind::NotFound=>Vec::new(),Err(_)=>return Err("RESOURCE_UNAVAILABLE: Job ancestry unreadable".into())};
+    let mut attempts=BTreeSet::from([parent.to_owned()]);let mut changed=true;
+    while changed {changed=false;for task in &tasks {if task["parentExecutionId"].as_str().is_some_and(|id|attempts.contains(id)){
+        let id=format!("{}:{}",task["id"].as_str().ok_or("INVALID_INPUT: child Job identity")?,task["attempt"].as_u64().ok_or("INVALID_INPUT: child Job attempt")?);
+        if !parent_valid(&id){return Err("INVALID_INPUT: child Job identity".into());}changed=attempts.insert(id)||changed;
+    }}}
+    ledger.cancelled_parents.extend(attempts.iter().cloned());let mut pending=false;
+    for run in ledger.runs.values_mut().filter(|r|!r.restored && r.scope.restore_id==restore && r.parent.as_ref().is_some_and(|id|attempts.contains(id)) && r.outcome.is_none()) {
         run.cancellation_requested=true;
         if run.submission==Submission::Approved {run.outcome=Some(Outcome::Cancelled);} else {pending=true;}
     }

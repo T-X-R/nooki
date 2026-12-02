@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { taskRunner } from './tasks.ts'
+import type { TaskRecord } from '../../packages/capability-contract/src/index.ts'
 
-type Request = { label: string; requestId: string; method: string; id: string; context: string; capabilityId: string; input: { job: string; input: unknown; attempt: number } }
+type Request = { label: string; requestId: string; method: string; id: string; context: string; parentExecutionId?: string; effect?: TaskRecord['executionEffect']; capabilityId: string; input: { job: string; input: unknown; attempt: number } }
 
 /** One Host-owned pump, independent of which package page is currently visible. */
 export function observeIsolatedJobs() {
@@ -18,8 +19,8 @@ export function observeIsolatedJobs() {
         let error: string | undefined
         try {
           await invoke('isolated_jobs_admit', admission)
-          if (request.method === 'jobs.start') await taskRunner.start(request.capabilityId, request.input.job, request.input.input, undefined, { id: request.id, context: request.context, admission })
-          else if (request.method === 'jobs.retry') await taskRunner.retry(request.id, request.input.attempt, admission)
+          if (request.method === 'jobs.start') await taskRunner.start(request.capabilityId, request.input.job, request.input.input, undefined, { id: request.id, context: request.context, parentExecutionId: request.parentExecutionId, effect: request.effect, admission })
+          else if (request.method === 'jobs.retry') await taskRunner.retry(request.id, request.input.attempt, admission, request.parentExecutionId)
           // Cancellation accepted by native admission finishes even if its page closes.
           else if (request.method === 'jobs.cancel') await taskRunner.cancel(request.id, request.input.attempt)
           else throw new Error('Unsupported Job request')

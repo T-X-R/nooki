@@ -21,9 +21,9 @@ export async function mount({ root, host }) {
     q('[data-cancel]').hidden = !selected?.controllable || selected.status !== 'running' || !!pending
     q('[data-retry]').hidden = !selected?.controllable || !['failed','cancelled','interrupted'].includes(selected.status) || !!pending
     q('[role=status]').textContent = pending ? text('原请求已保留。回复不确定时请重试原请求，或刷新执行记录。','The exact request is retained. If its reply is uncertain, retry the same request or refresh history.') : selected ? `${labels()[selected.status]} · ${text('轮次','Attempt')} ${selected.attempt}${selected.stage ? ` · ${stages()[selected.stage] || selected.stage}` : ''}` : text('选择一条记录查看进度和结果。','Select a Job to see its progress and result.')
-    q('pre').textContent = selected ? selected.error || (selected.result ? `${selected.result.title}\n${selected.result.documents} ${text('篇笔记已汇总保存到资料库。','notes collected and saved to the Library.')}\n${selected.result.savedTo}` : '') : ''
+    q('pre').textContent = selected ? selected.error || (selected.result ? selected.job === 'assemble' ? selected.result.content : `${selected.result.title}\n${selected.result.documents} ${text('篇笔记已汇总保存到资料库。','notes collected and saved to the Library.')}\n${selected.result.savedTo}` : '') : ''
     q('ul').replaceChildren()
-    for (const item of items) { const li=document.createElement('li'), button=document.createElement('button'); button.textContent=`${item.input.title} · ${labels()[item.status]}`;button.onclick=()=>perform(()=>open(item.id));li.append(button);q('ul').append(li) }
+    for (const item of items) { const li=document.createElement('li'), button=document.createElement('button'); button.textContent=`${item.job === 'assemble' ? text('整理笔记（子任务）','Assemble notes (child Job)') : item.input.title} · ${labels()[item.status]}`;button.onclick=()=>perform(()=>open(item.id));li.append(button);q('ul').append(li) }
     document.documentElement.dataset.theme=host.environment.getSnapshot().theme
   }
   const perform = async action => { if (busy) return; busy=true;q('[role=alert]').textContent='';render();try {await action()}catch(error){q('[role=alert]').textContent=error.message??String(error)}finally{busy=false;render()} }
@@ -46,5 +46,5 @@ export async function mount({ root, host }) {
   q('[data-refresh]').onclick=()=>perform(async()=>{await refresh();if(selected)await open(selected.id)})
   q('[data-more]').onclick=()=>perform(()=>refresh(true));q('input').oninput=render
   if(pending?.method==='start')q('input').value=pending.input.title
-  render();await refresh();if(items.length)await open(items.at(-1).id);host.environment.subscribe(render)
+  render();await refresh();const latest=items.filter(job=>!job.parentExecutionId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];if(latest)await open(latest.id);host.environment.subscribe(render)
 }

@@ -224,7 +224,11 @@ On 0.37.0+, declare the `jobs` service and call `host.jobs.start` with a declare
 schema-valid input and a stable key. Persist exact pending intent before submission.
 Use `get`/`list`/`subscribe` to observe retained work after reopening; do not restart it
 on mount. Cancel/retry takes the observed attempt number, and retry reuses completed
-checkpoints. Check `controllable` before offering controls. These APIs are for pages;
-execution contexts must not detach work through this surface. Host service permissions
+checkpoints. Check `controllable` before offering controls. On 0.38.0+, finite Jobs may
+manage their own dependent children with the same API; immediate commands/services cannot detach
+work through it. The Host derives lineage/effect authority. Use the Job context `executionId` to
+distinguish an explicit parent retry, and checkpoint a completed child result before later effects.
+A repeated child start key finds the same child across parent retries; retrying stopped work must
+be explicit. Parent stop/end cancels dependent work and pending remote cancellation blocks retry. Host service permissions
 and reviews still apply inside Jobs. `assets/isolated-job-notes` demonstrates the full
 Library collection workflow. Read the canonical contract for scope and snapshot semantics.

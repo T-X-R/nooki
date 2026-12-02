@@ -3,9 +3,11 @@ use super::*;
 const JSON_BYTES:usize=32*1024;
 const IMMEDIATE_SECONDS:u64=30;
 pub(crate) struct Execution {
-    pub parent:Option<String>,effect:Option<String>,input:Value,output:Option<Value>,started:Instant,result:Option<Value>,step:Option<Step>,
+    pub parent:Option<String>,pub(super) effect:Option<String>,input:Value,output:Option<Value>,started:Instant,result:Option<Value>,step:Option<Step>,
 }
 struct Step {id:String,key:String,status:&'static str,value:Value}
+#[cfg(test)]
+pub(super) fn test_job(runtime:&mut Runtime,parent:&str,effect:Option<&str>){runtime.execution=Some(Execution{parent:Some(parent.into()),effect:effect.map(str::to_owned),input:Value::Null,output:None,started:Instant::now(),result:None,step:None});}
 fn checkpoints(state:&PlatformState,run:&Execution,key:&str,value:Option<&Value>)->Result<(),String> {
     let parent=run.parent.as_deref().ok_or("PERMISSION_DENIED: only Jobs have checkpoints")?;
     let task=parent.rsplit_once(':').ok_or("INVALID_INPUT: Job attempt")?.0;
@@ -44,7 +46,7 @@ pub(crate) fn snapshot(runtime:&Runtime)->Value {
 pub(crate) fn dispatch(state:&PlatformState,runtime:&mut Runtime,method:&str,input:&Value)->Result<Value,String> {
     let run=runtime.execution.as_mut().ok_or("PERMISSION_DENIED: not an execution runtime")?;
     match method {
-        "execution.input"=>Ok(json!({"input":run.input,"kind":if run.parent.is_some(){"job"}else{"immediate"}})),
+        "execution.input"=>Ok(json!({"input":run.input,"kind":if run.parent.is_some(){"job"}else{"immediate"},"executionId":run.parent})),
         "execution.complete"=>{if run.step.as_ref().is_some_and(|s|s.status!="completed"){return Err("CONFLICT: finish the pending checkpoint".into());}validate(run.output.as_ref(),input)?;run.result=Some(input.clone());Ok(Value::Null)},
         "execution.stepBegin"=>{
             if run.parent.is_none(){return Err("PERMISSION_DENIED: only Jobs have checkpoints".into());}
@@ -71,13 +73,16 @@ pub async fn isolated_execution_open(view:tauri::Webview,app:tauri::AppHandle,id
         validate(selected.get("inputSchema"),&input)?;Some(selected)
     }else{None};
     validate(declared.get("inputSchema"),&input)?;
+    let mut inherited_effect=None;
     if let Some(parent)=&parent {
         let (task,attempt)=parent.rsplit_once(':').ok_or("INVALID_INPUT: Job attempt")?;
+        inherited_effect=state.read_tasks()?.iter().find(|r|r["id"]==task).and_then(|r|r["executionEffect"].as_str().map(str::to_owned));
+        if inherited_effect.as_deref().is_some_and(|effect|!matches!(effect,"read"|"draft"|"write"|"external")){return Err("PERMISSION_DENIED: invalid inherited execution effect".into());}
         let stamp=jobs::context_stamp(&context,&crate::user_data::restored_id(state.data_dir())?)?;
         if state.read_tasks()?.iter().any(|r|r["id"]==task&&!r["packageContext"].is_null()&&r["packageContext"]!=stamp){return Err("PERMISSION_DENIED: Job installation or restore scope changed".into());}
         if !state.read_tasks()?.iter().any(|r|r["id"]==task&&r["attempt"].as_u64()==attempt.parse::<u64>().ok()&&r["job"]==entry&&r["commandId"].as_str()==command.as_deref()&&r["input"]==input&&r["capabilityId"]==id&&r["capabilityVersion"]==version&&r["status"]=="running") {return Err("PERMISSION_DENIED: Job input or attempt changed".into());}
     }
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files:archive_files(bytes,&inspected.files)?,entry:declared["entry"].as_str().unwrap().into(),execution:Some(Execution{parent,effect:command_entry.and_then(|entry|entry["effect"].as_str()).map(str::to_owned),input,output:declared.get("outputSchema").cloned(),started:Instant::now(),result:None,step:None}),continuing:None,service_request:None,page:page::Page::default(),migration:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files:archive_files(bytes,&inspected.files)?,entry:declared["entry"].as_str().unwrap().into(),execution:Some(Execution{parent,effect:inherited_effect.or_else(||command_entry.and_then(|entry|entry["effect"].as_str()).map(str::to_owned)),input,output:declared.get("outputSchema").cloned(),started:Instant::now(),result:None,step:None}),continuing:None,service_request:None,page:page::Page::default(),migration:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     admit(&state,&runtime)?;
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
     {let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;

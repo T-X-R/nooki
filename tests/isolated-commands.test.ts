@@ -59,7 +59,7 @@ test('long command requires confirmation, returns an observable handle, and repo
 test('execution SDK reuses a saved checkpoint and waits for Host persistence of a new one', async () => {
   const steps = new Map<string, any>(); let next = 0, result: unknown
   const call = async (method: string, input: any) => {
-    if (method === 'execution.input') return { kind: 'job', input: { text: 'value' } }
+    if (method === 'execution.input') return { kind: 'job', executionId: 'job:2', input: { text: 'value' } }
     if (method === 'execution.stepBegin') { const id = String(++next); steps.set(id, input.key === 'cached' ? { status: 'completed', value: 4 } : { status: 'running' }); return id }
     if (method === 'execution.stepRead') return steps.get(input.id)
     if (method === 'execution.stepValue') { steps.set(input.id, { status: 'completed', value: input.value }); return }
@@ -67,6 +67,7 @@ test('execution SDK reuses a saved checkpoint and waits for Host persistence of 
     throw new Error(method)
   }
   await executeIsolatedEntry({ run: async (_input: unknown, context: any) => {
+    assert.equal(context.executionId, 'job:2')
     const first = await context.step('cached', () => { throw new Error('Saved operation must not repeat') })
     return context.step('new', async () => first + 2)
   } }, { runtime: { ready: async () => {} } }, call)

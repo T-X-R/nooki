@@ -49,6 +49,9 @@ export type TaskRecord = Readonly<{
   scope?: string
   /** Native installation/restore binding for page-started Jobs; not package supplied. */
   packageContext?: string
+  /** Host-derived lineage and effect ceiling for a dependent Job attempt. */
+  parentExecutionId?: string
+  executionEffect?: CapabilityCommandEffect
   id: string
   capabilityId: string
   capabilityVersion: string
@@ -400,7 +403,7 @@ export type CapabilityMedia = {
   release(handle: string): Promise<void>
 }
 export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'conversations' | 'agents'> & {
-  /** Page-facing management of this package's finite Jobs. Closing the page does not stop accepted work. */
+  /** Pages manage package Jobs. Finite Jobs manage dependent children with inherited authority. */
   jobs: {
     start(job: string, input: unknown, options: IdempotencyOptions): Promise<PackageJob>
     get(id: string): Promise<PackageJob>
@@ -433,7 +436,7 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
     open(reference: DocumentReference): Promise<void>
   }
 }
-export type PackageJob = Pick<TaskRecord, 'id' | 'job' | 'capabilityVersion' | 'input' | 'status' | 'stage' | 'attempt' | 'result' | 'error' | 'createdAt' | 'updatedAt'> & { controllable: boolean }
+export type PackageJob = Pick<TaskRecord, 'id' | 'job' | 'capabilityVersion' | 'parentExecutionId' | 'input' | 'status' | 'stage' | 'attempt' | 'result' | 'error' | 'createdAt' | 'updatedAt'> & { controllable: boolean }
 export type IsolatedPage = {
   mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown>; contextKey: string; resources: { artifactGrant?: ArtifactGrant; documentGrant?: DocumentGrant } }): void | Promise<void>
 }
@@ -444,5 +447,5 @@ export type IsolatedCommand = {
 }
 /** Finite Jobs run independently of pages. Cancellation terminates the native runtime. */
 export type IsolatedJob = {
-  run(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; step<T>(key: string, operation: () => Promise<T>): Promise<T> }): Promise<unknown>
+  run(input: unknown, context: { host: IsolatedCapabilityHost; executionId: string; signal: AbortSignal; step<T>(key: string, operation: () => Promise<T>): Promise<T> }): Promise<unknown>
 }

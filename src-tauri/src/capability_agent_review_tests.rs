@@ -260,3 +260,15 @@ fn job_retry_observes_claimed_original_run_without_reparenting_or_new_approval()
     let retained=runs::get(&f.root,&claimed.scope,&claimed.id,||Ok(())).unwrap();
     assert_eq!(retained.parent.as_deref(),Some("meeting-job:1"));assert_eq!(retained.submission,claimed.submission);
 }
+
+#[test]
+fn cancelling_job_ancestry_revokes_grandchild_agent_and_keeps_remote_uncertainty_visible(){
+    let f=Fixture::new();let task=|id:&str,parent:Option<&str>|json!({"id":id,"attempt":1,"status":"running","capabilityId":"example.reader","capabilityVersion":"1.0.0","parentExecutionId":parent});
+    let tasks=vec![task("root",None),task("child",Some("root:1")),task("leaf",Some("child:1"))];f.state.write_tasks(&tasks).unwrap();
+    let mut input=f.request("grandchild","grandchild");input["executionId"]=json!("leaf:1");let receipt=f.approve(&begin(&f.state,"main",input,policy).unwrap());let run=f.claim(&receipt).unwrap();
+    let scope=scope(&f.state,"example.reader","1.0.0").unwrap();assert!(runs::parent_current(&f.root,&scope,Some("leaf:1")).is_ok());
+    assert!(runs::cancel_parent(&f.root,"root:1").unwrap());
+    f.state.write_tasks(&tasks).unwrap();assert!(runs::parent_current(&f.root,&scope,Some("leaf:1")).is_err());
+    let retained=runs::get(&f.root,&scope,&run.id,||Ok(())).unwrap();assert!(retained.cancellation_requested);assert!(retained.outcome.is_none());
+    assert!(runs::cancel_parent(&f.root,"root:1").unwrap());
+}

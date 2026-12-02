@@ -40,7 +40,7 @@ export async function kitFiles() {
     ['packages/capability-contract/src/archive-v2.schema.json', 'assets/starter/contract/archive-v2.schema.json'],
     ['packages/capability-contract/README.md', 'references/contract.md'],
     ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-counter/${name}`, `assets/isolated-page/${name}`]),
-    ...['manifest.json','main.js','collect.js','style.css','README.md'].map(name => [`examples/isolated-job-notes/${name}`, `assets/isolated-job-notes/${name}`]),
+    ...['manifest.json','main.js','collect.js','assemble.js','style.css','README.md'].map(name => [`examples/isolated-job-notes/${name}`, `assets/isolated-job-notes/${name}`]),
     ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-task-editor/${name}`, `assets/isolated-task-editor/${name}`]),
     ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-notes/${name}`, `assets/isolated-notes/${name}`]),
     ...['manifest.json','main.js','style.css','README.md'].map(name => [`examples/isolated-work/${name}`, `assets/isolated-work/${name}`]),

@@ -1,6 +1,6 @@
 # Note bundles
 
-Requires Nooki 0.37.0. Install the ZIP, open its page, enter a title and choose Library
+Version 1.1 requires Nooki 0.38.0. Install the ZIP, open its page, enter a title and choose Library
 notes in the Host picker. The declared finite Job saves a combined copy under Library /
 Collected notes. No model or network access is required.
 
@@ -12,8 +12,12 @@ reply can be retried without creating another Job or attempt. Library grants rem
 subject to revocation. An installation change or data restore leaves old history
 visible but disables page controls for those old execution identities.
 
-The example uses three sequential checkpoints: choose documents, read approved
-snapshots, publish the assembled note. Individual checkpoint results must fit the
+The parent uses three sequential checkpoints: choose documents, run the dependent `assemble`
+Job, publish the assembled note. The child reads only the approved snapshots and returns text.
+The parent checkpoints that result before publication. A stopped child is retried only when the
+user starts a new parent attempt; the same logical child/key is retained. Completing or cancelling
+the parent stops unfinished children, and child history identifies the owning parent attempt.
+The page displays both the saved collection and the child's prepared text. Individual checkpoint results must fit the
 Host's 32 KiB limit. Choose short notes (24 KiB combined text maximum).
 
 Package with `node scripts/package-capability.mjs examples/isolated-job-notes` from
