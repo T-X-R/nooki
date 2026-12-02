@@ -36,10 +36,13 @@ function Selection({ request, language }: { request: BoardPickerRequest; languag
   const visible = tasks.filter(doc => doc.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const titles = new Map<string, number>()
   for (const task of tasks) titles.set(task.title, (titles.get(task.title) ?? 0) + 1)
-  return <LibraryDialog title={zh ? '选择允许附加成果的任务' : 'Choose tasks for delivery attachment'} busy={busy} onClose={() => boardPicker.dismiss(request)} className="library-selection-dialog">
+  const attachmentOnly = !request.operations || request.operations.every(op => op === 'attachDelivery')
+  const operations = (request.operations ?? ['attachDelivery']).map(op => ({ attachDelivery: zh ? '附加成果' : 'attach delivery', read: zh ? '读取任务摘要' : 'read task summary', update: zh ? '编辑待办标题和说明' : 'edit draft title and description' })[op]).join('、')
+  return <LibraryDialog title={attachmentOnly ? (zh ? '选择允许附加成果的任务' : 'Choose tasks for delivery attachment') : (zh ? '选择允许访问的任务' : 'Choose tasks to authorize')} busy={busy} onClose={() => boardPicker.dismiss(request)} className="library-selection-dialog">
     <div className="library-selection-recipient"><strong>{request.name}</strong><small>{request.capabilityId} · {request.version}</small></div>
     <p className="library-selection-purpose"><strong>{zh ? '用途' : 'Purpose'}</strong><span>{request.purpose}</span></p>
-    <p className="modal-copy">{zh ? '仅允许此能力为所选任务的当前版本附加成果，不会执行任务或验收成果。任务发生变化后需要重新选择；你可以在任务板中撤销授权。' : 'Allow this capability to attach a delivery to the selected task versions. This does not execute tasks or accept results. Task changes require a new selection. Revoke access from the task board.'}</p>
+    {attachmentOnly && <p className="modal-copy">{zh ? '仅允许此能力为所选任务的当前版本附加成果，不会执行任务或验收成果。任务发生变化后需要重新选择；你可以在任务板中撤销授权。' : 'Allow this capability to attach a delivery to the selected task versions. This does not execute tasks or accept results. Task changes require a new selection. Revoke access from the task board.'}</p>}
+    {!attachmentOnly && <p className="modal-copy">{zh ? `本次仅允许：${operations}。只访问所选版本；任务变化后需重新选择。编辑不包含执行、验收或修改运行状态。` : `Allow only: ${operations}. Access is limited to these versions; changes require a new selection. Editing cannot execute or accept work, or change its running state.`}</p>}
     <label className="library-selection-search library-field">{zh ? '按标题查找' : 'Find by title'}<input type="search" value={query} onChange={event => setQuery(event.target.value)} disabled={busy} /></label>
     {loading ? <p role="status">{zh ? '正在读取任务列表…' : 'Loading tasks…'}</p> : <fieldset className="library-selection-list" disabled={busy || approved}><legend>{zh ? `已选 ${selected.length} / ${request.limit}` : `${selected.length} / ${request.limit} selected`}</legend>
       {!error && !visible.length && <p role="status">{tasks.length ? (zh ? '没有匹配的任务' : 'No matching tasks') : (zh ? '任务板中还没有任务' : 'No tasks on the board yet')}</p>}

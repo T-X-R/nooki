@@ -26,18 +26,19 @@ export function TaskAccessDialog({ language, onClose }: { language: 'zh' | 'en';
     catch { setError(zh ? '尚未确认撤销结果，请重试；已附加的成果不会被删除。' : 'Revocation is not confirmed. Retry; retained deliveries are not deleted.') }
     finally { setBusy(false) }
   }
-  return <LibraryDialog title={zh ? '任务附加授权' : 'Task attachment access'} onClose={onClose} busy={busy} className="library-selection-dialog">
-    <p className="modal-copy">{zh ? '撤销会阻止后续附加成果，不会删除任务或已附加的成果。任务发生变化后，原授权需要重新选择。' : 'Revoking blocks new attachments and preserves your tasks and retained deliveries. Changed tasks require a new selection.'}</p>
+  return <LibraryDialog title={zh ? '任务访问授权' : 'Task access'} onClose={onClose} busy={busy} className="library-selection-dialog">
+    <p className="modal-copy">{zh ? '撤销会阻止后续授权操作，不会删除任务或已附加的成果。任务发生变化后，原授权需要重新选择。' : 'Revoking blocks further authorized operations and preserves your tasks and retained deliveries. Changed tasks require a new selection.'}</p>
     {loading && <p role="status">{zh ? '正在读取授权…' : 'Loading access…'}</p>}
     {error && <p role="alert" className="library-error">{error}</p>}
     {error && <button className="quiet-button" disabled={busy} onClick={() => setRefresh(value => value + 1)}>{zh ? '重新加载' : 'Reload'}</button>}
-    {!loading && !error && !records.length && <p role="status">{zh ? '还没有任务附加授权' : 'No task access has been granted'}</p>}
+    {!loading && !error && !records.length && <p role="status">{zh ? '还没有任务访问授权' : 'No task access has been granted'}</p>}
     <div className="library-access-list">{records.map(({ grant, status }) => <section key={grant.id}>
-      <header><strong>{grant.capabilityId}</strong><span>{status === 'revoked' ? (zh ? '已撤销' : 'Revoked') : status === 'stale' ? (zh ? '任务已变化' : 'Task changed') : status === 'inactive' ? (zh ? '当前不可用' : 'Inactive') : (zh ? '可附加' : 'Active')}</span></header>
+      <header><strong>{grant.capabilityId}</strong><span>{status === 'revoked' ? (zh ? '已撤销' : 'Revoked') : status === 'stale' ? (zh ? '任务已变化' : 'Task changed') : status === 'inactive' ? (zh ? '当前不可用' : 'Inactive') : (zh ? '已授权' : 'Active')}</span></header>
       <small>{grant.capabilityId} · {grant.capabilityVersion} · {new Date(grant.createdAt).toLocaleString()}</small>
       {grant.purpose && <p>{grant.purpose}</p>}
+      <p>{grant.operations.map(op => ({ read: zh ? '读取摘要' : 'Read summary', update: zh ? '编辑草稿' : 'Edit draft', attachDelivery: zh ? '附加成果' : 'Attach delivery' })[op]).join(' · ')}</p>
       <ul>{grant.items.map(item => <li key={item.id}>{item.title}</li>)}</ul>
-      {status !== 'revoked' && <button className="secondary-button" disabled={busy || loading} onClick={() => void revoke(grant.id)}>{zh ? '撤销附加授权' : 'Revoke attachment access'}</button>}
+      {status !== 'revoked' && <button className="secondary-button" disabled={busy || loading} onClick={() => void revoke(grant.id)}>{zh ? '撤销授权' : 'Revoke access'}</button>}
     </section>)}</div>
     <footer className="modal-footer"><button className="secondary-button" disabled={busy} onClick={onClose}>{zh ? '关闭' : 'Close'}</button></footer>
   </LibraryDialog>

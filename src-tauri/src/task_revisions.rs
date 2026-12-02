@@ -14,6 +14,7 @@ fn baseline(board: &Value) -> Result<u64, String> {
     for receipt in board["capabilityReceipts"].as_object().into_iter().flat_map(|map| map.values()) {
         maximum = maximum.max(revision(&receipt["result"]["revision"])?);
     }
+    for receipt in board["capabilityUpdateReceipts"].as_object().into_iter().flat_map(|map|map.values()){maximum=maximum.max(revision(&receipt["result"]["revision"])?);}
     for receipt in board["attachmentReceipts"].as_object().into_iter().flat_map(|map| map.values()) {
         maximum = maximum.max(revision(&receipt["result"]["item"]["revision"])?);
     }

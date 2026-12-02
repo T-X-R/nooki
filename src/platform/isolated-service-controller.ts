@@ -21,7 +21,7 @@ export async function showIsolatedServiceReview(label: string, review: IsolatedS
     if (signal.aborted) return
     switch (kind) {
       case 'board': {
-        const selection = details as { purpose: string; limit: number }
+        const selection = details as { purpose: string; limit: number; operations?: import('../../packages/capability-contract/src/index.ts').BoardOperation[] }
         await boardPicker.open({ ...recipient, ...selection, selectionId: requestId, signal, confirm: async items => {
           const result = await confirm<BoardSelectionResult>(items)
           if (result.status !== 'selected') throw new Error('Task selection was dismissed')

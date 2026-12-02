@@ -4,9 +4,9 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.35.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.36.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
-read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
+read/publication/open, scoped task creation/read/draft-edit/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
 on the qualified macOS runtime. Document grant listing and package-scoped activity are available since 0.34.0;
 broader installed and lifecycle acceptance is deferred to the final consolidated pass.
@@ -28,6 +28,7 @@ synthetic-success fallback.
 | `storage` | Package-private persistent JSON, permission checked | Empty per instance; JSON copies and permission checks; resets on reload |
 | Jobs, document grants/publication/open, activity writes, AI and Codex sources | Existing scoped Host operations | Explicit unavailable error; no empty-success responses |
 | `library.requestSelection` | Host-owned document/file picker for isolated packages; explicit selection or dismissal | `UNSUPPORTED_SERVICE`; no simulated grants |
+| Isolated `board.list` / `get` / `update` | Own or explicitly selected task summaries and revision-checked draft edits (0.36.0+) | Not exported by the legacy preview |
 | `board.create` | Permission-checked durable draft creation with an idempotency key | `UNSUPPORTED_SERVICE`; no simulated success |
 | `board.attachDelivery` | Retain authorized documents on an exact selected task revision, with idempotent replay | `UNSUPPORTED_SERVICE`; no simulated write |
 | `board.requestSelection` | Host-owned approval of exact task revisions for attachment | `UNSUPPORTED_SERVICE`; no simulated approval |
@@ -707,6 +708,40 @@ commands: {
 ```
 
 Only commands that opt in receive content. This handoff uses the same broker for Codex, Claude Code, pi, and future adapters. A Library source carries its immutable `DocumentReference` for citations; an upload has no Library reference, so label it by filename instead of inventing a link. Keep contents out of summaries/results unless the result genuinely requires them. The broker confirms source sharing even for a `read` or `draft` command.
+
+## Read and edit scoped tasks (isolated packages, 0.36.0+)
+
+Declare `board.read` to use `board.list({ limit?, after? })` and `board.get({ item, grantId? })`.
+Listing returns `{ items, nextCursor }`, sorted by task ID, with a 1–100 limit (default 50). It is a
+live view. Results contain only package-created tasks and exact current revisions from active read
+selections, never the whole board. Each summary includes `id`, `revision`, `title`, `description`,
+`status`, `archived`, `editable` and, for selected tasks, `grantId`. Shared document content, attached
+outputs and Agent history are not included. `editable` describes the task's draft state; actual
+editing additionally requires the update permission and ownership or a current update grant.
+
+Isolated `board.requestSelection` accepts `operations: ['read', 'update', 'attachDelivery']` or any
+nonempty subset without duplicates. Each operation needs its matching permission (`board.read`,
+`board.update`, `board.attach-delivery`). The Host displays the exact scope and binds selected task
+versions. Existing attachment-only grants remain attachment-only. Legacy SDK selection stays limited
+to attachments. Grants can be reviewed/revoked in Task access on the Host task board.
+
+`board.update({ item, grantId?, patch: { title?, description? } }, { idempotencyKey })` requires
+`board.update`. It edits only unarchived, unstarted non-Goal drafts. Titles are nonempty and at most
+120 characters; descriptions at most 20,000. Status, execution, provenance, source references and
+acceptance cannot be patched. The expected revision must still match. Update returns the new task
+reference; an unchanged patch returns the same revision. Selected grants then become stale if the
+content changed: ask the user to select again. Own tasks can be refreshed directly. Read/draft
+commands cannot call update.
+
+The Host persists the update and exact-intent receipt in one task-board transaction. Retry with the
+same key/input after uncertainty; a changed payload under that key conflicts. Existing committed
+replays return the retained result without reapplying the edit, including after restart. Receipts
+are bounded at 1,024 globally / 256 per package / 1 MiB and never silently evicted. Task data,
+provenance, receipt history and native revision sequence participate in existing backup and stale
+whole-board-save protection. Package removal retains tasks.
+
+The [Task notes example](../../examples/isolated-task-editor/README.md) provides create/list/open,
+explicit selection, draft editing and a persisted pending request for manual same-intent retry.
 
 ## Record a business activity
 

@@ -24,6 +24,46 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Scoped task viewing and draft editing — 0.36.0 development/core tests (R02):**
+Isolated packages can list/read their own tasks and exact, current task revisions explicitly selected
+by the user. Separate `board.read` and `board.update` permissions cover summary access and draft
+editing. The Host picker displays requested read/update/attachment operations; existing grants
+remain attachment-only. Task access shows each grant's scope and supports revocation. Only title and
+description of unarchived, unstarted non-Goal drafts are writable. Status, execution, provenance and
+acceptance remain Host-owned. Selected grants become stale after task changes; own tasks can refresh.
+
+Updates use the existing task-data lock, authoritative board writer and native revision sequence.
+Exact-intent receipts commit with the edit, survive restart/backup and protect against duplicate
+writes after a lost reply. A reused key with changed input or stale revision conflicts. Legacy
+whole-board saves cannot remove native receipts or bypass stale-save protection. Read/draft commands
+cannot update tasks. Lists project task summaries only, without document contents or Agent history.
+
+The independently packaged Task notes page provides create/list/open, explicit existing-task
+selection, title/description editing and a private retained request for manual exact retry after
+reopening. It displays running tasks read-only. Clearing an uncertain pending request is an explicit
+user decision after checking the task board. Unsubmitted text is page-local. No Agent is required.
+
+Core evidence: one native editor flow covers own/foreign scope, read-only versus update grants,
+revocation, revisions, unchanged patches, failed persistence, exact replay after restart, backup and
+legacy-save receipt retention. Twelve existing task-selection regressions pass; the focused command
+effect check rejects updates from read/draft execution. Six SDK/exported-kit checks and TypeScript
+pass. The actual Host picker and reference page pass a browser flow with synthetic IPC/Host for scope
+review, create/reopen, a committed save with lost reply and retained same-intent retry, own/selected
+editing and read-only display. Final review fixed overlapping read/read-update selections to prefer
+a current update-capable grant when listing the same task.
+
+Contract 0.31.0 / kit 0.34.0 include the APIs and source. An exported kit independently scaffolds,
+checks and packs the example outside this checkout using local dependencies. Output:
+`docs/local/isolated-task-editor/example.task-editor-1.0.0.capability.zip`.
+Logs: `/tmp/nooki-board-access-{core,selection,effects,kit,pack,ui,types}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.36.0. Native release compilation: 47.74s; bundle: 699.17 MiB. Installed executable SHA-256: `c9e8bb3378e5aa0db1030a6fd7ee1cfc422f9ec1124373954c26e28ba600634c`.
+Build/install logs: `/tmp/nooki-board-access-desktop-{build,install}.log`.
+
+No package was installed in a personal profile. Installed multi-package editing/upgrade/removal and
+the complete concurrency/restore matrix remain in consolidated final acceptance. R02 stays open for
+remaining conversation and package Job surfaces; developer conformance and scheduling also remain.
+
 **Developer trial workspace and selected-package reload — 0.35.0 development/core tests (T02):**
 Developer center now includes Trial and diagnostics. The ordinary workspace launches an independent
 Nooki test process with separate native data, WebKit store and tool homes, without inherited login
@@ -2168,8 +2208,9 @@ starter checker, `src-tauri/tests/package_installer_test.rs`.
 adapter. 0.21.0 adds reviewed Library selection, approved reads, publication and canonical document
 opening. 0.22.0 connects task selection/create/attachment/delegation, reviewed chat and Codex execution
 with the complete notes/follow-up reference package. 0.34.0 completes approved document grant listing,
-package-scoped activity writes/reads, publication facts and the usable notes/history path. Complete
-the other planned Host service surfaces before closing this task; consolidated acceptance remains pending.
+package-scoped activity writes/reads, publication facts and the usable notes/history path. 0.36.0
+adds scoped task list/get/update and the independent Task notes flow. Complete the remaining
+conversation and package Job surfaces before closing this task; consolidated acceptance remains pending.
 
 **Depends on:** R01, C01, P02. **Size:** M.
 **Deliver:** The selected transport with host-issued caller/generation identity and a typed SDK adapter.

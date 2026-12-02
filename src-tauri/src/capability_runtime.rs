@@ -74,6 +74,10 @@ pub enum CapabilityPermission {
   BoardCreate,
   #[serde(rename = "board.attach-delivery")]
   BoardAttachDelivery,
+  #[serde(rename = "board.read")]
+  BoardRead,
+  #[serde(rename = "board.update")]
+  BoardUpdate,
   #[serde(rename = "board.request-delegation")]
   BoardRequestDelegation,
   #[serde(rename = "conversations.handoff")]
@@ -664,6 +668,8 @@ impl CapabilityPermission {
       Self::BoardCreate => "board.create",
       Self::BoardRequestDelegation => "board.request-delegation",
       Self::BoardAttachDelivery => "board.attach-delivery",
+      Self::BoardRead => "board.read",
+      Self::BoardUpdate => "board.update",
       Self::ConversationsHandoff => "conversations.handoff",
       Self::AgentsRun => "agents.run",
       Self::ServicesRun => "services.run",
@@ -715,6 +721,7 @@ pub fn validate_manifest(manifest: &CapabilityManifest) -> Result<(), String> {
   }
   semver::Version::parse(&manifest.version).map_err(|_| "能力版本必须是有效的 SemVer")?;
   let minimum = semver::Version::parse(&manifest.min_platform_version).map_err(|_| "最低平台版本无效")?;
+  if manifest.permissions.iter().any(|p|matches!(p,CapabilityPermission::BoardRead|CapabilityPermission::BoardUpdate)) && minimum<semver::Version::new(0,36,0){return Err("board.read/update requires Nooki 0.36.0".into());}
   if manifest.permissions.contains(&CapabilityPermission::BoardAttachDelivery) && minimum < semver::Version::new(0, 8, 0) {
     return Err("board.attach-delivery requires minPlatformVersion 0.8.0 or newer".into());
   }

@@ -125,6 +125,7 @@ pub(crate) fn prepare_legacy(current: &Value, incoming: &mut Value) -> Result<()
     object.remove("hostDelegations");
     object.remove("taskGrants");
     object.remove("attachmentReceipts");
+    object.remove("capabilityUpdateReceipts");
     object.remove("revisionSequence");
     if current.get("writeToken").is_some() && incoming["writeToken"] != current["writeToken"] {
         return Err("CONFLICT: task board changed; refresh before saving".into());

@@ -79,3 +79,21 @@ test('document grants and owned activity use bounded transfers and publication r
   const pending = host.documents.publish(input); input.activity.title = 'Changed'; await pending
   assert.equal(publication.activity.title, 'Original')
 })
+
+test('scoped task methods preserve exact update input and expose only Host returned summaries', async () => {
+  const calls: any[] = []; let bytes = Buffer.alloc(0)
+  const host = await createIsolatedHost(async (method: string, input: any) => {
+    if (method === 'environment.get') return { language: 'en', locale: 'en-US', theme: 'light' }
+    if (method === 'services.read') return { hex: bytes.subarray(input.offset, input.offset + 16384).toString('hex') }
+    if (method === 'services.close') return null
+    calls.push({ method, input }); const task = { id: 'own', revision: 3, title: 'Draft', description: '', status: 'todo', archived: false, editable: true }
+    const value = method === 'board.list' ? { items: [task], nextCursor: null } : method === 'board.get' ? task : { id: 'own', revision: 4 }
+    bytes = Buffer.from(JSON.stringify(value)); return { id: 'transfer', bytes: bytes.length }
+  })
+  assert.equal((await host.board.list()).items[0].title, 'Draft')
+  assert.equal((await host.board.get({ item: { id: 'own', revision: 3 } })).revision, 3)
+  const input = { item: { id: 'own', revision: 3 }, patch: { title: 'Edited' } }
+  const pending = host.board.update(input, { idempotencyKey: 'same' }); input.patch.title = 'Changed'
+  assert.deepEqual(await pending, { id: 'own', revision: 4 })
+  assert.deepEqual(calls.at(-1), { method: 'board.update', input: { input: { item: { id: 'own', revision: 3 }, patch: { title: 'Edited' } }, key: 'same' } })
+})

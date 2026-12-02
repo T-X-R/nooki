@@ -15,6 +15,7 @@ export function validateArchiveManifest(manifest){
  const api=numeric(manifest.hostApi),minimum=numeric(manifest.minPlatformVersion)
  if(!api||api[0]!==1||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
  if(!numeric(manifest.version)||!minimum||compare(minimum,[0,19,0])<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
+ if(manifest.permissions.some(p=>['board.read','board.update'].includes(p))&&compare(minimum,[0,36,0])<0)throw new Error('Scoped task reading/editing requires Nooki 0.36.0')
  if(manifest.permissions.includes('media.play-local')&&compare(minimum,[0,31,0])<0)throw new Error('media.play-local requires Nooki 0.31.0')
  if(manifest.requiredServices.includes('media')&&!manifest.permissions.includes('media.play-local'))throw new Error('media requires media.play-local')
  if(Object.values(manifest.entries.services??{}).some(entry=>entry.controlSchema)&&compare(minimum,[0,31,0])<0)throw new Error('Service controls require Nooki 0.31.0')

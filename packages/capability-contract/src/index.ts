@@ -7,7 +7,7 @@ export type AiInvocationResult = {
 }
 
 export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
-export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected' | 'media.play-local'
+export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.read' | 'board.update' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run' | 'artifacts.publish' | 'artifacts.read-selected' | 'media.play-local'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
 
@@ -206,15 +206,20 @@ export type BoardDelegationInput = { item: BoardItemReference; grantId?: string;
 export type BoardDelegationReceipt = { receiptId: string; taskId: string; engine: 'codex' }
 export type BoardDelegationResult = { status: 'dismissed' } | { status: 'delegated'; receipt: BoardDelegationReceipt }
 export type BoardItemReference = { id: string; revision: number }
+export type BoardOperation = 'attachDelivery' | 'read' | 'update'
+export type IsolatedBoardSelectionRequest = { purpose: string; operations: BoardOperation[]; limit?: number }
+/** Only task summary content. Shared source documents and execution history require separate APIs. */
+export type BoardTaskSnapshot = BoardItemReference & { title: string; description: string; status: string; archived: boolean; editable: boolean; grantId?: string }
+export type BoardUpdateInput = { item: BoardItemReference; grantId?: string; patch: { title?: string; description?: string } }
 export type BoardSelectionRequest = { purpose: string; operations: ['attachDelivery']; limit?: number }
-/** Metadata only. No task content, execution or acceptance authority is granted. */
+/** Grant metadata only. Access covers the listed operations at exact revisions, never execution or acceptance. */
 export type BoardGrant = {
   id: string
   capabilityId: string
   capabilityVersion: string
   createdAt: string
   purpose: string
-  operations: ['attachDelivery']
+  operations: BoardOperation[]
   items: (BoardItemReference & { title: string })[]
 }
 export type BoardSelectionResult = { status: 'dismissed' } | { status: 'selected'; grant: BoardGrant }
@@ -392,7 +397,13 @@ export type CapabilityMedia = {
   open(handle: string): Promise<{ url: string; audio: LocalAudio }>
   release(handle: string): Promise<void>
 }
-export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'board' | 'conversations' | 'agents'> & {
+export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'conversations' | 'agents'> & {
+  board: Omit<CapabilityHost['board'], 'requestSelection'> & {
+    requestSelection(request: IsolatedBoardSelectionRequest): Promise<BoardSelectionResult>
+    list(query?: { limit?: number; after?: string }): Promise<{ items: BoardTaskSnapshot[]; nextCursor: string | null }>
+    get(target: { item: BoardItemReference; grantId?: string }): Promise<BoardTaskSnapshot>
+    update(input: BoardUpdateInput, options: IdempotencyOptions): Promise<BoardItemReference>
+  }
   activity: { write(event: ActivityEventInput): Promise<void>; list(query?: { limit?: number; before?: string }): Promise<{ events: ActivityEvent[]; nextCursor: string | null }> }
   media: CapabilityMedia
   library: {

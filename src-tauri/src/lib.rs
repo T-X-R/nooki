@@ -2,6 +2,7 @@ pub mod task_goals;
 pub(crate) mod task_revisions;
 pub(crate) mod task_delegation;
 pub(crate) mod capability_board;
+mod capability_board_access;
 pub mod capability_host;
 pub mod app_profile;
 mod app_update;

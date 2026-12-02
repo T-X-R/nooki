@@ -79,6 +79,8 @@
           "documents.publish",
           "documents.read-selected",
           "board.create",
+          "board.read",
+          "board.update",
           "board.attach-delivery",
           "board.request-delegation",
           "conversations.handoff",

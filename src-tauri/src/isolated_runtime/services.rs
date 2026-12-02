@@ -56,7 +56,7 @@ fn begin(state:&PlatformState,agents:&AgentHost,runtime:&mut Runtime,scope:&Invo
             fields(input,&["purpose","operations","limit"])?;
             request["purpose"]=input["purpose"].clone();request["operations"]=input["operations"].clone();request["limit"]=input.get("limit").cloned().unwrap_or(json!(1));
             let result=crate::task_selection::begin_bound(state,"main",request.clone(),Some(scope))?;
-            ("board",json!({"purpose":request["purpose"],"limit":request["limit"]}),result)
+            ("board",json!({"purpose":request["purpose"],"operations":request["operations"],"limit":request["limit"]}),result)
         },
         "conversations.handoff"=>{
             fields(input,&["input","key"])?;request["key"]=input["key"].clone();request["draft"]=input["input"].clone();
@@ -108,6 +108,7 @@ pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&Age
                 let value=offer.result.clone().unwrap_or(json!({"status":"pending"}));return transfer(runtime,value);
             },
             "agents.available"=>{let value=agents.available(&state,"main",envelope(&scope))?;return transfer(runtime,value);},
+            "board.list"|"board.get"|"board.update"=>{let value=crate::capability_board_access::call(state,&scope,&request.method,input)?;return transfer(runtime,value);},
             "board.create"|"board.attachDelivery"=>{
                 fields(input,&["input","key"])?;
                 let attach=request.method=="board.attachDelivery";

@@ -46,6 +46,8 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
     'codex.sessions.read': zh ? '读取 Codex 会话' : 'Read Codex sessions',
     'documents.publish': zh ? '发布文档' : 'Publish documents',
     'documents.read-selected': zh ? '读取你授权的文档' : 'Read documents you authorize',
+    'board.read': zh ? '读取本包创建或你选择的任务摘要' : 'Read own or selected task summaries',
+    'board.update': zh ? '编辑本包创建或你授权的待办草稿' : 'Edit own or authorized task drafts',
     'board.create': zh ? '创建任务板草稿（不会自动执行）' : 'Create task-board drafts (without starting work)',
     'artifacts.read-selected': zh ? '读取你选择的文件成果' : 'Read generated files you select',
     'artifacts.publish': zh ? '将文件成果保存到资料库' : 'Save generated files in the Library',

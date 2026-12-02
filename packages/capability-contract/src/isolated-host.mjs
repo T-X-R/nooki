@@ -155,6 +155,9 @@ export async function createIsolatedHost(call = request) {
     } finally { reviewing = false }
   }
   const board = Object.freeze({
+    list: (query = {}) => service('board.list', query),
+    get: target => service('board.get', target),
+    update: (input, options) => service('board.update', keyed(input, options)),
     create: (input, options) => service('board.create', keyed(input, options)),
     attachDelivery: (input, options) => service('board.attachDelivery', keyed(input, options)),
     requestSelection: input => review('board.requestSelection', input),

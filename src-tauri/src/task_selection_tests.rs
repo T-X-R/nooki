@@ -95,7 +95,7 @@ fn effect_scope_rejects_foreign_operations_and_stale_tasks_without_changing_data
     let check=|owner:&str,item:Item,op:&str| {
         let _data=crate::task_worker::data_lock(&f.root).unwrap().unwrap();
         let _fence=crate::capability_authority::fence(&f.root).unwrap();
-        authorize(&f.root,&crate::task_goals::load(&f.root).unwrap(),&context(&f.root,owner).unwrap(),id,&item,op)
+        authorize(&f.root,&crate::task_goals::load(&f.root).unwrap(),&context(&f.root,owner,&default_operations()).unwrap(),id,&item,op)
     };
     assert!(check("example.reader",Item{id:"first".into(),revision:1},OPERATION).is_ok());
     for op in ["accept","delegate","read","update"] {

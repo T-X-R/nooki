@@ -204,3 +204,16 @@ Browser preview is simulated; desktop Host checks and authenticated Codex result
 Within one main-app session a closed trial can be reopened. A main-app restart creates another
 profile; old trial directories and their desktop.log remain for inspection. No automatic profile
 cleanup or overwrite of a developer's locally edited Skill is performed.
+
+
+## Task drafts and scoped summaries
+
+On 0.36.0+, isolated packages can declare `board.read` and `board.update`. Use `board.list`/`get`
+for owned tasks or current user-selected revisions. Request only the needed `read`, `update` or
+`attachDelivery` selection operations; each needs its separate permission. `update` accepts a task
+reference, optional grant ID, title/description patch and stable idempotency key. Only unstarted,
+unarchived non-Goal drafts can be edited. It never starts work or changes acceptance/status.
+Persist exact intent before writing and retry it unchanged on uncertainty. A changed task conflicts;
+selected tasks need selection again after a version change. `assets/isolated-task-editor` demonstrates
+the complete flow with durable pending requests, scoped summaries and explicit retry. Legacy SDK
+selection remains attachment-only. Read the canonical contract for limits and receipt semantics.

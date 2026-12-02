@@ -2,6 +2,7 @@ import type { BoardGrant, BoardSelectionResult } from '../../packages/capability
 
 export type BoardPickerRequest = {
   selectionId: string; capabilityId: string; version: string; name: string; purpose: string; limit: number
+  operations?: import('../../packages/capability-contract/src/index.ts').BoardOperation[]
   signal: AbortSignal
   confirm(items: import('../../packages/capability-contract/src/index.ts').BoardItemReference[]): Promise<BoardGrant>
 }

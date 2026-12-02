@@ -99,6 +99,7 @@ pub fn validate(backup: &Backup) -> Result<(), String> {
 }
 pub(crate) fn validate_task_board(board: &serde_json::Value) -> Result<(), String> {
   crate::capability_board::validate(board)?;
+  crate::capability_board_access::validate(board)?;
   crate::task_delegation::validate(board)?;
   crate::capability_delegation::validate(board)?;
   crate::task_revisions::validate(board)?;
