@@ -1,6 +1,7 @@
 //! Native identities and effects for format-2 runtimes. No package-supplied owner or native command.
 mod storage;
 mod artifacts;
+pub mod page;
 pub mod library;
 pub mod services;
 pub mod execution;
@@ -32,7 +33,7 @@ struct Write {key:String,bytes:usize,data:Vec<u8>,updated:Instant}
 pub(crate) struct Runtime {
     context:InvocationContext,restored:Option<String>,environment:Value,
     pub(crate) files:BTreeMap<String,(String,Vec<u8>)>,pub(crate) entry:String,
-    execution:Option<execution::Execution>,continuing:Option<continuing::Instance>,service_request:Option<continuing::Request>,artifact:Option<artifacts::Transfer>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
+    page:page::Page,execution:Option<execution::Execution>,continuing:Option<continuing::Instance>,service_request:Option<continuing::Request>,artifact:Option<artifacts::Transfer>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
 }
 #[derive(Default)]
 pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>);
@@ -53,6 +54,7 @@ impl Runtimes {
             crate::user_data::ensure_restore_complete(state.data_dir())?;
             if crate::user_data::restored_id(state.data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored; reopen the page".into());}
             execution::admit(state,runtime)?;execution::operation(runtime,&request.method)?;
+            if request.method.starts_with("page.")||request.method.starts_with("navigation."){return page::dispatch(runtime,&request.method,&request.input);}
             if request.method.starts_with("artifacts.") {return artifacts::dispatch(state,runtime,installed,&request.method,&request.input);}
             if request.method.starts_with("execution.") {return execution::dispatch(state,runtime,&request.method,&request.input);}
             if request.method.starts_with("library.")||request.method.starts_with("documents.") {return library::dispatch(state,runtime,installed,&request.method,&request.input);}
@@ -107,18 +109,21 @@ pub fn availability()->Result<(),String> {
     #[cfg(not(target_os="macos"))] {Err("UNSUPPORTED_SERVICE: isolated pages require a supported macOS runtime".into())}
 }
 #[tauri::command]
-pub async fn isolated_page_open(view:tauri::Webview,app:tauri::AppHandle,id:String,version:String,page:String,bounds:Bounds,environment:Environment)->Result<String,String> {
+pub async fn isolated_page_open(view:tauri::Webview,app:tauri::AppHandle,id:String,version:String,page:String,bounds:Bounds,environment:Environment,target:Option<page::Target>,review:Option<String>)->Result<String,String> {
     controller(&view)?;availability()?;bounds.validate()?;let environment=environment.value()?;
     let state=app.state::<PlatformState>();let context=state.isolated_context(&id,&version)?;
     let bytes=state.isolated_archive(&context)?;let inspected=crate::package_v2::inspect(&bytes)?;
     let entry=inspected.manifest["entries"]["pages"].get(&page).ok_or("INVALID_INPUT: undeclared page")?;
-    if let Some(schema)=entry.get("parametersSchema") {
-        let validator=jsonschema::options().with_draft(jsonschema::Draft::Draft202012).offline().build(schema).map_err(|_|"INVALID_INPUT: page parameter schema")?;
-        if !validator.is_valid(&json!({})) {return Err("INVALID_INPUT: this page requires parameters; parameterized navigation is not available yet".into());}
-    }
+    let parameters=target.as_ref().map(|target|target.parameters.clone()).unwrap_or(json!({}));
+    if target.as_ref().is_some_and(|target|target.capability_id!=id||target.page!=page){return Err("INVALID_INPUT: page target changed".into());}
+    page::validate(entry,&parameters,target.as_ref().and_then(|target|target.resource.as_ref()))?;
+    let resource_identity=target.as_ref().and_then(|target|target.resource.as_ref()).map(serde_json::to_value).transpose().map_err(|e|e.to_string())?.map(|mut resource|{resource.as_object_mut().unwrap().remove("title");resource});
+    let context_key=crate::artifact_store::digest(&serde_json::to_vec(&json!([id,page,parameters,resource_identity])).map_err(|e|e.to_string())?);
+    let restored=crate::user_data::restored_id(state.data_dir())?;
+    let resources=target.as_ref().map(|target|page::resources(&state,&context,target,&restored,review.as_deref().unwrap_or(""))).transpose()?.unwrap_or(json!({}));
     let files=archive_files(bytes,&inspected.files)?;
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),execution:None,continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored,environment,files,entry:entry["entry"].as_str().unwrap().into(),page:page::Page::new(parameters,resources,context_key),execution:None,continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     let styles=entry["styles"].as_str().map(str::to_owned);
     {
         let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
@@ -138,7 +143,7 @@ pub fn isolated_page_state(view:tauri::Webview,app:tauri::AppHandle,label:String
     controller(&view)?;let runtimes=app.state::<Runtimes>();let all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
     let runtime=all.get(&label).ok_or("PERMISSION_DENIED: runtime removed")?;
     if crate::user_data::restored_id(app.state::<PlatformState>().data_dir())?!=runtime.restored {return Err("PERMISSION_DENIED: data was restored".into());}
-    app.state::<PlatformState>().with_isolated_context(&runtime.context,|installed|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5),"review":library::pending(runtime,&installed.manifest.name),"offer":services::pending(runtime,&installed.manifest.name),"navigation":runtime.library.navigation,"execution":execution::snapshot(runtime)})))
+    app.state::<PlatformState>().with_isolated_context(&runtime.context,|installed|Ok(json!({"ready":runtime.ready,"fault":runtime.fault,"unresponsive":runtime.last_seen.elapsed()>Duration::from_secs(5),"review":library::pending(runtime,&installed.manifest.name),"offer":services::pending(runtime,&installed.manifest.name),"navigation":runtime.library.navigation,"execution":execution::snapshot(runtime),"pageNavigation":runtime.page.navigation.as_ref().filter(|r|r["status"]=="pending")})))
 }
 #[tauri::command]
 pub async fn isolated_page_change(view:tauri::Webview,app:tauri::AppHandle,label:String,bounds:Bounds,environment:Environment)->Result<(),String> {
@@ -187,7 +192,7 @@ mod tests {
     }
     pub(super) fn register(runtimes:&Runtimes,state:&PlatformState,id:&str,label:&str) {
         let context=state.isolated_context(id,"1.0.0").unwrap();
-        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),execution:None,continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
+        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),page:page::Page::default(),execution:None,continuing:None,service_request:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
     }
     #[test]
     fn published_images_survive_removal_and_old_revisions_keep_their_bytes() {

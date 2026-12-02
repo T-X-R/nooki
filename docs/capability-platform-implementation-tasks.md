@@ -24,6 +24,47 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Editor reopening and draft preservation — 0.29.0 development/core tests (R10):** isolated pages
+now receive schema-validated parameters, a stable private-draft context key and recipient-authorized
+artifact/document resources. Artifact publication can retain a declared producer editor target.
+Library files, chat invocation results and task results expose explicit page-opening actions; pages
+can request the same Host-mediated flow. Public targets contain no grants or executable URLs.
+
+The Host reviews the recipient and canonical resource title, binds opening to the current installation
+and restore identity, and reuses the grant identity for that approval. Revocation cannot be bypassed
+by silently reissuing a grant on reopen. A fresh explicit review can authorize access again. Document
+navigation checks the selected revision inside snapshot capture. Missing/disabled/incompatible editors
+offer retained export/document access and management without replacing current work. Native view
+creation is the opened boundary; subsequent package mount errors expose retry/export controls.
+
+Pages register inspect/save/discard callbacks. The Host mediates Save and leave / Discard / Cancel,
+waits for completion and refuses to leave after failed or still-dirty saves. Unresponsive pages offer
+an explicit stop rather than an implicit save. Matching healthy editors stay mounted; page replacement
+is serialized across React remounts. App navigation keeps the source conversation/document/file-list
+or page route. Packages remain responsible for persisting their own drafts and idempotent save intent;
+unacknowledged writes after abrupt OS termination are not claimed recovered.
+
+The independent [Text editor](../examples/isolated-editor/README.md) edits retained text/JSON or
+selected Markdown, keeps private drafts per stable context and saves new immutable text files with
+editor metadata. Original files stay unchanged. Contract/kit 0.27.0 export this complete example.
+The independent kit at `/tmp/nooki-editor-kit-SwEM8z/editor` checks and creates
+`docs/local/isolated-editor/example.isolated-editor-1.0.0.capability.zip` (ignored; not installed in a
+user profile).
+
+Core evidence: one native case checks target/schema/resource validation, grant-free links, changed
+installation/restore review rejection, exact document revision capture, failed save replies and missing
+targets. One SDK lifecycle case and four kit/packer cases pass. The browser uses the actual editor and
+Host dialogs to verify cancel, failed-save retention/retry, save-before-switch, matching-editor reuse,
+discard and unavailable-editor export. The production native smoke opens the actual editor with a
+selected file after producer removal, exercises its save/discard callbacks, reopens the original and
+independently checks both original and saved bytes. Persisted metadata includes the declared editor.
+TypeScript passes. Logs: `/tmp/nooki-editor-{core,sdk-kit,ui,native,types}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.29.0. Native release compilation: 50.24s; bundle: 698.40 MiB. Installed executable SHA-256: `593bbfe4d9647a38ec66087de5ccdd1443ce695249e6afb58c390451a639a630`.
+Build/install logs: `/tmp/nooki-editor-desktop-{build,install}.log`. Installed chat/Codex, broad
+lifecycle and return-navigation acceptance remain in the final consolidated pass. Next: R11 transactional private-data migration and compatible
+rollback, then complete local-file music, PPT and game workflows. No remaining scope is removed.
+
 **Selected cross-package file reuse — 0.28.0 development/core tests (R09):** the shared Library
 picker now accepts isolated artifact selections with exact MIME filters. Host confirmation creates a
 recipient-installation / restore / immutable-revision grant; the package receives only selected file
@@ -2058,7 +2099,9 @@ cross-package selection tests.
 **Verify:** Original bytes, citations and required passive assets survive producer removal; dependent
 publication is atomic; a second package receives only selected read scope. Update the exported kit.
 
-### [ ] R10 — Reopen the correct editor without losing a draft
+### [x] R10 — Reopen the correct editor without losing a draft
+
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.29.0 entry above.
 
 **Depends on:** R03, R09, C05. **Size:** M.
 **Deliver:** Declared page targets and host-mediated navigation with authorized resource context.

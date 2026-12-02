@@ -1,11 +1,13 @@
 import { RunningServices } from '../features/capabilities/RunningServices.tsx'
 import type { LibrarySelection } from '../features/conversation/library-folder-attachments.ts'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { CheckCircledIcon } from '@radix-ui/react-icons'
-import type { DocumentReference } from '../../packages/capability-contract/src/index.ts'
+import { PageNavigationDialogs } from '../features/capabilities/PageNavigationDialogs.tsx'
+import { connectPageNavigation, leaveCurrentPage, pageTargetKey, openPageTarget } from '../platform/page-navigation.ts'
+import type { CapabilityPageTarget, DocumentReference } from '../../packages/capability-contract/src/index.ts'
 import { getCapabilityAgent, listAgentTools, setCapabilityAgent, type AgentTool } from '../platform/agent-tools.ts'
 import type { InstalledCapability } from '../platform/capability-host.ts'
 import { getCapabilityModule, getInstalledCapabilityPackagesWithState } from '../platform/capability-runtime.ts'
@@ -64,11 +66,31 @@ function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [installedCapabilities, setInstalledCapabilities] = useState<InstalledCapability[]>([])
   const [activeCapabilityId, setActiveCapabilityId] = useState<string | null>(null)
+  const [pageTarget, setPageTarget] = useState<CapabilityPageTarget>()
+  const [pageReview, setPageReview] = useState<{ version: string; token: string }>()
+  type ReturnRoute = { view: View; activeCapabilityId: string | null; pageTarget?: CapabilityPageTarget; documentTarget: DocumentReference | null; conversationId: string | null; files?: boolean }
+  const [returnToFiles, setReturnToFiles] = useState(false)
+  useEffect(() => { if (view !== 'library') setReturnToFiles(false) }, [view])
+  const [returnRoute, setReturnRoute] = useState<ReturnRoute>()
+  const route = useRef<ReturnRoute>({ view, activeCapabilityId, pageTarget, documentTarget, conversationId: activeConversationId }); route.current = { view, activeCapabilityId, pageTarget, documentTarget, conversationId: activeConversationId }
+  const pendingPage = useRef<{ resolve(): void; reject(error: Error): void } | null>(null)
+  const pageOpened = (error?: string) => { const pending = pendingPage.current; pendingPage.current = null; if (error) pending?.reject(new Error(error)); else pending?.resolve() }
+  useEffect(() => connectPageNavigation(async (target, version, review) => {
+    if (getCapabilityModule(target.capabilityId)?.manifest.version !== version) await refreshCapabilities()
+    if (getCapabilityModule(target.capabilityId)?.manifest.version !== version) throw new Error('Editor changed; close this review and open it again')
+    const origin = { ...route.current, files: route.current.view === 'library' && target.resource?.kind === 'artifact' }
+    return new Promise<void>((resolve, reject) => { pendingPage.current = { resolve, reject }; setReturnRoute(previous => origin.pageTarget && pageTargetKey(origin.pageTarget) === pageTargetKey(target) ? previous : origin); setPageTarget(target); setPageReview({ version, token: review }); setActiveCapabilityId(target.capabilityId); setView('capability'); setCommandOpen(false) })
+  }), [])
+  const returnToSource = () => {
+    if (!returnRoute) return
+    if (returnRoute.pageTarget) { void openPageTarget(returnRoute.pageTarget).catch(error => showNotice(String(error))); return }
+    void leaveCurrentPage().then(ok => { if (ok) { setPageTarget(undefined); setPageReview(undefined); setActiveCapabilityId(returnRoute.activeCapabilityId); setDocumentTarget(returnRoute.documentTarget); if (returnRoute.view === 'conversations') setConversationTarget(returnRoute.conversationId ?? 'new'); setReturnToFiles(!!returnRoute.files); setView(returnRoute.view); setReturnRoute(undefined) } })
+  }
   const updates = useAppUpdate(version => showNotice(i18n.t('updateAvailableNotice', { version })))
 
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__) return
-    return connectPetNavigation(id => { setConversationTarget(id); setView('conversations') })
+    return connectPetNavigation(id => { setConversationTarget(id); navigate('conversations') })
   }, [setView])
 
   useEffect(() => {
@@ -126,7 +148,7 @@ function App() {
       }
       if ((event.metaKey || event.ctrlKey) && event.key === ',') {
         event.preventDefault()
-        setView('settings')
+        navigate('settings')
       }
       if (event.key === 'Escape') setCommandOpen(false)
     }
@@ -142,22 +164,21 @@ function App() {
   }
 
   const navigate = (nextView: View) => {
-    setView(nextView)
-    setCommandOpen(false)
+    void leaveCurrentPage().then(ok => { if (ok) { setView(nextView); setCommandOpen(false) } })
   }
 
   const openCapability = (id: string) => {
     if (id === LEGACY_REVIEW || id === CONVERSATION_OWNER) { navigate('conversations'); return }
-    setActiveCapabilityId(id)
-    navigate('capability')
+    void leaveCurrentPage().then(ok => { if (ok) { setPageTarget(undefined); setPageReview(undefined); setReturnRoute(undefined); setActiveCapabilityId(id); setView('capability'); setCommandOpen(false) } })
   }
 
   const openDocument = (reference: DocumentReference) => {
-    setDocumentTarget(reference)
-    navigate('library')
+    void leaveCurrentPage().then(ok => { if (ok) { setDocumentTarget(reference); setView('library'); setCommandOpen(false) } })
   }
   useEffect(() => {
     const execution = (event: Event) => { setExecutionTarget((event as CustomEvent<string>).detail); navigate('tasks') }
+    const manage = () => navigate('capabilities')
+    window.addEventListener('workbench:manage-capabilities', manage)
     window.addEventListener('workbench:open-execution', execution)
     const open = (event: Event) => openDocument((event as CustomEvent<DocumentReference>).detail)
     const conversation = (event: Event) => { setConversationTarget((event as CustomEvent<string>).detail); navigate('conversations') }
@@ -165,7 +186,7 @@ function App() {
     window.addEventListener('workbench:open-handoff', handoff)
     window.addEventListener('workbench:open-conversation', conversation)
     window.addEventListener('workbench:open-document', open)
-    return () => { window.removeEventListener('workbench:open-execution', execution); window.removeEventListener('workbench:open-handoff', handoff); window.removeEventListener('workbench:open-document', open); window.removeEventListener('workbench:open-conversation', conversation) }
+    return () => { window.removeEventListener('workbench:manage-capabilities', manage); window.removeEventListener('workbench:open-execution', execution); window.removeEventListener('workbench:open-handoff', handoff); window.removeEventListener('workbench:open-document', open); window.removeEventListener('workbench:open-conversation', conversation) }
   }, [])
 
   const chooseAgent = async (id: string) => {
@@ -180,6 +201,7 @@ function App() {
   return (
     <div className="app-shell">
       <WindowTitlebar />
+      <PageNavigationDialogs language={language} />
       <LibrarySelectionDialog language={language} />
       <TaskSelectionDialog language={language} />
       <ConversationHandoffDialog language={language} />
@@ -205,9 +227,9 @@ function App() {
               {view === 'conversations' && <ConversationPage incomingHandoffId={handoffTarget} onHandoffConsumed={() => setHandoffTarget(null)} onTask={id => { setTaskTarget(id); navigate('today') }} onSelected={setActiveConversationId} language={language} selectedAgent={capabilityAgent} targetId={conversationTarget} onTargetConsumed={() => setConversationTarget(null)} incomingSelection={conversationDocuments} onConsumed={() => setConversationDocuments({ documentIds: [], folders: [] })} onDocument={openDocument} />}
               {view === 'tasks' && <TaskPage selectedId={executionTarget} onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} language={language} installed={installedCapabilities} onOpenCapability={openCapability} />}
               {view === 'skills' && <SkillPoolPage language={language} />}
-              {view === 'library' && <LibraryPage onOpenCommand={() => setCommandOpen(true)} organization={organization} organizationError={organizationError} onAddToConversation={(ids) => { setConversationDocuments(ids); navigate('conversations') }} installed={installedCapabilities} target={documentTarget} onOpenCapability={openCapability} onDocument={openDocument} />}
+              {view === 'library' && <LibraryPage openFiles={returnToFiles} onOpenCommand={() => setCommandOpen(true)} organization={organization} organizationError={organizationError} onAddToConversation={(ids) => { setConversationDocuments(ids); navigate('conversations') }} installed={installedCapabilities} target={documentTarget} onOpenCapability={openCapability} onDocument={openDocument} />}
               {view === 'capabilities' && <CapabilitiesPage installed={installedCapabilities.filter((cap) => cap.manifest.id !== LEGACY_REVIEW)} onRefresh={refreshCapabilities} onOpenCapability={openCapability} onNotice={showNotice} />}
-              {view === 'capability' && activeCapabilityId && getCapabilityModule(activeCapabilityId) && <CapabilityErrorBoundary key={`${activeCapabilityId}:${getCapabilityModule(activeCapabilityId)!.manifest.version}`} onBack={() => navigate('capabilities')} language={language}><CapabilityPage module={getCapabilityModule(activeCapabilityId)!} /></CapabilityErrorBoundary>}
+              {view === 'capability' && activeCapabilityId && getCapabilityModule(activeCapabilityId) && <CapabilityErrorBoundary key={`${activeCapabilityId}:${getCapabilityModule(activeCapabilityId)!.manifest.version}:${pageTarget ? pageTargetKey(pageTarget) : "default"}`} onBack={() => navigate('capabilities')} language={language}><CapabilityPage module={getCapabilityModule(activeCapabilityId)!} target={pageTarget} review={pageReview} onOpened={pageOpened} onReturn={returnRoute ? returnToSource : undefined} /></CapabilityErrorBoundary>}
               {view === 'settings' && <SettingsPage onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} installed={installedCapabilities} onNotice={showNotice} agents={agents} capabilityAgent={capabilityAgent} onChooseAgent={chooseAgent} onRefreshAgents={refreshAgents} updates={updates} />}
               </div>
             </motion.div>

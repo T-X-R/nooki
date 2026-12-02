@@ -28,6 +28,7 @@ pub(crate) fn dispatch(state: &PlatformState, runtime: &mut Runtime, installed: 
     #[derive(Deserialize)] #[serde(deny_unknown_fields)] struct Begin { key: String, metadata: Input }
     let mut next: Begin = serde_json::from_value(input.clone()).map_err(|_| "INVALID_INPUT: artifact publication")?;
     artifact_store::validate_metadata(&next.metadata)?;
+    if let Some(editor)=&next.metadata.editor {page::validate_editor(installed,editor)?;}
     if next.key.is_empty() || next.key.len() > 128 { return Err("INVALID_INPUT: artifact idempotency key".into()); }
     next.metadata.sha256.clear();
     if runtime.artifact.is_some() { return Err("RESOURCE_BUSY: finish the current artifact transfer".into()); }

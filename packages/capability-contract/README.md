@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.28.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.29.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -57,7 +57,7 @@ input/output schemas. All metadata is readable without importing these files. En
 JSON Schema 2020-12, local references only, at most 16 KiB each.
 
 `requiredServices` currently recognizes `environment`, `storage`, `library`, `documents`, `board`,
-`conversations`, `agents`, `services` and `artifacts` for the isolated SDK;
+`conversations`, `agents`, `services`, `artifacts`, `page` and `navigation` for the isolated SDK;
 other required services fail inspection. Unknown optional services can be declared for future fallback;
 declaring an optional service does not make it available.
 Permission declarations remain necessary; required storage also needs `storage` permission.
@@ -987,3 +987,64 @@ backed up. Revocation cannot erase copies already made by an authorized recipien
 and preview do not export binary reads. The independent [File reader](../../examples/isolated-file-reader/README.md)
 shows WAV metadata, raster images and bounded text excerpts; combine it with Sound files to read
 an output after its creator is removed. No export/re-import, Agent or network is required.
+
+## Reopening editors and preserving drafts (isolated Host, Nooki 0.29.0)
+
+A page declares `parametersSchema` and optional `resourceKinds: ["artifact", "document"]` in its
+manifest. Parameters are JSON objects up to 16 KiB; without a schema only `{}` is accepted. The Host
+validates parameters offline and checks the target entry/resource kind against the current enabled
+installation. Declare `page` / `navigation` as required services and use a minimum platform of 0.29.0.
+
+An artifact publication may include `editor: { page: "main", parameters: {} }` (up to 2 KiB).
+This identifies a declared page in the producer, which must have selected-file read permission and
+accept artifacts. The Library renders an Open editor action. A command or Job result can also carry
+`reopen: { capabilityId, page, parameters?, resource? }`; chat and task result cards render an explicit
+Open result page action. `resource` is an immutable `ArtifactReference` or a grant-free document
+reference `{ kind: "library-document", documentId, revision, title }`. No grant token, owner identity,
+filesystem destination or executable URL belongs in a target.
+
+A page can request the same Host flow with `host.navigation.openCapability(target)`. The Host reviews
+the recipient and canonical resource title before opening; links never install/enable a package,
+execute a command or send a chat turn. Native approval is bound to the reviewed target, current
+installation generation and data-restore identity. A grant identity is reused for that approval,
+so reopening with a revoked approval cannot silently issue fresh access. A new Host review can grant
+access again. The matching active editor is focused without replacing its draft. Otherwise the Host
+keeps the source route, checks the leaving page and supplies recipient-specific access on opening.
+Missing, disabled, schema-incompatible or resource-incompatible targets expose an explanation,
+retained-file export/document access and package management; they do not replace current work.
+
+`mount` receives `{ root, host, parameters, contextKey, resources }`. `contextKey` is a stable,
+grant-free digest of the page/parameters/resource identity, suitable for a package-private draft key.
+`resources.artifactGrant` or `resources.documentGrant` carries native-approved selected read access;
+use the existing readSelected methods. Document capture checks the reviewed revision inside the
+snapshot transaction. The public target itself conveys no read authority. Runtime grants still obey
+revocation and recipient lifecycle rules.
+
+Register a draft handler before making an editor interactive:
+
+```ts
+await host.page.setLeaveHandler({
+  inspect: () => ({ dirty: hasUnsavedChanges(), title: currentTitle() }),
+  save: async () => { await saveCurrentDraft() },
+  discard: async () => { await discardCurrentDraft() },
+})
+```
+
+The Host asks Save and leave / Discard changes / Cancel for a dirty page when navigating, changing
+page entries or stopping the page. It waits for the handler and inspects state again before leaving.
+A failed save or still-dirty result keeps the page open. Inspection times out after eight seconds;
+a save/discard acknowledgement after sixty. An unavailable page offers explicit Stop and leave or
+Cancel, never an implicit save. This is cooperative lifecycle state, not authority: the package must
+report it honestly and persist its own drafts/intents. It does not promise recovery of unacknowledged
+writes after an abrupt OS termination. Pages without a handler declare no unsaved-work decision.
+
+Keep saves idempotent and persist intent before effects. Navigation can destroy the requesting page;
+do not depend on its JavaScript continuing after `openCapability` is accepted. Successful native view
+creation counts as opened; subsequent package mount errors remain visible with retry/export controls.
+Headless commands return a `reopen` target instead of calling the page-only navigation/lifecycle methods.
+
+The independent [Text editor](../../examples/isolated-editor/README.md) uses private drafts keyed by
+`contextKey`, preserves uncertain save intent, and publishes new immutable text files with editor
+metadata. Opening an older result does not overwrite another draft or its original file. Its source
+is included as `assets/isolated-editor` in the portable kit. Complete installed chat/Codex and broader
+lifecycle acceptance remain part of the final consolidated pass.

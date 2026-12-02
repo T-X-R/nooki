@@ -249,7 +249,40 @@ export async function createIsolatedHost(call = request) {
       return operation
     },
   })
-  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, artifacts, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  let leaveHandler, leaveTimer, leaveBusy = false
+  const page = Object.freeze({
+    async setLeaveHandler(handler) {
+      if (!handler || ['inspect', 'save', 'discard'].some(key => typeof handler[key] !== 'function')) throw new Error('INVALID_INPUT: page leave handler')
+      leaveHandler = handler
+      await call('page.register')
+      leaveTimer ??= setInterval(async () => {
+        if (leaveBusy) return
+        leaveBusy = true
+        try {
+          const request = await call('page.poll')
+          if (!request) return
+          try {
+            if (request.action === 'save') await leaveHandler.save()
+            else if (request.action === 'discard') await leaveHandler.discard()
+            const state = await leaveHandler.inspect()
+            await call('page.reply', { id: request.id, dirty: !!state.dirty, title: String(state.title ?? 'Draft').slice(0, 240) })
+          } catch (error) { await call('page.reply', { id: request.id, error: String(error).slice(0, 1000) }).catch(() => {}) }
+        } catch { /* The native owner revokes this page on removal. */ }
+        finally { leaveBusy = false }
+      }, 250)
+    },
+  })
+  const navigation = Object.freeze({
+    async openCapability(target) {
+      const { id } = await call('navigation.openCapability', target)
+      for (;;) {
+        const result = await call('navigation.result', { id })
+        if (result.status !== 'pending') return Object.freeze({ status: result.status })
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
+    },
+  })
+  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
 
 // Only the injected execution bootstrap calls this. Native state determines kind/input/parent.

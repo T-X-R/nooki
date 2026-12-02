@@ -8,7 +8,7 @@ pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 const ROOT: &str = "artifact-library";
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Input { pub title: String, pub file_name: String, pub media_type: String, pub bytes: usize, #[serde(default)] pub sha256: String }
+pub struct Input { pub title: String, pub file_name: String, pub media_type: String, pub bytes: usize, #[serde(default,skip_serializing_if="Option::is_none")] pub editor:Option<crate::isolated_runtime::page::Editor>, #[serde(default)] pub sha256: String }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Reference { pub kind: String, pub artifact_id: String, pub revision: String, pub title: String }

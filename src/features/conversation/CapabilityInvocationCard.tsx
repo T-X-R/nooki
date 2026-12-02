@@ -1,3 +1,4 @@
+import { PageTargetButton } from '../capabilities/PageTargetButton.tsx'
 import { useSyncExternalStore } from 'react'
 import { cancelImmediateCommand } from '../../platform/capability-broker-runtime.ts'
 import { taskRunner } from '../../platform/tasks.ts'
@@ -29,6 +30,7 @@ export function CapabilityInvocationCard({ invocation, zh }: { invocation: Capab
       <button className="primary-button" onClick={() => capabilityInvocationStore.decide(invocation.invocationId, true)}><CheckIcon />{zh ? '确认执行' : 'Confirm'}</button>
     </footer>}
     {result !== undefined && <details><summary>{zh ? '查看结果' : 'View result'}</summary><pre>{JSON.stringify(result, null, 2)}</pre></details>}
+    {status === 'completed' && <PageTargetButton result={result} zh={zh} />}
     {status === 'running' && invocation.command.execution === 'immediate' && <button className="secondary-button" onClick={() => cancelImmediateCommand(invocation.invocationId)}>{zh ? '停止命令' : 'Stop command'}</button>}
     {invocation.taskId && <button className="secondary-button" onClick={() => window.dispatchEvent(new CustomEvent('workbench:open-execution', { detail: invocation.taskId }))}>{zh ? '查看执行记录' : 'View execution'}</button>}
     {error && <p className="capability-invocation-error" role="alert">{error}</p>}

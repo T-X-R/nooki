@@ -91,6 +91,9 @@ pub(crate) fn grant_for_selection(state: &PlatformState, data_dir: &Path, capabi
     crate::library_management::organization(data_dir)?;
     for document_id in ids {
       let doc = document_library::read_unlocked(data_dir, &document_id)?;
+      if let Some((id,revision))=selection.and_then(|s|s.expected_revision.as_ref()) {
+        if id!=&document_id || (doc.updated_at!=*revision && doc.revision.as_deref()!=Some(revision)){return Err("CONFLICT: document revision changed while opening".into());}
+      }
       bytes += doc.content.len();
       if bytes > 8_000_000 { return Err("Selected documents exceed 8 MB".into()); }
       documents.push(SelectedDocument {

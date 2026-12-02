@@ -134,3 +134,14 @@ without a grant is not authority; never enumerate files or supply filesystem pat
 and revoked/inactive access so the user can select again. Use `assets/isolated-file-reader` with the
 Sound files producer for independent reuse. The Host owns approval and revoke controls; packages
 must not simulate either. The existing legacy preview deliberately does not claim native binary access.
+
+For editor reopening on Nooki 0.29.0+, declare each page's parameter schema and accepted
+`resourceKinds`. Publish an artifact with `editor: { page, parameters? }`, or return a grant-free
+`reopen: { capabilityId, page, parameters?, resource? }` from a command/Job. Pages may request
+`host.navigation.openCapability(target)`; the Host owns confirmation and access grants. Read only
+`resources.artifactGrant` / `resources.documentGrant` received by mount. Store private drafts under
+its stable `contextKey`, not a transient grant ID. Register `host.page.setLeaveHandler` with inspect,
+save and discard before enabling editing; report dirty state truthfully and await durable saves.
+Keep unknown publication outcomes on the original intent. Use `assets/isolated-editor` as the complete
+reference. Missing editors must leave retained output accessible; never put grant tokens or code URLs
+in reopen links, or rely on JavaScript continuing after navigation destroys a page.

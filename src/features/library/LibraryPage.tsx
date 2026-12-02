@@ -26,13 +26,13 @@ import { LibraryDocumentEditor } from './LibraryDocumentEditor.tsx'
 import { startWindowDrag } from '../../app/window-drag.ts'
 import './library-folders.css'
 
-export function LibraryPage({ organization, organizationError, installed, target, onAddToConversation, onOpenCapability, onDocument, onOpenCommand }: { organization: Organization; organizationError: string; installed: InstalledCapability[]; target: DocumentReference | null; onAddToConversation(selection: LibrarySelection): void; onOpenCapability(id: string): void; onDocument(reference: DocumentReference): void; onOpenCommand(): void }) {
+export function LibraryPage({ openFiles, organization, organizationError, installed, target, onAddToConversation, onOpenCapability, onDocument, onOpenCommand }: { openFiles?: boolean; organization: Organization; organizationError: string; installed: InstalledCapability[]; target: DocumentReference | null; onAddToConversation(selection: LibrarySelection): void; onOpenCapability(id: string): void; onDocument(reference: DocumentReference): void; onOpenCommand(): void }) {
   const { t } = useTranslation()
   const { language } = useWorkbench()
   const zh = language === 'zh'
   const rootName = zh ? '我的资料' : 'My documents'
   const folders = organization.folders ?? []
-  const [artifactsOpen, setArtifactsOpen] = useState(false)
+  const [artifactsOpen, setArtifactsOpen] = useState(!!openFiles)
   const [documents, setDocuments] = useState<LibraryDocumentMetadata[]>([])
   const [refreshKey, setRefreshKey] = useState(0)
   const refreshLibrary = () => setRefreshKey(key => key + 1)

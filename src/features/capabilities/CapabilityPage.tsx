@@ -2,6 +2,7 @@ import { Component, useEffect, useState, type ReactNode } from 'react'
 import { createCapabilityHost, releaseCapabilityHost, type CapabilityHost } from '../../platform/capability-host.ts'
 import { getRuntimeInstalledCapability, type CapabilityModule } from '../../platform/capability-runtime.ts'
 import { IsolatedCapabilityPage } from './IsolatedCapabilityPage.tsx'
+import type { CapabilityPageTarget } from '../../../packages/capability-contract/src/index.ts'
 import type { Language } from '../../shared/i18n.ts'
 
 export class CapabilityErrorBoundary extends Component<{ children: ReactNode; onBack(): void; language: Language }, { error: string | null }> {
@@ -12,9 +13,9 @@ export class CapabilityErrorBoundary extends Component<{ children: ReactNode; on
   }
 }
 
-export function CapabilityPage({ module }: { module: CapabilityModule }) {
+export function CapabilityPage({ module, target, review, onOpened, onReturn }: { module: CapabilityModule; target?: CapabilityPageTarget; review?: { version: string; token: string }; onOpened?(error?: string): void; onReturn?(): void }) {
   const installed = getRuntimeInstalledCapability(module.manifest.id)
-  return installed?.archive ? <IsolatedCapabilityPage installed={installed} /> : <LegacyCapabilityPage module={module} />
+  return installed?.archive ? <IsolatedCapabilityPage installed={installed} target={target} review={review} onOpened={onOpened} onReturn={onReturn} /> : <LegacyCapabilityPage module={module} />
 }
 
 function LegacyCapabilityPage({ module }: { module: CapabilityModule }) {

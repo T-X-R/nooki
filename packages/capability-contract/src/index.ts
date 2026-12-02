@@ -342,7 +342,7 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
   requiredServices: string[]
   optionalServices: string[]
   entries: {
-    pages?: Record<string, { entry: string; styles?: string; parametersSchema?: Record<string, unknown> }>
+    pages?: Record<string, { entry: string; styles?: string; parametersSchema?: Record<string, unknown>; resourceKinds?: ('document' | 'artifact')[] }>
     commands?: Record<string, ArchiveEntry & { title: string; description: string; effect: 'read' | 'draft' | 'write' | 'external'; confirmation: 'never' | 'when-needed' | 'always' } & ({ execution: 'immediate'; job?: never } | { execution: 'job'; job: string })>
     jobs?: Record<string, ArchiveEntry>
     services?: Record<string, ArchiveEntry>
@@ -367,10 +367,13 @@ export type IsolatedService = {
   start(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; report(state: unknown): Promise<void> }): void | Promise<void>
 }
 export type ArtifactReference = Readonly<{ kind: 'artifact'; artifactId: string; revision: string; title: string }>
-export type ArtifactMetadata = { reference: ArtifactReference; title: string; fileName: string; mediaType: string; bytes: number; sha256: string; producer: string; createdAt: string }
+export type PageResource = ArtifactReference | Readonly<{ kind: 'library-document'; documentId: string; revision: string; title: string }>
+export type CapabilityPageTarget = { capabilityId: string; page: string; parameters?: Record<string, unknown>; resource?: PageResource }
+export type ArtifactEditor = { page: string; parameters?: Record<string, unknown> }
+export type ArtifactMetadata = { reference: ArtifactReference; title: string; fileName: string; mediaType: string; bytes: number; sha256: string; editor?: ArtifactEditor; producer: string; createdAt: string }
 export type ArtifactGrant = { id: string; capabilityId: string; capabilityVersion: string; purpose: string; createdAt: string; artifacts: ArtifactMetadata[] }
 export type IsolatedLibrarySelectionResult = { status: 'dismissed' } | { status: 'selected'; grant: DocumentGrant | ArtifactGrant }
-export type ArtifactPublication = { title: string; fileName: string; mediaType: string }
+export type ArtifactPublication = { title: string; fileName: string; mediaType: string; editor?: ArtifactEditor }
 export type CapabilityArtifacts = {
   /** Read only a revision explicitly selected for this installation. A reference alone is insufficient. */
   readSelected(grantId: string, reference: ArtifactReference, options?: { signal?: AbortSignal }): Promise<{ artifact: ArtifactMetadata; bytes: Uint8Array }>
@@ -383,6 +386,8 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
     requestSelection(request: LibrarySelectionRequest & { kinds: ['artifact'] }): Promise<{ status: 'dismissed' } | { status: 'selected'; grant: ArtifactGrant }>
     requestSelection(request: LibrarySelectionRequest): Promise<IsolatedLibrarySelectionResult>
   }
+  page: { setLeaveHandler(handler: { inspect(): { dirty: boolean; title: string } | Promise<{ dirty: boolean; title: string }>; save(): Promise<void>; discard(): Promise<void> }): Promise<void> }
+  navigation: { openCapability(target: CapabilityPageTarget): Promise<{ status: 'opened' | 'dismissed' | 'unavailable' }> }
   artifacts: CapabilityArtifacts
   services: CapabilityServices
   documents: Pick<CapabilityHost['documents'], 'readSelected'> & {
@@ -392,7 +397,7 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
   }
 }
 export type IsolatedPage = {
-  mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown> }): void | Promise<void>
+  mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown>; contextKey: string; resources: { artifactGrant?: ArtifactGrant; documentGrant?: DocumentGrant } }): void | Promise<void>
 }
 
 /** Format-2 immediate commands are limited to 30 seconds and 32 KiB JSON input/output. */

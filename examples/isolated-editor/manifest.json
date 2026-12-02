@@ -1,0 +1,9 @@
+{
+  "formatVersion": 2, "id": "example.isolated-editor", "name": "Text editor", "version": "1.0.0",
+  "description": "Edit retained text with private drafts and save a new Library file.",
+  "locales": { "zh": { "name": "文本编辑器", "description": "编辑保留的文本，保存私有草稿和新的文件成果。" } },
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.29.0",
+  "permissions": ["storage", "artifacts.publish", "artifacts.read-selected", "documents.read-selected"],
+  "requiredServices": ["environment", "storage", "artifacts", "documents", "page", "navigation"], "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css", "parametersSchema": { "type": "object", "additionalProperties": false }, "resourceKinds": ["artifact", "document"] } } }, "assets": {}
+}

@@ -7,6 +7,7 @@ use std::{collections::BTreeSet, time::{Duration, Instant}};
 pub(crate) struct Selection {
   pub context: InvocationContext,
   pub purpose: String,
+  pub(crate) expected_revision: Option<(String,String)>,
   pub(crate) restored: Option<String>,
   request_id: String,
   limit: usize,
@@ -71,7 +72,7 @@ pub fn begin(state: &PlatformState, caller: &str, value: Value) -> Result<Value,
   if pending.len() >= 16 { return Err(error("RESOURCE_LIMIT")); }
   let handle = crate::capability_authority::nonce().map_err(|e| native_error(e,false))?;
   if pending.contains_key(&handle) { return Err(error("RESOURCE_UNAVAILABLE")); }
-  pending.insert(handle.clone(), Selection { request_id:input.request_id.clone(), context, restored, purpose: input.purpose, limit: input.limit, ids:None, expires_at:Instant::now() + Duration::from_secs(15 * 60) });
+  pending.insert(handle.clone(), Selection { request_id:input.request_id.clone(), context, restored, purpose: input.purpose, limit: input.limit, ids:None,expected_revision:None, expires_at:Instant::now() + Duration::from_secs(15 * 60) });
   Ok(json!({"handle":handle,"requestId":input.request_id,"capabilityId":input.capability_id,"version":input.version}))
 }
 pub fn commit(state: &PlatformState, caller: &str, value: Value) -> Result<DocumentGrant, SelectionError> {
@@ -86,7 +87,7 @@ pub fn commit(state: &PlatformState, caller: &str, value: Value) -> Result<Docum
 // Production isolated views use the same grant commit, with identity captured by their native receiver.
 pub(crate) fn scoped(context:InvocationContext,restored:Option<String>,id:String,purpose:String,limit:usize)->Result<Selection,String> {
   if purpose.trim().is_empty() || purpose.chars().count()>1000 || !(1..=50).contains(&limit) {return Err("INVALID_INPUT: selection purpose or limit".into());}
-  Ok(Selection {context,restored,request_id:id,purpose,limit,ids:None,expires_at:Instant::now()+Duration::from_secs(15*60)})
+  Ok(Selection {context,restored,request_id:id,purpose,limit,ids:None,expected_revision:None,expires_at:Instant::now()+Duration::from_secs(15*60)})
 }
 pub(crate) fn commit_scoped(state:&PlatformState,selection:&mut Selection,id:&str,input:Vec<String>)->Result<DocumentGrant,String> {
   if selection.expires_at<=Instant::now() {return Err("PERMISSION_DENIED: selection expired".into());}
@@ -120,7 +121,7 @@ mod tests {
     let state=PlatformState::load(root.clone()).unwrap();
     state.document_selections.lock().unwrap().insert("expired".into(),Selection {
       context:InvocationContext { capability_id:"example.reader".into(),capability_version:"0.1.0".into(),generation:"old".into() },
-      restored:None,request_id:"lost".into(),purpose:"Read".into(),limit:1,ids:None,expires_at:std::time::Instant::now(),
+      restored:None,request_id:"lost".into(),purpose:"Read".into(),limit:1,ids:None,expected_revision:None,expires_at:std::time::Instant::now(),
     });
     assert!(commit(&state,"main",json!({"handle":"expired","ids":["one"]})).is_err());
     assert!(state.document_selections.lock().unwrap().is_empty());

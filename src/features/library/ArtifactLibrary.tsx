@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ArtifactMetadata, ArtifactGrant } from '../../../packages/capability-contract/src/index.ts'
+import { openPageTarget } from '../../platform/page-navigation.ts'
 import { LibraryDialog } from './LibraryDialogs.tsx'
 type Artifact = ArtifactMetadata
 type Access = { grant: ArtifactGrant; status: 'active' | 'inactive' | 'revoked' }
@@ -27,6 +28,7 @@ export function ArtifactLibrary({ language, onClose }: { language: 'zh' | 'en'; 
     {loading ? <p>{zh ? '正在加载…' : 'Loading…'}</p> : !files.length && !error ? <p>{zh ? '还没有保存的文件成果。' : 'No generated files yet.'}</p> : null}
     <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>{files.map(file => <article key={file.reference.artifactId} className="capability-card">
       <div><strong>{file.reference.title}</strong><p>{file.fileName} · {(file.bytes / 1024).toLocaleString(language, { maximumFractionDigits: 1 })} KiB</p><small>{file.producer}</small></div>
+      {file.editor && <button className="secondary-button" disabled={busy} onClick={() => { void openPageTarget({ capabilityId: file.producer, page: file.editor!.page, parameters: file.editor!.parameters, resource: file.reference }).catch(reason => setError(String(reason))) }}>{zh ? '打开编辑器' : 'Open editor'}</button>}
       <button className="secondary-button" disabled={busy} onClick={() => void exportFile(file)}>{zh ? '导出' : 'Export'}</button>
     </article>)}</div>
     {!!accesses.length && <section><h3>{zh ? '文件读取授权' : 'File read access'}</h3>{accesses.map(({ grant, status }) => <article key={grant.id} className="capability-card">

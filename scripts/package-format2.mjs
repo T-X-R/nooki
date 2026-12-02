@@ -20,11 +20,12 @@ export function validateArchiveManifest(manifest){
  if(manifest.requiredServices.includes('artifacts')&&!manifest.permissions.some(p=>['artifacts.publish','artifacts.read-selected'].includes(p)))throw new Error('artifacts requires a publish or selected-read permission')
  if(manifest.permissions.includes('services.run')&&compare(minimum,[0,24,0])<0)throw new Error('services.run requires Nooki 0.24.0 or later')
  for(const name of manifest.requiredServices){
-  if(!['environment','storage','library','documents','board','conversations','agents','services','artifacts'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
+  if(!['environment','storage','library','documents','board','conversations','agents','services','artifacts','page','navigation'].includes(name))throw new Error(`Required isolated service unavailable: ${name}`)
   if(manifest.optionalServices.includes(name))throw new Error('A service cannot be both required and optional')
  }
  if(manifest.requiredServices.includes('storage')&&!manifest.permissions.includes('storage'))throw new Error('Storage requires its permission')
  if(manifest.requiredServices.includes('services')&&!manifest.permissions.includes('services.run'))throw new Error('services requires services.run permission')
+ if((Object.values(manifest.entries.pages??{}).some(page=>page.resourceKinds)||manifest.requiredServices.some(service=>['page','navigation'].includes(service)))&&compare(minimum,[0,29,0])<0)throw new Error('Page resource navigation requires Nooki 0.29.0 or later')
  for(const entry of Object.values(manifest.entries).flatMap(group=>Object.values(group))){
   for(const name of ['inputSchema','outputSchema','parametersSchema'])if(entry[name]){
    if(Buffer.byteLength(JSON.stringify(entry[name]))>16384)throw new Error('Entry schema exceeds 16 KiB')

@@ -9,6 +9,6 @@ addEventListener('unhandledrejection', event => report(event.reason?.message ?? 
 try {
   const page = await import(__ENTRY_JSON__)
   if (typeof page.mount !== 'function') throw new Error('Page must export mount({ root, host, parameters })')
-  await page.mount({ root: document.getElementById('root'), host, parameters: {} })
+  await page.mount({ root: document.getElementById('root'), host, ...await host.runtime.pageContext() })
   await host.runtime.ready()
 } catch (error) { await report(error.message ?? error) }

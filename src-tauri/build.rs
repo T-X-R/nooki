@@ -3,7 +3,7 @@ fn main() {
   let lock=std::fs::read_to_string("Cargo.lock").expect("Cargo.lock is required");
   let qualified=lock.contains("name = \"tauri\"\nversion = \"2.12.5\"") && lock.contains("name = \"wry\"\nversion = \"0.57.1\"");
   println!("cargo:rustc-env=NOOKI_ISOLATION_ENGINE_PIN={}",if qualified {"1"}else{"0"});
-  for path in ["../skills/workbench-capability-dev", "../packages/capability-contract", "../packages/capability-ui", "../scripts/build-capability-kit.mjs", "../scripts/package-capability.mjs", "../scripts/package-format2.mjs", "../src/app/global.css", "../INFRASTRUCTURE.md", "../package.json", "../examples/isolated-counter", "../examples/isolated-music", "../examples/isolated-text", "../examples/isolated-file-reader", "../examples/isolated-files", "../examples/isolated-report"] {
+  for path in ["../skills/workbench-capability-dev", "../packages/capability-contract", "../packages/capability-ui", "../scripts/build-capability-kit.mjs", "../scripts/package-capability.mjs", "../scripts/package-format2.mjs", "../src/app/global.css", "../INFRASTRUCTURE.md", "../package.json", "../examples/isolated-counter", "../examples/isolated-music", "../examples/isolated-text", "../examples/isolated-editor", "../examples/isolated-file-reader", "../examples/isolated-files", "../examples/isolated-report"] {
     println!("cargo:rerun-if-changed={path}");
   }
   let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("developer-kit.json");
