@@ -217,3 +217,14 @@ Persist exact intent before writing and retry it unchanged on uncertainty. A cha
 selected tasks need selection again after a version change. `assets/isolated-task-editor` demonstrates
 the complete flow with durable pending requests, scoped summaries and explicit retry. Legacy SDK
 selection remains attachment-only. Read the canonical contract for limits and receipt semantics.
+
+## Page-managed background Jobs
+
+On 0.37.0+, declare the `jobs` service and call `host.jobs.start` with a declared Job,
+schema-valid input and a stable key. Persist exact pending intent before submission.
+Use `get`/`list`/`subscribe` to observe retained work after reopening; do not restart it
+on mount. Cancel/retry takes the observed attempt number, and retry reuses completed
+checkpoints. Check `controllable` before offering controls. These APIs are for pages;
+execution contexts must not detach work through this surface. Host service permissions
+and reviews still apply inside Jobs. `assets/isolated-job-notes` demonstrates the full
+Library collection workflow. Read the canonical contract for scope and snapshot semantics.

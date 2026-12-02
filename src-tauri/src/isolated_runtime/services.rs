@@ -3,13 +3,13 @@ use super::*;
 use crate::{capability_authority::InvocationBinding,capability_agent_host::AgentHost,conversation_host::ConversationHost};
 const RESULT_BYTES:usize=12_000_000;
 #[derive(Default)]
-pub(crate) struct Services {offer:Option<Offer>,transfer:Option<(String,Vec<u8>)>,leases:Vec<String>,resumable:Option<String>,busy:bool}
+pub(crate) struct Services {offer:Option<Offer>,transfer:Option<(String,Vec<u8>)>,leases:Vec<String>,resumable:Option<String>,busy:bool,pub(super) job:Option<jobs::Request>}
 #[derive(Clone)]
 struct Offer {id:String,kind:String,handle:String,description:Value,created:Instant,result:Option<Value>,committing:bool}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Request {pub method:String,#[serde(default)]pub input:Value}
-pub(crate) fn handles(method:&str)->bool { ["board.","conversations.","agents.","services.","review."].iter().any(|prefix|method.starts_with(prefix)) }
+pub(crate) fn handles(method:&str)->bool { ["jobs.","board.","conversations.","agents.","services.","review."].iter().any(|prefix|method.starts_with(prefix)) }
 fn fields(value:&Value,names:&[&str])->Result<(),String> {
     if value.as_object().is_none_or(|object|object.keys().any(|key|!names.contains(&key.as_str()))) {return Err("INVALID_INPUT: service input".into());}Ok(())
 }
@@ -100,6 +100,7 @@ pub(crate) async fn dispatch(state:&PlatformState,runtimes:&Runtimes,agents:&Age
         }
         if request.method=="services.close" {if runtime.services.transfer.as_ref().is_some_and(|(id,_)|Some(id.as_str())==input["id"].as_str()){runtime.services.transfer=None;}return Ok(Value::Null);}
         if runtime.services.busy {return Err("RESOURCE_BUSY: service operation pending".into());}
+        if request.method.starts_with("jobs."){return jobs::dispatch(state,runtime,&request.method,input);}
         match request.method.as_str() {
             "board.requestSelection"|"board.requestDelegation"|"conversations.handoff"|"agents.start"=>{let value=begin(&state,&agents,runtime,&scope,&request.method,input)?;return transfer(runtime,value);},
             "review.result"=>{

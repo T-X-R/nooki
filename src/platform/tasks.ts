@@ -14,8 +14,8 @@ export const taskRunner = createTaskRunner({
   read: async () => window.__TAURI_INTERNALS__
     ? invoke<TaskRecord[]>('tasks_read')
     : JSON.parse(localStorage.getItem(browserKey) ?? '[]'),
-  write: async (records) => {
-    if (window.__TAURI_INTERNALS__) await invoke('tasks_write', { records })
+  write: async (records, admission) => {
+    if (window.__TAURI_INTERNALS__) await invoke('tasks_write', { records, admission })
     else localStorage.setItem(browserKey, JSON.stringify(records))
   },
   resolve(capabilityId, job) {

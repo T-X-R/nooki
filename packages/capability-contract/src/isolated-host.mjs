@@ -235,6 +235,39 @@ export async function createIsolatedHost(call = request) {
       void read(); return stop
     },
   })
+  const jobOperation = async (method, input) => {
+    let result = await service(method, input)
+    const requestId = result.requestId
+    while (result.status === 'pending') {
+      await new Promise(resolve => setTimeout(resolve, 300))
+      result = await service('jobs.result', { requestId })
+    }
+    if (result.status === 'failed') throw new Error(result.error)
+    if (result.status !== 'completed' || !result.job) throw new Error('INVALID_RESULT: Job response')
+    return result.job
+  }
+  const jobs = Object.freeze({
+    start: (job, input, options) => jobOperation('jobs.start', { job, ...keyed(input, options) }),
+    get: id => service('jobs.get', { id }),
+    list: (query = {}) => service('jobs.list', query),
+    cancel: (id, attempt) => jobOperation('jobs.cancel', { id, attempt }),
+    retry: (id, attempt) => jobOperation('jobs.retry', { id, attempt }),
+    subscribe(id, listener, onError) {
+      let stopped = false, timer, previous
+      const stop = () => { stopped = true; clearTimeout(timer) }
+      const read = async () => {
+        try {
+          const job = await jobs.get(id)
+          if (stopped) return
+          const next = JSON.stringify(job)
+          if (next !== previous) { previous = next; listener(job) }
+          if (job.status !== 'running') { stop(); return }
+        } catch (error) { if (stopped) return; onError(error); stop(); return }
+        if (!stopped) timer = setTimeout(read, 1000)
+      }
+      void read(); return stop
+    },
+  })
   let artifactTransfers = Promise.resolve()
   let artifactReads = Promise.resolve()
   const artifacts = Object.freeze({
@@ -302,7 +335,7 @@ export async function createIsolatedHost(call = request) {
     },
   })
   const activity = Object.freeze({ write: async event => { await call('activity.write', JSON.parse(JSON.stringify(event))) }, list: (query = {}) => service('activity.list', query) })
-  return Object.freeze({ environment, storage, library, documents, activity, board, conversations, agents, services, media, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  return Object.freeze({ environment, storage, library, documents, activity, board, conversations, agents, services, jobs, media, artifacts, page, navigation, runtime: Object.freeze({ pageContext: () => call('page.context'), ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
 
 // Only the injected execution bootstrap calls this. Native state determines kind/input/parent.

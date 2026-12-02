@@ -18,7 +18,7 @@ fn checkpoints(state:&PlatformState,run:&Execution,key:&str,value:Option<&Value>
 fn bounded(value:&Value)->Result<(),String> {
     if serde_json::to_vec(value).map_err(|_|"INVALID_INPUT: expected JSON")?.len()>JSON_BYTES{return Err("RESOURCE_LIMIT: execution JSON exceeds 32 KiB".into());}Ok(())
 }
-fn validate(schema:Option<&Value>,value:&Value)->Result<(),String> {
+pub(super) fn validate(schema:Option<&Value>,value:&Value)->Result<(),String> {
     bounded(value)?;
     if let Some(schema)=schema {
         let validator=jsonschema::options().with_draft(jsonschema::Draft::Draft202012).offline().build(schema).map_err(|_|"INVALID_INPUT: execution schema")?;
@@ -73,6 +73,8 @@ pub async fn isolated_execution_open(view:tauri::Webview,app:tauri::AppHandle,id
     validate(declared.get("inputSchema"),&input)?;
     if let Some(parent)=&parent {
         let (task,attempt)=parent.rsplit_once(':').ok_or("INVALID_INPUT: Job attempt")?;
+        let stamp=jobs::context_stamp(&context,&crate::user_data::restored_id(state.data_dir())?)?;
+        if state.read_tasks()?.iter().any(|r|r["id"]==task&&!r["packageContext"].is_null()&&r["packageContext"]!=stamp){return Err("PERMISSION_DENIED: Job installation or restore scope changed".into());}
         if !state.read_tasks()?.iter().any(|r|r["id"]==task&&r["attempt"].as_u64()==attempt.parse::<u64>().ok()&&r["job"]==entry&&r["commandId"].as_str()==command.as_deref()&&r["input"]==input&&r["capabilityId"]==id&&r["capabilityVersion"]==version&&r["status"]=="running") {return Err("PERMISSION_DENIED: Job input or attempt changed".into());}
     }
     let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files:archive_files(bytes,&inspected.files)?,entry:declared["entry"].as_str().unwrap().into(),execution:Some(Execution{parent,effect:command_entry.and_then(|entry|entry["effect"].as_str()).map(str::to_owned),input,output:declared.get("outputSchema").cloned(),started:Instant::now(),result:None,step:None}),continuing:None,service_request:None,page:page::Page::default(),migration:None,artifact:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};

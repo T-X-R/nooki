@@ -1,0 +1,59 @@
+{
+  "formatVersion": 2,
+  "id": "example.job-notes",
+  "name": "Note bundles",
+  "description": "Collect selected Library notes in a background Job. Reopen, observe, cancel and retry retained work.",
+  "version": "1.0.0",
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.37.0",
+  "permissions": [
+    "documents.read-selected",
+    "documents.publish",
+    "storage"
+  ],
+  "requiredServices": [
+    "environment",
+    "library",
+    "documents",
+    "storage",
+    "jobs"
+  ],
+  "optionalServices": [],
+  "entries": {
+    "pages": {
+      "main": {
+        "entry": "main.js",
+        "styles": "style.css"
+      }
+    },
+    "jobs": {
+      "collect": {
+        "entry": "collect.js",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "title",
+            "documents",
+            "savedTo"
+          ]
+        }
+      }
+    }
+  },
+  "assets": {}
+}

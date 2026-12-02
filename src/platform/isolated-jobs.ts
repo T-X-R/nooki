@@ -1,0 +1,35 @@
+import { invoke } from '@tauri-apps/api/core'
+import { taskRunner } from './tasks.ts'
+
+type Request = { label: string; requestId: string; method: string; id: string; context: string; capabilityId: string; input: { job: string; input: unknown; attempt: number } }
+
+/** One Host-owned pump, independent of which package page is currently visible. */
+export function observeIsolatedJobs() {
+  if (!window.__TAURI_INTERNALS__) return () => {}
+  let stopped = false, busy = false
+  const poll = async () => {
+    if (busy || stopped) return
+    busy = true
+    try {
+      const requests = await invoke<Request[]>('isolated_jobs_pending')
+      for (const request of requests) {
+        if (stopped) break
+        const admission = { label: request.label, requestId: request.requestId }
+        let error: string | undefined
+        try {
+          await invoke('isolated_jobs_admit', admission)
+          if (request.method === 'jobs.start') await taskRunner.start(request.capabilityId, request.input.job, request.input.input, undefined, { id: request.id, context: request.context, admission })
+          else if (request.method === 'jobs.retry') await taskRunner.retry(request.id, request.input.attempt, admission)
+          // Cancellation accepted by native admission finishes even if its page closes.
+          else if (request.method === 'jobs.cancel') await taskRunner.cancel(request.id, request.input.attempt)
+          else throw new Error('Unsupported Job request')
+        } catch (cause) { error = cause instanceof Error ? cause.message : String(cause) }
+        await invoke('isolated_jobs_complete', { ...admission, error }).catch(() => {})
+      }
+    } catch (error) { if (!stopped) console.error('Package Job requests unavailable', error) }
+    finally { busy = false }
+  }
+  const timer = setInterval(() => { void poll() }, 300)
+  void poll()
+  return () => { stopped = true; clearInterval(timer) }
+}

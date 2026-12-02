@@ -4,12 +4,42 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.36.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.37.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, scoped task creation/read/draft-edit/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
 on the qualified macOS runtime. Document grant listing and package-scoped activity are available since 0.34.0;
 broader installed and lifecycle acceptance is deferred to the final consolidated pass.
+
+### Page-managed Jobs (0.37.0)
+
+Declare `jobs` in required services and use `host.jobs.start(job, input, { idempotencyKey })`
+from a package page. The Host validates the declared Job and its input schema, binds the
+request to the current installation/restore context, and records it through the existing
+task runner before executing code. Reuse the exact key/input after a lost reply; it returns
+the retained execution rather than starting it again. Input and Job result each have a 32 KiB
+JSON limit. Effectful Host calls inside the Job still require their ordinary permissions and
+Host reviews. Job management does not grant document, task-board or Agent access.
+
+`list({ limit?, after? })` returns owned execution history (1–100, default 25); `get(id)`
+returns progress, attempt and retained result/error without internal checkpoints. `subscribe`
+polls current snapshots, delivers changed values and stops at a terminal state; after reconnect
+fetch a fresh snapshot. This is snapshot observation, not an ordered event replay API.
+Closing a page unsubscribes by destroying its runtime; accepted Jobs continue independently.
+
+`cancel(id, attempt)` targets only the observed attempt. `retry(id, attempt)` explicitly
+restarts a failed, cancelled or interrupted Job, reusing completed checkpoints. Repeating that
+retry cannot create a third attempt. Do not change input or automatically retry uncertain work.
+An app restart leaves Jobs interrupted unless their existing Host adapter supports recovery.
+Installation generation changes and restores retain history but set `controllable: false` for
+older page-created Jobs. Command-started Jobs are observable here; their controls remain in the
+Host execution UI. Execution/service contexts cannot call this page-management surface: nested
+Jobs with inherited authority and cancellation parentage remain pending under R02.
+
+See [Note bundles](../../examples/isolated-job-notes/README.md) for an installable page that
+collects approved Library notes, stores the pending request, observes work after reopening and
+offers explicit cancellation/retry. A rejected or stale pending request can be discarded only
+through the example's explicit action after checking history; this does not cancel accepted work.
 
 The canonical types include the current document references, selected snapshots, publications and
 conversation attachment inputs and reviewed chat handoff. Reviewed observable Agent runs are available through the bindings below. `ai.invoke` is the existing model gateway, not an agent-run handle.

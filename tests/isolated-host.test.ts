@@ -87,3 +87,25 @@ test('isolated publication never replays an uncertain commit and releases failed
   assert.equal(calls.filter(value => value === 'documents.publishCommit').length, 1)
   assert.equal(calls.at(-1), 'documents.publishAbort')
 })
+
+test('page Job SDK retains exact start/retry identity and observes terminal snapshots', async () => {
+  const calls: any[] = []; let bytes = Buffer.alloc(0), started = false
+  const job = { id: 'job', attempt: 2, status: 'completed', result: { saved: true } }
+  const host = await createIsolatedHost(async (method: string, input: any) => {
+    calls.push({ method, input })
+    if (method === 'environment.get') return { language: 'en', theme: 'light' }
+    if (method === 'services.read') return { hex: bytes.subarray(input.offset, input.offset + 16384).toString('hex') }
+    if (method === 'services.close') return null
+    let value: unknown
+    if (method === 'jobs.start') { assert.equal(input.key, 'original'); assert.equal(input.job, 'collect'); started = true; value = { status: 'pending', requestId: 'request' } }
+    else if (method === 'jobs.result') { assert.equal(input.requestId, 'request'); value = { status: 'completed', job } }
+    else if (method === 'jobs.retry') { assert.deepEqual(input, { id: 'job', attempt: 1 }); value = { status: 'completed', job } }
+    else if (method === 'jobs.get') value = job
+    else throw new Error(method)
+    bytes = Buffer.from(JSON.stringify(value)); return { id: 'transfer', bytes: bytes.length }
+  })
+  assert.equal((await host.jobs.start('collect', { title: 'Notes' }, { idempotencyKey: 'original' })).id, 'job')
+  assert.equal(started, true); assert.equal((await host.jobs.retry('job', 1)).attempt, 2)
+  const observed = await new Promise(resolve => host.jobs.subscribe('job', resolve, assert.fail))
+  assert.deepEqual(observed, job); assert.equal(calls.filter(c => c.method === 'jobs.start').length, 1)
+})

@@ -545,8 +545,8 @@ fn tasks_read(state: tauri::State<'_, PlatformState>) -> Result<Vec<serde_json::
 }
 
 #[tauri::command]
-fn tasks_write(records: Vec<serde_json::Value>, state: tauri::State<'_, PlatformState>) -> Result<(), String> {
-  state.write_tasks(&records)
+fn tasks_write(records: Vec<serde_json::Value>, admission: Option<isolated_runtime::jobs::Admission>, state: tauri::State<'_, PlatformState>, runtimes: tauri::State<'_, isolated_runtime::Runtimes>) -> Result<(), String> {
+  if let Some(admission)=admission {isolated_runtime::jobs::write(&state,&runtimes,&admission,&records)} else {state.write_tasks(&records)}
 }
 
 #[tauri::command]
@@ -821,6 +821,7 @@ pub fn run() {
       user_data::user_data_export, user_data::user_data_restore, user_data::user_data_restored_id, user_data::library_export_markdown, user_data::conversation_export_document,
       tasks_read,
       tasks_write,
+      isolated_runtime::jobs::isolated_jobs_pending, isolated_runtime::jobs::isolated_jobs_complete, isolated_runtime::jobs::isolated_jobs_admit,
       task_board_read, task_board_write, task_board_command, task_board_choose_directory,
       capability_board_create,
       capability_board_begin, capability_board_release,

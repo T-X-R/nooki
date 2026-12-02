@@ -9,6 +9,7 @@ pub mod page;
 pub mod library;
 pub mod services;
 pub mod execution;
+pub mod jobs;
 pub mod continuing;
 #[cfg(target_os="macos")] mod macos;
 use crate::{capability_runtime::{PlatformState,CapabilityPermission},capability_authority::InvocationContext};

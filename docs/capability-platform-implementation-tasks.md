@@ -24,6 +24,47 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Page-managed background Jobs — 0.37.0 development/core tests (R02):**
+The Note bundles page starts a declared Job, selects Library notes through the existing Host
+picker, collects approved snapshots and publishes a retained copy. It lists execution history,
+observes progress/results after reopening, cancels the observed attempt and explicitly retries
+stopped work using completed checkpoints. Pending start/cancel/retry intent is stored before
+submission; retrying a lost start reply reuses the same Job, and retrying an old attempt does not
+create an extra attempt. A user can explicitly discard a stale request after checking history.
+
+The isolated SDK adds `jobs.start/get/list/subscribe/cancel/retry`. A main-view pump connects native
+requests to the existing task runner; there is no second execution engine or durable queue. Native
+admission validates declared entry/schema, installation/restore identity and exact write intent
+under the existing task-data and authority fences. Creation/retry commits before execution. An
+accepted cancellation finishes if the requesting page closes. Closing a page never cancels accepted
+Jobs. Old-generation history stays readable but cannot be controlled through the page API. Internal
+checkpoints are excluded from snapshots. Other package Jobs are inaccessible.
+
+Core evidence: the native flow covers declared/schema-valid starts, exact persistence/replay,
+foreign reads, reopen, retry attempts and lifecycle revocation. All 12 task-runner tests pass,
+including stable identity after restart and denied admission before execution. Eight SDK/packer
+checks and TypeScript pass. The actual example page, Job code and task runner pass a browser flow
+with synthetic Host data for lost-reply/reopen, failed publication followed by checkpoint reuse,
+retained results and cancellation without late publication. This is not installed-app acceptance.
+
+Contract 0.32.0 / kit 0.35.0 include the API, documentation and example. The exported kit independently
+checks and packs Note bundles outside the checkout using local dependencies. ZIP:
+`docs/local/isolated-job-notes/example.job-notes-1.0.0.capability.zip`.
+Logs: `/tmp/nooki-jobs-{native,runner,sdk-kit,types,ui,export,pack}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep signature verification pass
+for installed Nooki 0.37.0 (699.24 MiB; native release compilation 1m 01s). Installed executable
+SHA-256: `485ad7b4dee2305893ef498313782b190604bad1aaff0bc295903ab3c93ee370`.
+Installation re-signs the binary; comparison confirms only its signing payload and signature-size
+fields differ from the build. Logs: `/tmp/nooki-jobs-desktop-{build,install}.log` and
+`/tmp/nooki-jobs-installed-identity.log`.
+
+R02 remains open for conversation creation/continuation and execution-context Jobs with inherited
+authority/cancellation parentage. The page API deliberately rejects execution/service callers;
+command-started Jobs remain controlled in the Host UI. Snapshot polling is supported; ordered event
+replay is not claimed. Installed multi-package/lifecycle/restore and real Codex acceptance remain in
+the consolidated final pass. No package was installed in a personal profile.
+
 **Scoped task viewing and draft editing — 0.36.0 development/core tests (R02):**
 Isolated packages can list/read their own tasks and exact, current task revisions explicitly selected
 by the user. Separate `board.read` and `board.update` permissions cover summary access and draft

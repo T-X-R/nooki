@@ -15,6 +15,7 @@ import { getCapabilityModule, getInstalledCapabilityPackagesWithState } from '..
 import { libraryOrganization } from '../platform/document-library.ts'
 import { emptyOrganization, type Organization } from '../platform/library-store.ts'
 import { taskRunner } from '../platform/tasks.ts'
+import { observeIsolatedJobs } from '../platform/isolated-jobs.ts'
 import i18n from '../shared/i18n.ts'
 import { CONVERSATION_OWNER, LEGACY_REVIEW } from '../features/conversation/conversation-model.ts'
 import { ConversationPage } from '../features/conversation/ConversationPage.tsx'
@@ -132,6 +133,7 @@ function App() {
     void refreshCapabilities()
     void capabilityBrokerClient.connect().catch(() => showNotice(t('capabilitiesLoadFailed')))
   }, [])
+  useEffect(observeIsolatedJobs, [])
 
   useEffect(() => {
     if (view === 'capability' && (!activeCapabilityId || !getCapabilityModule(activeCapabilityId))) {

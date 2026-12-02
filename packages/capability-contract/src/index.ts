@@ -47,6 +47,8 @@ export type TaskRecord = Readonly<{
   // Missing ownerKind denotes a legacy Capability task. Existing wire names remain compatible.
   ownerKind?: 'platform'
   scope?: string
+  /** Native installation/restore binding for page-started Jobs; not package supplied. */
+  packageContext?: string
   id: string
   capabilityId: string
   capabilityVersion: string
@@ -398,6 +400,16 @@ export type CapabilityMedia = {
   release(handle: string): Promise<void>
 }
 export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'conversations' | 'agents'> & {
+  /** Page-facing management of this package's finite Jobs. Closing the page does not stop accepted work. */
+  jobs: {
+    start(job: string, input: unknown, options: IdempotencyOptions): Promise<PackageJob>
+    get(id: string): Promise<PackageJob>
+    list(query?: { limit?: number; after?: string }): Promise<{ items: PackageJob[]; nextCursor: string | null }>
+    cancel(id: string, attempt: number): Promise<PackageJob>
+    /** Exact retry of the observed attempt; a lost reply cannot create an additional attempt. */
+    retry(id: string, attempt: number): Promise<PackageJob>
+    subscribe(id: string, listener: (job: PackageJob) => void, onError: (error: Error) => void): () => void
+  }
   board: Omit<CapabilityHost['board'], 'requestSelection'> & {
     requestSelection(request: IsolatedBoardSelectionRequest): Promise<BoardSelectionResult>
     list(query?: { limit?: number; after?: string }): Promise<{ items: BoardTaskSnapshot[]; nextCursor: string | null }>
@@ -421,6 +433,7 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
     open(reference: DocumentReference): Promise<void>
   }
 }
+export type PackageJob = Pick<TaskRecord, 'id' | 'job' | 'capabilityVersion' | 'input' | 'status' | 'stage' | 'attempt' | 'result' | 'error' | 'createdAt' | 'updatedAt'> & { controllable: boolean }
 export type IsolatedPage = {
   mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown>; contextKey: string; resources: { artifactGrant?: ArtifactGrant; documentGrant?: DocumentGrant } }): void | Promise<void>
 }
