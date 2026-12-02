@@ -24,6 +24,39 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Developer trial workspace and selected-package reload — 0.35.0 development/core tests (T02):**
+Developer center now includes Trial and diagnostics. The ordinary workspace launches an independent
+Nooki test process with separate native data, WebKit store and tool homes, without inherited login
+or environment. A live child is not launched twice; its status is checked from the process handle.
+Within the same parent session a closed trial reuses its directory. Restarting the parent creates a
+new trial; old data and desktop.log remain available. Failed child exit is shown after status refresh.
+The test window visibly identifies itself in the titlebar.
+
+In the test workspace, Inspect and install ZIP opens the existing source/version/permission review;
+no separate installer or approval shortcut is introduced. Developers can select one enabled isolated
+package and explicitly reload its installed version. The existing lifecycle path cancels that
+package's Jobs, renews its generation, invalidates clients and stops its runtimes. Saved data remains;
+shared inputs require fresh selection and work never restarts automatically. Other package identities
+are unchanged. Repack edited source and install an update to change code; reload is not file watching.
+Diagnostics copy versions, profile paths, runtime support and process status without content or
+credentials, and explicitly do not claim a verified real-Agent result. Browser preview cannot trial
+install. Kit 0.33.0 and the in-app development guide explain the complete workflow.
+
+Focused native checks pass for separate profile/store routing, actual child environment and scoped
+lifecycle invalidation. The real developer panel passes a browser flow with synthetic IPC covering
+launch/status, install routing, confirmation-gated reload of only one package, reopen routing,
+diagnostics and a visible reload failure. The first UI fixture omitted the existing tasks-write IPC;
+the fixture was corrected without changing the lifecycle implementation. Four kit/profile checks and
+TypeScript pass. Logs: `/tmp/nooki-trial-{core,scope,ui,kit,types}.log`.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep code-signature verification pass for installed Nooki 0.35.0. Native release compilation: 53.28s; bundle: 699.07 MiB. Installed executable SHA-256: `e2b4355dcf8e04fbe695fe5c1097264a67228744df2095ae3b0d9a4f45d90543`.
+Build/install logs: `/tmp/nooki-trial-desktop-{build,install}.log`.
+
+T02 development/core delivery is complete. Installed multi-window trial/update/recovery walkthroughs,
+clean second-user development, compatibility and real Codex outcomes remain in consolidated final
+acceptance. T01 kit consistency and T03 conformance work remain open; this increment does not claim
+those tasks complete or install a test package into a personal profile.
+
 **Approved document reuse and retained activity — 0.34.0 development/core tests (R02):**
 Library notes 1.1.0 can import a previously approved, unrevoked snapshot, edit and publish a copy,
 show its recent publication facts and reopen the retained result. The isolated SDK now exposes
@@ -2359,7 +2392,9 @@ local user edits to installed Skills remain preserved through upgrade/recovery.
 `tests/developer-kit.test.ts`, `src-tauri/tests/developer_integration_test.rs`.
 **Verification:** V-K, all reference package checks and existing integration conflict/recovery tests.
 
-### [ ] T02 — Improve trial installation and package-specific reload
+### [x] T02 — Improve trial installation and package-specific reload
+
+**Development/core delivery complete; final installed acceptance deferred:** see the 0.35.0 entry above.
 
 **Depends on:** T01. **Size:** M.
 **Deliver:** Developer controls over the existing isolated-profile workflow: inspect/trial install,

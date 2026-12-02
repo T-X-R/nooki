@@ -183,3 +183,24 @@ Keep declared `dataVersion` aligned with stored schema; use Host migrations for 
 The separate `assets/isolated-runtime-fixture` packages the deliberate loop/DOM probes for synthetic
 profiles. Never include those test entries in the ordinary game or treat their own status as Host
 isolation evidence. The Host owns termination and private-data retention on uninstall.
+
+
+## Trial installation and diagnostics
+
+On Nooki 0.35.0+, open Developer center → Trial and diagnostics → Open a new test workspace.
+The Host launches a separate profile without copying personal data or login. Use its Nooki — Test
+Profile window to inspect a ZIP, review source/version/permissions, and approve installation through
+the ordinary installer. Failed updates retain the last valid package. Repack changed source before
+installing an update: Reload uses the installed bytes, not files in your project directory.
+
+In that test workspace, choose one enabled isolated package and explicitly confirm reload. It stops
+that package's pages, Jobs and services, renews its installation authority and retains saved private
+and shared data. Select shared inputs again; jobs/services never restart automatically. Other
+packages are unchanged. Open the package again to continue. This is not live source watching.
+
+Copy diagnostics to report platform/kit/package versions, profile paths and runtime availability.
+It contains no document contents or credentials and does not claim a real Agent run passed.
+Browser preview is simulated; desktop Host checks and authenticated Codex results are separate.
+Within one main-app session a closed trial can be reopened. A main-app restart creates another
+profile; old trial directories and their desktop.log remain for inspection. No automatic profile
+cleanup or overwrite of a developer's locally edited Skill is performed.

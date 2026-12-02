@@ -49,6 +49,7 @@ pub mod package_v2;
 pub mod isolated_runtime;
 pub mod task_execution;
 pub mod developer_integration;
+mod developer_trial;
 pub mod skill_pool;
 pub mod capability_bridge;
 pub mod capability_mcp;
@@ -750,6 +751,7 @@ pub fn run() {
       }
       app.manage(task_execution::TaskExecutions::default());
       app.manage(developer_integration::DeveloperIntegration::from_environment().map_err(std::io::Error::other)?);
+      app.manage(developer_trial::DeveloperTrial::default());
       app.manage(skill_pool::SkillPool::from_environment(app.path().app_data_dir()?).map_err(std::io::Error::other)?);
       desktop_pet::initialize(app.handle(), app.path().app_data_dir()?).map_err(std::io::Error::other)?;
       for window in &app.config().app.windows {
@@ -787,6 +789,7 @@ pub fn run() {
       desktop_pet::desktop_pet_preferences, desktop_pet::desktop_pet_set_enabled, desktop_pet::desktop_pet_appearance,
       desktop_pet::desktop_pet_ready, desktop_pet::desktop_pet_snapshot, desktop_pet::desktop_pet_expand, desktop_pet::desktop_pet_save_position,
       desktop_pet::desktop_pet_open_conversation, desktop_pet::desktop_pet_navigation, desktop_pet::desktop_pet_navigation_ack,
+      developer_trial::developer_trial_status, developer_trial::developer_trial_launch,
       developer_integration::developer_integration,
       developer_integration::developer_integration_install,
       developer_integration::developer_kit_export,
