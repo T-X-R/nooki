@@ -195,22 +195,30 @@ export async function inspectCapabilityArchive(file: File): Promise<{ bytes: num
   if (!isDesktopHost()) throw new Error('独立能力包安装需要桌面版 Nooki / Desktop Nooki required')
   if (file.size > 32 * 1024 * 1024) throw new Error('能力包不能超过 32 MiB / Package exceeds 32 MiB')
   const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
-  const payload = await invoke<PackageInspection>('capability_package_inspect', { bytes })
-  return { bytes, payload, expectedVersion: runtimeInstalled.get(payload.manifest.id)?.manifest.version ?? null }
+  const payload = await invoke<PackageInspection>('capability_package_inspect', { bytes, sourceLabel: file.name })
+  return { bytes, payload, expectedVersion: payload.sourceReview?.expectedVersion ?? null }
 }
 
-export async function installCapabilityArchive(candidate: Awaited<ReturnType<typeof inspectCapabilityArchive>>): Promise<void> {
+export async function installCapabilityArchive(candidate: Awaited<ReturnType<typeof inspectCapabilityArchive>>, allowReplacement = false): Promise<void> {
   const { payload, bytes, expectedVersion } = candidate
+  const review = payload.sourceReview
+  if (!review) throw new Error('Inspect the package again before installation')
+  const consent = { reviewId: review.id, sourceLabel: review.source.sourceLabel, grantPermissions: true, allowReplacement }
+  // Validate the exact review before stopping work or importing legacy executable code.
+  await invoke('capability_package_authorize', { bytes, consent })
   if (isIsolatedArchive(payload)) {
     if (!payload.activationAvailable) throw new Error(payload.activationReason)
-    await invoke<InstalledCapability>('capability_package_install', { bytes, expectedVersion })
+    await taskRunner.withCapabilityStopped(payload.manifest.id, async () => {
+      await invoke<InstalledCapability>('capability_package_install', { bytes, expectedVersion, consent })
+      await invalidateCapabilityClients(payload.manifest.id)
+    })
     await getInstalledCapabilityPackagesWithState()
     return
   }
   await taskRunner.withCapabilityStopped(payload.manifest.id, async () => {
     // Validate executable exports before changing the durable registry pointer.
     const module = await loadPackageModule(payload)
-    const installed = await invoke<InstalledCapability>('capability_package_install', { bytes, expectedVersion })
+    const installed = await invoke<InstalledCapability>('capability_package_install', { bytes, expectedVersion, consent })
     await invalidateCapabilityClients(payload.manifest.id)
     externalModules.set(payload.manifest.id, module)
     runtimeInstalled.set(payload.manifest.id, installed)

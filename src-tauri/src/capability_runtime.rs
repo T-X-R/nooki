@@ -7,6 +7,10 @@ use std::{
   sync::RwLock,
 };
 
+#[path = "package_source.rs"]
+mod source;
+pub use source::{ApprovedSource, PackageSourceReview, PackageInstallConsent};
+
 const SETTINGS_FILE: &str = "platform-settings.json";
 const REGISTRY_FILE: &str = "capability-registry.json";
 const INSTALLED_CAPABILITIES_DIR: &str = "installed-capabilities";
@@ -96,6 +100,8 @@ struct CapabilityRegistry {
   capabilities: Vec<InstalledCapability>,
   #[serde(default)]
   generations: BTreeMap<String, String>,
+  #[serde(default)]
+  sources: BTreeMap<String, ApprovedSource>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -381,8 +387,13 @@ impl PlatformState {
   }
 
   pub fn activate_package(&self, package: crate::package_installer::PackagePayload, expected_version: Option<String>, rollback: bool) -> Result<InstalledCapability, String> {
+    self.activate_package_inner(package, expected_version, rollback, None)
+  }
+
+  fn activate_package_inner(&self, package: crate::package_installer::PackagePayload, expected_version: Option<String>, rollback: bool, consent: Option<(&[u8], &PackageInstallConsent)>) -> Result<InstalledCapability, String> {
     validate_manifest(&package.manifest)?;
     let mut registry = self.registry.write().map_err(|_| "能力注册表暂时不可用")?;
+    let source = consent.map(|(bytes, consent)| self.approved_source(&registry, bytes, consent)).transpose()?;
     let previous = registry.capabilities.iter().find(|item| item.manifest.id == package.manifest.id);
     if previous.map(|item| &item.manifest.version) != expected_version.as_ref() {
       return Err("能力版本已改变，请重新检查安装包".into());
@@ -413,6 +424,7 @@ impl PlatformState {
       persist_json(&path, &package)?;
     }
     let mut next = registry.clone();
+    if let Some(source) = source { next.sources.insert(package.manifest.id.clone(), source); }
     next.capabilities.retain(|item| item.manifest.id != package.manifest.id);
     next.capabilities.push(installed.clone());
     self.commit_registry(&mut registry, next, &installed.manifest.id)?;
@@ -420,6 +432,10 @@ impl PlatformState {
   }
 
   pub fn activate_archive(&self, bytes: &[u8], expected: Option<String>) -> Result<InstalledCapability, String> {
+    self.activate_archive_inner(bytes, expected, None)
+  }
+
+  fn activate_archive_inner(&self, bytes: &[u8], expected: Option<String>, consent: Option<&PackageInstallConsent>) -> Result<InstalledCapability, String> {
     let inspection = crate::package_v2::inspect(bytes)?;
     let mut display = inspection.manifest.clone();
     let entries = display["entries"].as_object().unwrap().keys().map(|kind| match kind.as_str() {
@@ -429,8 +445,16 @@ impl PlatformState {
     let manifest: CapabilityManifest = serde_json::from_value(display).map_err(|_| "INVALID_INPUT: invalid archive metadata")?;
     validate_manifest(&manifest)?;
     let mut registry = self.registry.write().map_err(|_| "RESOURCE_UNAVAILABLE: registry")?;
-    if expected.is_some() || registry.capabilities.iter().any(|item| item.manifest.id == manifest.id) {
-      return Err("UNSUPPORTED_SERVICE: format-2 updates require the transactional updater".into());
+    let source = consent.map(|consent| self.approved_source(&registry, bytes, consent)).transpose()?;
+    let previous = registry.capabilities.iter().find(|item| item.manifest.id == manifest.id);
+    if previous.map(|item| &item.manifest.version) != expected.as_ref() {
+      return Err("CONFLICT: package version changed; inspect the ZIP again".into());
+    }
+    if let Some(previous) = previous {
+      if consent.is_none() { return Err("PERMISSION_DENIED: update requires source review".into()); }
+      if semver::Version::parse(&manifest.version).map_err(|e| e.to_string())? <= semver::Version::parse(&previous.manifest.version).map_err(|e| e.to_string())? {
+        return Err("CONFLICT: update version must be newer".into());
+      }
     }
     let path = self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(&manifest.id).join(format!("{}.capability.zip", manifest.version));
     fs::create_dir_all(path.parent().unwrap()).map_err(|e|e.to_string())?;
@@ -445,8 +469,11 @@ impl PlatformState {
       fs::File::open(path.parent().unwrap()).and_then(|dir|dir.sync_all()).map_err(|e|e.to_string())?;
     }
     let installed = InstalledCapability { package_version:Some(manifest.version.clone()), manifest,
-      enabled:true, previous_package_version:None, archive:Some(serde_json::json!({"formatVersion":2,"manifest":inspection.manifest,"archiveSha256":inspection.archive_sha256})) };
-    let mut next = registry.clone(); next.capabilities.push(installed.clone());
+      enabled:previous.map(|item| item.enabled).unwrap_or(true), previous_package_version:None, archive:Some(serde_json::json!({"formatVersion":2,"manifest":inspection.manifest,"archiveSha256":inspection.archive_sha256})) };
+    let mut next = registry.clone();
+    if let Some(source) = source { next.sources.insert(installed.manifest.id.clone(), source); }
+    next.capabilities.retain(|item| item.manifest.id != installed.manifest.id);
+    next.capabilities.push(installed.clone());
     self.commit_registry(&mut registry, next, &installed.manifest.id)?;
     Ok(installed)
   }

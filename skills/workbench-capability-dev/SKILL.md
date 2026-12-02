@@ -102,3 +102,10 @@ or on restart. The journal restores only stopped/interrupted history, not execut
 The music kit asset includes an original audio generator, not a UTF-8 conversion of binary media.
 Run `node create-demo-audio.mjs` before check/pack to create `assets/calm.wav`. Local-file selection
 and pause/resume are not implemented by this packaged-audio example yet.
+
+For local ZIP updates on Nooki 0.25.0+, keep `dataVersion` unchanged only when existing private data
+remains compatible. The Host separately reviews source replacement, retained-data access and grants;
+a package ID or version does not establish publisher identity. Changed ZIP bytes require renewed
+manual source approval. Incompatible/unknown retained schemas and format changes require the later
+migration flow and currently fail without replacing the old installation. Do not work around this by
+renaming a package to claim its retained data or calling native installer commands.

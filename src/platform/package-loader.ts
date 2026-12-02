@@ -3,11 +3,13 @@ import * as JSXRuntime from 'react/jsx-runtime'
 import type { ArchiveManifestV2, CapabilityManifest, CapabilityModule } from '../../packages/capability-contract/src/index.ts'
 
 export type PackagePayload = { manifest: CapabilityManifest; entry: string; styles: string }
-export type PackageInspection = PackagePayload | {
+export type ApprovedPackageSource = { sourceLabel: string; payloadSha256: string; version: string; formatVersion: number; dataVersion: number | null }
+export type PackageSourceReview = { id: string; source: ApprovedPackageSource; previousSource: ApprovedPackageSource | null; expectedVersion: string | null; requiresReplacement: boolean; retainedData: boolean; compatibilityError: string | null }
+export type PackageInspection = (PackagePayload | {
   formatVersion: 2; manifest: ArchiveManifestV2; archiveSha256: string; expandedBytes: number
   files: { path: string; mediaType: string; bytes: number; sha256: string }[]
   activationAvailable: boolean; activationReason: string
-}
+}) & { sourceReview: PackageSourceReview }
 export function isIsolatedArchive(value: PackageInspection): value is Extract<PackageInspection, { formatVersion: 2 }> {
   return 'formatVersion' in value && value.formatVersion === 2
 }

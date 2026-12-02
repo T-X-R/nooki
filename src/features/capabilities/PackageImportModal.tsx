@@ -11,10 +11,11 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [trusted, setTrusted] = useState(false)
+  const [replacementApproved, setReplacementApproved] = useState(false)
   const [fileInfo, setFileInfo] = useState<{ name: string; size: number } | null>(null)
   const inspect = async (file: File) => {
     const current = ++selection.current
-    setBusy(true); setError(null); setCandidate(null); setTrusted(false)
+    setBusy(true); setError(null); setCandidate(null); setTrusted(false); setReplacementApproved(false)
     setFileInfo({ name: file.name, size: file.size })
     try {
       const next = await inspectCapabilityArchive(file)
@@ -23,15 +24,17 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
     finally { if (current === selection.current) setBusy(false) }
   }
   const install = async () => {
-    if (!candidate || !trusted) return
+    if (!candidate || !trusted || candidate.payload.sourceReview?.requiresReplacement && !replacementApproved || candidate.payload.sourceReview?.compatibilityError) return
     setBusy(true); setError(null)
-    try { await installCapabilityArchive(candidate); await onInstalled(); onClose() }
+    try { await installCapabilityArchive(candidate, replacementApproved); await onInstalled(); onClose() }
     catch (reason) { setError(String(reason)) }
     finally { setBusy(false) }
   }
   const previous = candidate && getRuntimeInstalledCapability(candidate.payload.manifest.id)
   const addedPermissions = candidate?.payload.manifest.permissions.filter((permission) => !previous?.manifest.permissions.includes(permission)) ?? []
   const isolated = candidate && isIsolatedArchive(candidate.payload) ? candidate.payload : null
+  const sourceReview = candidate?.payload.sourceReview
+  const previousVersion = sourceReview?.expectedVersion ?? previous?.manifest.version
   const manifest = candidate?.payload.manifest
   const name = manifest?.locales?.[language]?.name ?? manifest?.name
   const description = manifest?.locales?.[language]?.description ?? manifest?.description
@@ -61,18 +64,27 @@ export function PackageImportModal({ language, onClose, onInstalled }: { languag
         <section className="package-summary">
           <div className="package-summary-heading"><span className="package-summary-icon"><CubeIcon /></span><div><div className="package-summary-name"><h3>{name}</h3><span>v{manifest.version}</span></div><code>{manifest.id}</code></div></div>
           {description && <p className="package-summary-description">{description}</p>}
-          {previous && <p className="package-update">{zh ? '版本更新' : 'Version update'}<span>{previous.manifest.version} → {manifest.version}</span></p>}
+          {previousVersion && <p className="package-update">{zh ? '版本更新' : 'Version update'}<span>{previousVersion} → {manifest.version}</span></p>}
           <button className="package-file" disabled={busy} onClick={() => input.current?.click()}><FileIcon /><span><strong>{fileInfo?.name}</strong><small>{fileSize}</small></span><span className="package-file-change">{zh ? '更换文件' : 'Change file'}</span></button>
         </section>
         <section className="package-permissions" aria-labelledby="package-permissions-title">
           <h3 id="package-permissions-title">{zh ? '请求的权限' : 'Requested permissions'}<span>{manifest.permissions.length}</span></h3>
           {manifest.permissions.length ? <ul>{manifest.permissions.map(permission => <li key={permission}><span>{permissionNames[permission]}</span>{previous && addedPermissions.includes(permission) && <small>{zh ? '新增' : 'New'}</small>}</li>)}</ul> : <p className="package-no-permissions"><CheckCircledIcon />{zh ? '此能力未请求额外权限' : 'This capability requests no additional permissions'}</p>}
         </section>
-        {isolated && <section className="package-permissions"><h3>{zh ? '包信息' : 'Package information'}</h3><p>{zh ? '格式' : 'Format'} 2 · Host API {isolated.manifest.hostApi} · {zh ? '数据版本' : 'Data version'} {isolated.manifest.dataVersion}</p><p>{Object.entries(isolated.manifest.entries).map(([kind, entries]) => `${kind}: ${Object.keys(entries ?? {}).join(', ')}`).join(' · ')}</p><p>{isolated.files.length} {zh ? '个文件，解压后' : 'files, expanded'} {(isolated.expandedBytes / 1024).toFixed(1)} KiB</p><p role="status">{isolated.activationAvailable ? (zh ? '安装后在独立页面运行，可随时停止。此版本支持环境信息和包内数据；其他 Host 服务仍待接通。' : 'Runs in an independently stoppable page. Environment and private storage are available; other Host services are pending.') : zh ? '当前系统无法运行此新格式能力包。静态检查未执行包代码。' : isolated.activationReason}</p></section>}
+        {isolated && <section className="package-permissions"><h3>{zh ? '包信息' : 'Package information'}</h3><p>{zh ? '格式' : 'Format'} 2 · Host API {isolated.manifest.hostApi} · {zh ? '数据版本' : 'Data version'} {isolated.manifest.dataVersion}</p><p>{Object.entries(isolated.manifest.entries).map(([kind, entries]) => `${kind}: ${Object.keys(entries ?? {}).join(', ')}`).join(' · ')}</p><p>{isolated.files.length} {zh ? '个文件，解压后' : 'files, expanded'} {(isolated.expandedBytes / 1024).toFixed(1)} KiB</p><p role="status">{isolated.activationAvailable ? (zh ? '安装后在独立运行环境中使用声明的入口和 Host 服务，可随时停止。' : 'Runs declared entries and Host services in an independently stoppable runtime.') : zh ? '当前系统无法运行此新格式能力包。静态检查未执行包代码。' : isolated.activationReason}</p></section>}
+        {sourceReview && <section className="package-permissions">
+          <h3>{zh ? '来源与保留数据' : 'Source and retained data'}</h3>
+          <p>{zh ? '本地文件由你手动批准；尚未验证发布者签名。' : 'You approve this local file manually; its publisher signature is not verified.'}</p>
+          {sourceReview.previousSource && <p>{zh ? '上次批准' : 'Previously approved'}: {sourceReview.previousSource.sourceLabel} · v{sourceReview.previousSource.version}</p>}
+          <p>{sourceReview.requiresReplacement ? (zh ? '相同的包 ID 或更高版本不能证明来源相同。请明确决定是否让此文件接替原包并使用保留数据。' : 'A matching ID or higher version does not prove the same source. Decide whether this file may replace the package and use retained data.') : sourceReview.previousSource ? (zh ? '文件内容与上次批准的 ZIP 完全相同。' : 'The ZIP bytes match the previously approved file.') : (zh ? '首次批准此文件。' : 'First approval of this file.')}</p>
+          <details><summary>{zh ? '查看文件摘要' : 'View file digest'}</summary><code style={{ overflowWrap: 'anywhere' }}>{sourceReview.source.payloadSha256}</code></details>
+          {sourceReview.compatibilityError && <p role="alert">{zh ? '数据格式不兼容或无法确认。需要先完成数据迁移；原包和数据不会被替换。' : 'The retained data schema is incompatible or unknown. Private-data migration is required; the existing package and data will remain unchanged.'}</p>}
+          {sourceReview.requiresReplacement && !sourceReview.compatibilityError && <div className="package-consent"><label><input type="checkbox" checked={replacementApproved} onChange={event => setReplacementApproved(event.target.checked)} disabled={busy} /><span>{zh ? '我批准此文件接替原包，并访问此包 ID 下的保留数据' : 'I approve this file replacing the package and accessing retained data for this package ID'}</span></label></div>}
+        </section>}
         {(!isolated || isolated.activationAvailable) && <div className="package-consent"><label><input type="checkbox" checked={trusted} onChange={event => setTrusted(event.target.checked)} disabled={busy} /><span>{zh ? '我信任此包的来源，并同意授予上述权限' : 'I trust this source and agree to grant the permissions above'}</span></label>{!isolated && <p>{zh ? '能力包与 Nooki 在同一环境运行，不提供不可信代码隔离。' : 'Capabilities run alongside Nooki, without isolation for untrusted code.'}</p>}</div>}
       </> : <button className="package-picker" disabled={busy} onClick={() => input.current?.click()}><span className="package-picker-icon"><UploadIcon /></span><strong>{busy ? (zh ? '正在检查能力包…' : 'Checking package…') : (zh ? '选择能力包文件' : 'Choose a capability file')}</strong><span>{zh ? '.capability.zip 格式 · 最大 32 MiB（旧格式 12 MiB）' : '.capability.zip format · Up to 32 MiB (legacy: 12 MiB)'}</span></button>}
       {error && <p className="package-import-error" role="alert">{error}</p>}
-      <div className="modal-footer"><button className="secondary-button" disabled={busy} onClick={onClose}>{zh ? '取消' : 'Cancel'}</button><button className="primary-button" disabled={!candidate || !trusted || busy || !!isolated && !isolated.activationAvailable} onClick={() => void install()}>{busy && candidate ? (zh ? '正在安装…' : 'Installing…') : zh ? (previous ? '确认更新' : '确认安装') : previous ? 'Confirm update' : 'Confirm installation'}</button></div>
+      <div className="modal-footer"><button className="secondary-button" disabled={busy} onClick={onClose}>{zh ? '取消' : 'Cancel'}</button><button className="primary-button" disabled={!candidate || !trusted || !sourceReview || !!sourceReview.compatibilityError || sourceReview.requiresReplacement && !replacementApproved || busy || !!isolated && !isolated.activationAvailable} onClick={() => void install()}>{busy && candidate ? (zh ? '正在安装…' : 'Installing…') : zh ? (previousVersion ? '确认更新' : '确认安装') : previousVersion ? 'Confirm update' : 'Confirm installation'}</button></div>
     </section>
   </div>
 }

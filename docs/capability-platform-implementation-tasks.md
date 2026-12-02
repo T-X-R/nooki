@@ -24,6 +24,38 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Reviewed updates and reinstalls — 0.25.0 development/core tests (R06):** the installer now records
+manual local-file approval and the exact accepted ZIP digest with the native registry. A changed or
+unrecorded source requires a separate replacement/retained-data decision alongside requested grants.
+The UI distinguishes this manual decision from publisher authentication. Same IDs, versions, file
+names or permission lists are not source proof. Exact approved bytes can be recognized on reinstall;
+source records survive uninstall, while installation and grants still require confirmation.
+
+The native review binds the file, prior approval, installation generation and restore identity. It
+is checked before stopping work or importing trusted legacy code and again during activation. Source
+approval and the installation pointer commit together. A changed/stale review, declined grants or
+replacement, or incompatible/unknown retained schema cannot replace the old installation. Format-2
+updates with the same declared data version preserve private data and enabled state, invalidate the
+old generation and close that package's native runtimes. Only the main Host view can use installer
+inspection/authorization/activation commands. Legacy code remains explicitly trusted-only.
+
+Core evidence: one new native end-to-end registry/data case and six existing installer cases pass,
+covering update/reinstall, rejection preserving bytes, stale approvals, changed payloads, retained
+manual source records, enabled-state preservation, schema rejection and old-context revocation.
+One browser flow uses the actual installer with synthetic IPC to verify separate replacement consent,
+cancel, exact approval dispatch and incompatible-schema blocking. TypeScript and two exported-kit
+cases pass. Logs: `/tmp/nooki-source-{core,ui,types,kit}.log`. Kit 0.23.0 targets Nooki 0.25.0; the public
+package Host contract remains 0.23.0. No real user profile package was replaced for these tests.
+
+Desktop build (native release: 47.78s), required reinstall and strict deep signature verification pass.
+Installed app: 0.25.0; executable SHA-256:
+`a6e79a47821baa8a8480962430d14f5bdedd2b6f02f9b7554176446789824f20`.
+Build/install logs: `/tmp/nooki-source-desktop-{build,install}.log`.
+R11 still owns isolated migration execution, compatible code/data
+rollback pairs and recovery; these are unimplemented features, not tests relabeled as deferred.
+Broader installed update/removal/reinstall and fault/platform acceptance remains in the final pass.
+Next implementation follows the remaining retained-artifact, migration and full music/game flows.
+
 **Continuing services — 0.24.0 development/core tests (R05; R12 first consumer):** a package can
 request an explicitly reviewed continuing service, observe its state and stop it. A separate native
 view owns its lifetime, so leaving the page or finishing the starting command does not stop playback.
@@ -54,8 +86,8 @@ Installed app: 0.24.0; executable SHA-256:
 `4070aeedacfe69bcc6dcb71a10fcb9fedaae4c0d9b9e93b98d25a1eb7dbd2f68`.
 Build/install logs: `/tmp/nooki-services-desktop-{build,install}.log`.
 Final installed/authenticated, lifecycle, upgrade and platform acceptance remains consolidated after
-feature development. Next: R06 source continuity and transactional lifecycle,
-then the remaining music/game and retained-artifact flows. R02, R06–R15 and T01–T08 retain their scope.
+feature development. The 0.25.0 entry above supersedes this delivery's next-step note.
+Remaining R02, R07–R15 and T01–T08 retain their scope.
 
 **Commands and finite Jobs — 0.23.0 development/core tests (R04; R15 package):** chat discovers
 format-2 commands from static metadata. Immediate handlers return a validated result without a Job;
@@ -1848,7 +1880,10 @@ uninstall or forced termination releases resources and restart never autoplays.
 control, contract, audio service fixture/tests.
 **Verification:** V-N navigation/stop/restart and resource-release checks with the measured P02 budgets.
 
-### [ ] R06 — Require source continuity before an update accesses retained data
+### [x] R06 — Require source continuity before an update accesses retained data
+
+**Development/core tests complete:** see the 0.25.0 entry above, including build/install delivery. Full
+installed replacement/reinstall acceptance remains in the consolidated final pass.
 
 **Depends on:** R02, R03. **Size:** M.
 **Deliver:** Approved-source/payload records and explicit replacement review in the existing installer.

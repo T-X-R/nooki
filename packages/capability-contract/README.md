@@ -4,7 +4,7 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.24.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.25.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
@@ -858,3 +858,25 @@ network/native/DOM/storage boundaries are unchanged.
 an original packaged WAV, continues across navigation and stops from the Host. Its build-time
 audio generator preserves a real binary asset in the ZIP. Local-file selection and pause/resume
 remain in the later music milestone, not in this first consumer.
+
+## Local ZIP updates and retained data (Nooki 0.25.0)
+
+The Host installer records manual approval of the local file name and exact ZIP digest. These are
+not publisher signatures. Matching IDs, file names, versions or permissions never establish source
+continuity. A changed or unrecorded source requires a separate replacement/data-access decision,
+alongside approval of every requested permission. Exact previously approved ZIP bytes can be
+recognized on reinstall, including after uninstall; the user still approves installation/grants.
+
+Inspection is static. The decision is bound to the file, installation generation, previous approval
+and restore scope. Changed or stale reviews fail before replacing the installation. Legacy executable
+validation begins only after the Host validates that decision; the legacy runtime remains trusted-only.
+The final native activation rechecks the decision and commits its source record with the registry.
+Source records survive uninstall. Format-2 updates preserve enabled state and private data when the
+previous and new declared data versions match, then invalidate the old runtime generation and stop
+its views/services. Invalid or declined replacements leave the old installation and data intact.
+
+A changed package format, incompatible data version or unknown retained format-2 data schema is
+blocked until the planned migration flow is available. This delivery does not add migration execution
+or format-2 rollback. The later transactional migration milestone must provide compatible code/data
+pairs and explicit review before rollback discards private edits. Published Host documents are never
+rewound by package replacement.

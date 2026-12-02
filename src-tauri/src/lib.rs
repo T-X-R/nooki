@@ -620,8 +620,9 @@ fn capability_broker_respond(id: String, response: serde_json::Value, bridge: ta
 }
 
 #[tauri::command]
-fn capability_package_inspect(bytes: Vec<u8>) -> Result<serde_json::Value, String> {
-  match package_v2::format(&bytes)? {
+fn capability_package_inspect(view: tauri::Webview, bytes: Vec<u8>, source_label: String, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  let mut result = match package_v2::format(&bytes)? {
     2=>{
       let mut inspection=serde_json::to_value(package_v2::inspect(&bytes)?).map_err(|e|e.to_string())?;
       let availability=isolated_runtime::availability();
@@ -630,13 +631,24 @@ fn capability_package_inspect(bytes: Vec<u8>) -> Result<serde_json::Value, Strin
       Ok(inspection)
     },
     _=>serde_json::to_value(package_installer::inspect_archive(&bytes)?).map_err(|e|e.to_string()),
-  }
+  }?;
+  result["sourceReview"] = serde_json::to_value(state.package_source_review(&bytes, &source_label)?).map_err(|e| e.to_string())?;
+  Ok(result)
 }
 
 #[tauri::command]
-fn capability_package_install(bytes: Vec<u8>, expected_version: Option<String>, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
-  if package_v2::format(&bytes)?==2 {isolated_runtime::availability()?;state.activate_archive(&bytes,expected_version)}
-  else {state.activate_package(package_installer::inspect_archive(&bytes)?, expected_version, false)}
+fn capability_package_authorize(view: tauri::Webview, bytes: Vec<u8>, consent: capability_runtime::PackageInstallConsent, state: tauri::State<'_, PlatformState>) -> Result<(), String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  state.validate_package_consent(&bytes, &consent)
+}
+
+#[tauri::command]
+fn capability_package_install(view: tauri::Webview, app: tauri::AppHandle, bytes: Vec<u8>, expected_version: Option<String>, consent: capability_runtime::PackageInstallConsent, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  if package_v2::format(&bytes)? == 2 { isolated_runtime::availability()?; }
+  let installed = state.install_reviewed_package(&bytes, expected_version, &consent)?;
+  isolated_runtime::stop_package(&app, &installed.manifest.id).map_err(|error| format!("OUTCOME_UNKNOWN: installation changed; runtime cleanup: {error}"))?;
+  Ok(installed)
 }
 
 #[tauri::command]
@@ -788,6 +800,7 @@ pub fn run() {
       capability_broker_respond,
       capability_package_inspect,
       capability_package_install,
+      capability_package_authorize,
       capability_package_read,
       capability_package_rollback,
       agent_tools,
