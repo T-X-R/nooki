@@ -24,6 +24,39 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Continuing services — 0.24.0 development/core tests (R05; R12 first consumer):** a package can
+request an explicitly reviewed continuing service, observe its state and stop it. A separate native
+view owns its lifetime, so leaving the page or finishing the starting command does not stop playback.
+The global Services control remains available across navigation. The native owner checks installation,
+restore scope and `services.run`, binds receipts to the exact intent, and never automatically replays
+an interrupted start. Stops close the native view; package disable/removal and Host shutdown reuse the
+same cleanup path. There are at most two active services, one per entry/installation, within the existing
+four-view runtime budget. Persisted receipts are observations, not restart instructions.
+
+The independent [local music example](../examples/isolated-music/README.md) plays an original packaged
+WAV with explicit Play/Stop controls and immediate commands. It is the continuing-service consumer;
+user-selected local files and pause/resume remain in R12. Contract 0.23.0 and kit 0.22.0 export the service
+API and music source/generator. Both music and the corrected text-collection example were scaffolded,
+checked and packed using the independent kit at `/tmp/nooki-services-kit-KG9UbS`. Their ZIPs are under
+`docs/local/isolated-music/` and `docs/local/isolated-text/` (ignored; not installed in a user profile).
+The text example now reads each approved document using its actual document ID and grant.
+
+Core evidence: 12 directly affected SDK/command cases and four kit/packer cases pass. One native
+receipt case covers ownership, deduplication, conflicting input, interrupted restart state, stopping
+and schema/size limits. A production native smoke confirms actual audio time advances, explicit Host
+approval, continued playback after page closure, exact-key deduplication on reopening and view release
+on Host stop. A browser flow checks approval/dismissal, native-page hiding and global stop controls
+with synthetic IPC. No authenticated Agent or personal data is used. Logs:
+`/tmp/nooki-services-{sdk,kit,native-core,native-smoke,ui}.log`.
+
+Desktop build (native release: 46.89s), required reinstall and strict deep signature verification pass.
+Installed app: 0.24.0; executable SHA-256:
+`4070aeedacfe69bcc6dcb71a10fcb9fedaae4c0d9b9e93b98d25a1eb7dbd2f68`.
+Build/install logs: `/tmp/nooki-services-desktop-{build,install}.log`.
+Final installed/authenticated, lifecycle, upgrade and platform acceptance remains consolidated after
+feature development. Next: R06 source continuity and transactional lifecycle,
+then the remaining music/game and retained-artifact flows. R02, R06–R15 and T01–T08 retain their scope.
+
 **Commands and finite Jobs — 0.23.0 development/core tests (R04; R15 package):** chat discovers
 format-2 commands from static metadata. Immediate handlers return a validated result without a Job;
 long-work commands return a running task handle. The Host invocation receipt records intent before
@@ -59,9 +92,8 @@ Desktop build (native release: 45.46s), required reinstall and strict deep signa
 pass. Installed app: 0.23.0; executable SHA-256:
 `bb3c1daa2d2dcc465a4c7878caa974bbaf5467dd4ead541495b593a1d4dfcdae`.
 R15's installed conversation-broker
-acceptance remains in the consolidated pass; R04's implementation does not close it. Next development:
-R05 continuing services with a usable local-audio consumer, followed by source continuity and lifecycle
-updates. Remaining R02 service surfaces, R06–R14 and T01–T08 keep their approved scope.
+acceptance remains in the consolidated pass; R04's implementation does not close it. The 0.24.0 entry
+above supersedes this delivery's next-step note.
 
 **Isolated notes and follow-up — 0.22.0 development/core tests (R02):** isolated pages now use
 the public task-board, reviewed chat and Codex APIs through fixed native adapters. A package can
@@ -1802,7 +1834,10 @@ receipt; long work returns an observable handle; legacy job commands preserve re
 `src/features/conversation/CapabilityInvocationCard.tsx`, broker/result tests.
 **Verification:** V-P/V-A, bounded-handler failure tests, V-N for immediate and long-work commands.
 
-### [ ] R05 — Start and stop a visible continuing service
+### [x] R05 — Start and stop a visible continuing service
+
+**Development/core tests complete:** see the 0.24.0 entry above, including build/install delivery. Full
+installed disable/removal/restart and resource acceptance remains in the consolidated final pass.
 
 **Depends on:** R03, R04. **Size:** M.
 **Deliver:** Package-owned service handles and host stop controls, exercised with a packaged audio

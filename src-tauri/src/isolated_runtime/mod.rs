@@ -3,6 +3,7 @@ mod storage;
 pub mod library;
 pub mod services;
 pub mod execution;
+pub mod continuing;
 #[cfg(target_os="macos")] mod macos;
 use crate::{capability_runtime::{PlatformState,CapabilityPermission},capability_authority::InvocationContext};
 use serde::{Deserialize,Serialize};
@@ -30,7 +31,7 @@ struct Write {key:String,bytes:usize,data:Vec<u8>,updated:Instant}
 pub(crate) struct Runtime {
     context:InvocationContext,restored:Option<String>,environment:Value,
     pub(crate) files:BTreeMap<String,(String,Vec<u8>)>,pub(crate) entry:String,
-    execution:Option<execution::Execution>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
+    execution:Option<execution::Execution>,continuing:Option<continuing::Instance>,service_request:Option<continuing::Request>,library:library::Library,services:services::Services,write:Option<Write>,fault:Option<String>,ready:bool,last_seen:Instant,
 }
 #[derive(Default)]
 pub struct Runtimes(Mutex<BTreeMap<String,Runtime>>);
@@ -115,11 +116,11 @@ pub async fn isolated_page_open(view:tauri::Webview,app:tauri::AppHandle,id:Stri
     }
     let files=archive_files(bytes,&inspected.files)?;
     let label=format!("capability-{}",crate::capability_authority::nonce()?);
-    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),execution:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
+    let runtime=Runtime{context,restored:crate::user_data::restored_id(state.data_dir())?,environment,files,entry:entry["entry"].as_str().unwrap().into(),execution:None,continuing:None,service_request:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()};
     let styles=entry["styles"].as_str().map(str::to_owned);
     {
         let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
-        if all.len()>=4 || all.values().any(|r|r.context.capability_id==id&&r.execution.is_none()) {return Err("RESOURCE_BUSY: close the existing capability page".into());}
+        if all.len()>=4 || all.values().any(|r|r.context.capability_id==id&&r.execution.is_none()&&r.continuing.is_none()) {return Err("RESOURCE_BUSY: close the existing capability page".into());}
         all.insert(label.clone(),runtime);
     }
     #[cfg(target_os="macos")] {
@@ -157,8 +158,9 @@ pub async fn isolated_page_stop(view:tauri::Webview,app:tauri::AppHandle,label:S
 }
 fn remove_runtime(app:&tauri::AppHandle,label:&str)->Result<(),String> {
     let runtimes=app.state::<Runtimes>();let mut all=runtimes.0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?;
-    let removed=all.remove(label);drop(all);
-    if let Some(runtime)=removed{runtime.services.release(&app.state::<PlatformState>(),label)}else{Ok(())}
+    let removed=all.remove(label);
+    let recorded=removed.as_ref().map(|runtime|continuing::stopped(&app.state::<PlatformState>(),runtime)).unwrap_or(Ok(()));drop(all);
+    if let Some(runtime)=removed{let released=runtime.services.release(&app.state::<PlatformState>(),label);recorded.and(released)}else{recorded}
 }
 fn stop(app:&tauri::AppHandle,label:&str)->Result<(),String> {
     let released=remove_runtime(app,label);
@@ -167,7 +169,7 @@ fn stop(app:&tauri::AppHandle,label:&str)->Result<(),String> {
 }
 pub fn stop_package(app:&tauri::AppHandle,id:&str)->Result<(),String> {
     let labels=app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.iter().filter(|(_,r)|r.context.capability_id==id).map(|(label,_)|label.clone()).collect::<Vec<_>>();
-    for label in labels {stop(app,&label)?;}Ok(())
+    let mut result=Ok(());for label in labels {if let Err(error)=stop(app,&label){result=Err(error);}}result
 }
 
 #[cfg(test)]
@@ -183,7 +185,7 @@ mod tests {
     }
     pub(super) fn register(runtimes:&Runtimes,state:&PlatformState,id:&str,label:&str) {
         let context=state.isolated_context(id,"1.0.0").unwrap();
-        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),execution:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
+        runtimes.0.lock().unwrap().insert(label.into(),Runtime{context,restored:crate::user_data::restored_id(state.data_dir()).unwrap(),environment:json!({"language":"en","locale":"en-US","theme":"light"}),files:BTreeMap::new(),entry:"main.js".into(),execution:None,continuing:None,service_request:None,library:library::Library::default(),services:services::Services::default(),write:None,fault:None,ready:false,last_seen:Instant::now()});
     }
     #[test]
     fn native_caller_storage_and_revocation_form_one_persistent_path() {
@@ -272,14 +274,14 @@ mod tests {
 
 pub fn stop_all(app:&tauri::AppHandle)->Result<(),String> {
     let labels=app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.keys().cloned().collect::<Vec<_>>();
-    for label in labels {stop(app,&label)?;}Ok(())
+    let mut result=Ok(());for label in labels {if let Err(error)=stop(app,&label){result=Err(error);}}result
 }
 
 #[tauri::command]
 pub async fn isolated_page_visible(view:tauri::Webview,app:tauri::AppHandle,label:String,visible:bool)->Result<(),String> {
     controller(&view)?;
     if !app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.contains_key(&label){return Err("PERMISSION_DENIED: runtime removed".into());}
-    let visible=visible&&app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.get(&label).is_some_and(|r|r.execution.is_none());
+    let visible=visible&&app.state::<Runtimes>().0.lock().map_err(|_|"RESOURCE_UNAVAILABLE: runtimes")?.get(&label).is_some_and(|r|r.execution.is_none()&&r.continuing.is_none());
     if let Some(page)=app.get_webview(&label){if visible {page.show()}else{page.hide()}.map_err(|e|e.to_string())?;}Ok(())
 }
 

@@ -82,7 +82,8 @@
           "board.attach-delivery",
           "board.request-delegation",
           "conversations.handoff",
-          "agents.run"
+          "agents.run",
+          "services.run"
         ]
       }
     },

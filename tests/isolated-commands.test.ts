@@ -73,3 +73,19 @@ test('execution SDK reuses a saved checkpoint and waits for Host persistence of 
   assert.equal(result, 6)
   await assert.rejects(executeIsolatedEntry({}, { runtime: {} }, call), /export run/)
 })
+
+test('headless collection reads each approved document and publishes the combined note', async () => {
+  const { run } = await import('../examples/isolated-text/collect.js')
+  const read: string[] = [], published: any[] = []
+  const grant = { id: 'selected', documents: [{ reference: { documentId: 'one', title: 'One' } }, { reference: { documentId: 'two', title: 'Two' } }] }
+  const result = await run({ title: 'Collected' }, { step: async (_key: string, operation: () => Promise<unknown>) => operation(), host: {
+    library: { requestSelection: async () => ({ status: 'selected', grant }) },
+    documents: { readSelected: async (grantId: string, documentId: string) => {
+      assert.equal(grantId, grant.id); const doc = grant.documents.find(item => item.reference.documentId === documentId)
+      assert.ok(doc, 'Read requires the exact approved document ID'); read.push(documentId)
+      return { ...doc, content: `${documentId} content` }
+    }, publish: async (value: unknown) => { published.push(value) } },
+  } } as any)
+  assert.deepEqual(read, ['one', 'two']); assert.equal(published[0].content, '## One\n\none content\n\n---\n\n## Two\n\ntwo content')
+  assert.deepEqual(result, { title: 'Collected', documents: 2, savedTo: 'Library / Collected notes' })
+})

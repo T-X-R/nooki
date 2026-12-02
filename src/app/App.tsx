@@ -1,3 +1,4 @@
+import { RunningServices } from '../features/capabilities/RunningServices.tsx'
 import type { LibrarySelection } from '../features/conversation/library-folder-attachments.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
@@ -185,6 +186,7 @@ function App() {
       <TaskDelegationDialog language={language} />
       <AgentReviewDialog language={language} />
       <AgentQuestions language={language} />
+      <RunningServices language={language} />
       <div className="app-workspace" inert={updates.installing}>
         <Sidebar activeConversationId={activeConversationId} onOpenConversation={(id) => { setConversationTarget(id ?? 'new'); navigate('conversations') }} activeView={view} activeCapabilityId={activeCapabilityId} installed={installedCapabilities.filter((cap) => cap.manifest.id !== LEGACY_REVIEW)} onNavigate={navigate} onOpenCapability={openCapability} />
         <main className="app-main">

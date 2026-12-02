@@ -6,7 +6,8 @@ export async function run({ title }, { host, step }) {
     return selection.grant
   })
   const note = await step('prepare-note', async () => {
-    const documents = await host.documents.readSelected(selected.id)
+    const documents = []
+    for (const document of selected.documents) documents.push(await host.documents.readSelected(selected.id, document.reference.documentId))
     const content = documents.map(doc => `## ${doc.reference.title}\n\n${doc.content}`).join('\n\n---\n\n')
     if (new TextEncoder().encode(content).length > 24000) throw new Error('Choose shorter notes: this command supports up to 24 KiB of combined text')
     return { content, date: new Date().toISOString().slice(0, 10) }

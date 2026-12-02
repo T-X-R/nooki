@@ -7,7 +7,7 @@ export type AiInvocationResult = {
 }
 
 export type CapabilityEntrypoint = 'page' | 'command' | 'job' | 'service'
-export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation'
+export type CapabilityPermission = 'storage' | 'activity.read' | 'activity.write' | 'ai.invoke' | 'codex.sessions.read' | 'documents.publish' | 'documents.read-selected' | 'board.create' | 'board.attach-delivery' | 'conversations.handoff' | 'agents.run' | 'board.request-delegation' | 'services.run'
 export type CapabilityLanguage = 'zh' | 'en'
 export type CapabilityTheme = 'light' | 'dark'
 
@@ -351,7 +351,23 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
 }
 
 /** Services currently available inside the independent format-2 view. */
+export type CapabilityServiceSnapshot = Readonly<{
+  id: string; service: string; capabilityId: string; capabilityVersion: string; name: string
+  status: 'starting' | 'running' | 'stopped' | 'failed' | 'interrupted'
+  revision: number; state: unknown; error: string | null
+}>
+export type CapabilityServices = {
+  start(service: string, input: unknown, options: IdempotencyOptions): Promise<{ status: 'dismissed' } | { status: 'started'; service: CapabilityServiceSnapshot }>
+  get(id: string): Promise<CapabilityServiceSnapshot>
+  list(): Promise<readonly CapabilityServiceSnapshot[]>
+  stop(id: string): Promise<CapabilityServiceSnapshot>
+  subscribe(id: string, listener: (snapshot: CapabilityServiceSnapshot) => void, onError: (error: unknown) => void): () => void
+}
+export type IsolatedService = {
+  start(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; report(state: unknown): Promise<void> }): void | Promise<void>
+}
 export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'library' | 'board' | 'conversations' | 'agents'> & {
+  services: CapabilityServices
   documents: Pick<CapabilityHost['documents'], 'readSelected'> & {
     publish(document: Omit<DocumentPublication, 'activity'>): Promise<void>
     open(reference: DocumentReference): Promise<void>

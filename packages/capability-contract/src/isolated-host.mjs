@@ -122,16 +122,16 @@ export async function createIsolatedHost(call = request) {
     if (value && typeof value === 'object') { for (const item of Object.values(value)) freeze(item); Object.freeze(value) }
     return value
   }
-  let services = Promise.resolve(), reviewing = false
+  let serviceTransfers = Promise.resolve(), reviewing = false
   const service = (method, input = {}) => {
     // Capture at invocation, before a queued request can be changed by its caller.
     const frozen = JSON.parse(JSON.stringify(input))
-    const operation = services.then(async () => {
+    const operation = serviceTransfers.then(async () => {
       const transfer = await call(method, frozen)
       try { return freeze(JSON.parse(await readChunks('services.read', { id: transfer.id }, transfer.bytes))) }
       finally { await call('services.close', { id: transfer.id }).catch(() => {}) }
     })
-    services = operation.catch(() => {})
+    serviceTransfers = operation.catch(() => {})
     return operation
   }
   const keyed = (input, options) => {
@@ -186,7 +186,35 @@ export async function createIsolatedHost(call = request) {
       void read(); return stop
     },
   })
-  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
+  const services = Object.freeze({
+    async start(service, input, options) {
+      const result = await call('continuing.start', { service, ...keyed(input, options) })
+      if (result.status !== 'pending') return freeze(result)
+      for (;;) {
+        const next = await call('continuing.result', { requestId: result.requestId })
+        if (next.status !== 'pending') return freeze(next)
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
+    },
+    get: async id => freeze(await call('continuing.get', { id })),
+    list: async () => freeze(await call('continuing.list')),
+    stop: async id => freeze(await call('continuing.stop', { id })),
+    subscribe(id, listener, onError) {
+      let stopped = false, timer, revision = -1
+      const stop = () => { stopped = true; clearTimeout(timer) }
+      const read = async () => {
+        try {
+          const value = await services.get(id)
+          if (stopped) return
+          if (value.revision !== revision) { revision = value.revision; listener(value) }
+          if (!['starting', 'running'].includes(value.status)) { stop(); return }
+        } catch (error) { if (stopped) return; onError(error); stop(); return }
+        if (!stopped) timer = setTimeout(read, 1000)
+      }
+      void read(); return stop
+    },
+  })
+  return Object.freeze({ environment, storage, library, documents, board, conversations, agents, services, runtime: Object.freeze({ ready: () => call('runtime.ready'), fault: message => call('runtime.fault', message.slice(0, 400)) }) })
 }
 
 // Only the injected execution bootstrap calls this. Native state determines kind/input/parent.
@@ -219,4 +247,12 @@ export async function executeIsolatedEntry(entry, host, call = request) {
     const value = await entry.run(execution.input, Object.freeze(context))
     await call('execution.complete', value ?? null)
   } finally { controller.abort() }
+}
+
+// Service lifetime belongs to the Host; returning from start does not stop it.
+export async function executeIsolatedService(entry, host, call = request) {
+  if (typeof entry.start !== 'function') throw new Error('Service entry must export start(input, context)')
+  const input = await call('continuing.input'), controller = new AbortController()
+  await entry.start(input, Object.freeze({ host, signal: controller.signal, report: state => call('continuing.report', state) }))
+  await call('continuing.ready')
 }

@@ -1,3 +1,4 @@
+import { continuingReviewPending } from './continuing-review.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { libraryPicker } from './library-picker.ts'
 import { boardPicker } from './board-picker.ts'
@@ -9,7 +10,7 @@ import type { HandoffTargets } from './handoff-review.ts'
 import type { AgentStartInput, AgentStartResult, BoardSelectionResult, BoardDelegationResult, ConversationHandoffInput, ConversationHandoffResult } from '../../packages/capability-contract/src/index.ts'
 
 export type IsolatedServiceReview = { requestId: string; kind: 'board' | 'agent' | 'handoff' | 'delegation'; name: string; capabilityId: string; version: string }
-export const hostReviewPending = () => Boolean(libraryPicker.getSnapshot() || boardPicker.getSnapshot() || agentReview.getSnapshot() || handoffReview.getSnapshot() || delegationReview.getSnapshot())
+export const hostReviewPending = () => Boolean(continuingReviewPending() || libraryPicker.getSnapshot() || boardPicker.getSnapshot() || agentReview.getSnapshot() || handoffReview.getSnapshot() || delegationReview.getSnapshot())
 export async function showIsolatedServiceReview(label: string, review: IsolatedServiceReview, signal: AbortSignal) {
   const { requestId, kind, ...recipient } = review
   const identity = { label, requestId }

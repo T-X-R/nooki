@@ -4,11 +4,12 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.22.0. Legacy archives retain their existing Host contract. Format 2
+The exported kit targets Nooki 0.24.0. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, task creation/selection/attachment/delegation, reviewed chat handoff and Codex
-Agent bindings on the qualified macOS runtime. Remaining document/activity adapters, immediate commands,
-Jobs and continuing services remain in development.
+Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
+on the qualified macOS runtime. Remaining document/activity adapters are still in development;
+broader installed and lifecycle acceptance is deferred to the final consolidated pass.
 
 The canonical types include the current document references, selected snapshots, publications and
 conversation attachment inputs and reviewed chat handoff. Reviewed observable Agent runs are available through the bindings below. `ai.invoke` is the existing model gateway, not an agent-run handle.
@@ -55,7 +56,7 @@ input/output schemas. All metadata is readable without importing these files. En
 JSON Schema 2020-12, local references only, at most 16 KiB each.
 
 `requiredServices` currently recognizes `environment`, `storage`, `library`, `documents`, `board`,
-`conversations` and `agents` for the isolated SDK;
+`conversations`, `agents` and `services` for the isolated SDK;
 other required services fail inspection. Unknown optional services can be declared for future fallback;
 declaring an optional service does not make it available.
 Permission declarations remain necessary; required storage also needs `storage` permission.
@@ -811,8 +812,7 @@ is advisory; forced termination does not guarantee JS cleanup. Restart leaves un
 interrupted for explicit retry, without automatic execution.
 
 See [Text tools](../../examples/isolated-text/README.md), exported as `assets/isolated-text`, for
-an immediate text count and a Library selection/collection Job. Continuing services are separate
-and are not yet exposed by this finite execution API.
+an immediate text count and a Library selection/collection Job. Continuing services have the separate lifetime and API below.
 
 A Job retains at most 128 checkpoints and 512 KiB of checkpoint JSON across retries.
 
@@ -821,3 +821,40 @@ data or start/cancel an Agent; a `draft` command cannot publish or mutate shared
 A `write`/`external` command requires broker confirmation and still needs each service permission
 and selection/review. Job attempts retain their command ID across retry, so a command cannot evade
 its effect restriction by declaring a Job.
+
+## Continuing in-app services (Nooki 0.24.0)
+
+A format-2 package declares `entries.services`, requires `services`, and requests `services.run`.
+Its entry exports `start(input, { host, signal, report })`; returning from this function marks startup
+complete and keeps the runtime alive. `report(state)` publishes at most 4 KiB of JSON conforming to
+the entry's optional output schema. The native status/revision remain Host-owned.
+
+- `host.services.start(service, input, { idempotencyKey })` returns `{ status: "dismissed" }` or
+  `{ status: "started", service: snapshot }`. It requires a Host review specifically authorizing
+  continuing activity after the caller leaves. Inputs are at most 32 KiB of JSON. A command's generic
+  effect confirmation does not authorize an arbitrary continuing lifetime.
+- `get(id)`, `list()`, `subscribe(id, listener, onError)` and `stop(id)` are scoped to the native
+  installation and restore identity. Lists include every active owned service and up to eight recent
+  terminal receipts. Subscriptions read fresh snapshots and suppress unchanged revisions.
+- Snapshots contain `id`, `service`, `capabilityId`, `capabilityVersion`, `name`, native `status`,
+  monotonically increasing `revision`, package-reported `state` and terminal `error`. Status is
+  `starting`, `running`, `stopped`, `failed` or `interrupted`; a start receipt is not proof of playback.
+
+Repeated keys replay the same receipt; changed input conflicts. A stopped/interrupted service never
+restarts on replay: an explicit new action uses a new key. At most two services run globally, one
+per declared service per installation, within the four-view runtime budget. Startup must become
+ready within 15 seconds. Receipts are bounded to 1,000 records / 4 MiB. The journal is runtime
+authority/history, not a Library output or a portable backup of service handles.
+
+A service survives completion of its starting command and page navigation. User stop, package
+disable/removal, loss of installation/restore authority, app reload or exit ends its runtime.
+Restart reconciles orphaned history to interrupted without importing or starting package code.
+The Host Services control remains available independently of package UI and handles runtime faults.
+Forced termination closes the native view and media resources; JS signal cleanup is not guaranteed.
+Only an approved service view can initiate media without an additional WebKit user gesture; other
+network/native/DOM/storage boundaries are unchanged.
+
+[Local music](../../examples/isolated-music/README.md), exported as `assets/isolated-music`, plays
+an original packaged WAV, continues across navigation and stops from the Host. Its build-time
+audio generator preserves a real binary asset in the ZIP. Local-file selection and pause/resume
+remain in the later music milestone, not in this first consumer.

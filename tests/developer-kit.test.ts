@@ -92,6 +92,8 @@ test('kit check rejects unsupported entrypoints, permissions and global CSS', as
   validateManifest({ ...manifest, minPlatformVersion: '0.11.0', permissions: ['conversations.handoff'] })
   assert.throws(() => validateManifest({ ...manifest, minPlatformVersion: '0.11.0', permissions: ['agents.run'] }))
   validateManifest({ ...manifest, minPlatformVersion: '0.12.0', permissions: ['agents.run'] })
+  assert.throws(() => validateManifest({ ...manifest, minPlatformVersion: '0.23.0', permissions: ['services.run'] }))
+  validateManifest({ ...manifest, minPlatformVersion: '0.24.0', permissions: ['services.run'] })
   assert.throws(() => validateStyle('body { color: red }', 'style.css'))
   assert.throws(() => validateStyle('.notes, :root { color: red }', 'style.css'))
   validateStyle('.wb-cap-page.notes textarea { color: var(--ink) }', 'style.css')

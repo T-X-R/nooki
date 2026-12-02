@@ -85,3 +85,20 @@ controls. Keep immediate work under 30 seconds and each execution input/result/c
 be idempotent. Forced cancellation closes the native runtime; JS cleanup is not guaranteed.
 
 A Job retains at most 128 checkpoints and 512 KiB of checkpoint JSON across retries.
+
+## Continuing services
+
+Use `assets/isolated-music` for a separately approved activity that outlives its starting page or
+command. Declare a `services` entry, require `services`, request `services.run`, and use Nooki 0.24.0
+or later. Export `start(input, { host, signal, report })`; returning from start keeps the service
+alive. `report` publishes a bounded state snapshot matching the entry's output schema.
+
+`host.services.start(id, input, { idempotencyKey })` waits for a Host decision and returns a service
+snapshot or dismissal. Save the exact intent before calling; an existing key never restarts a stopped
+service. `get`, `list`, `subscribe` and `stop` are installation-scoped. The Host always exposes a stop
+control. Native termination owns cleanup; do not depend on a JS callback. Never autoplay on mount
+or on restart. The journal restores only stopped/interrupted history, not executable activity.
+
+The music kit asset includes an original audio generator, not a UTF-8 conversion of binary media.
+Run `node create-demo-audio.mjs` before check/pack to create `assets/calm.wav`. Local-file selection
+and pause/resume are not implemented by this packaged-audio example yet.
