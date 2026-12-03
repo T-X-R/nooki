@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const browser = await chromium.launch({ headless: true, channel: 'chrome' })
+try {
+  const page = await browser.newPage({ viewport: { width: 980, height: 680 } })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const base = process.env.UI_BASE_URL || 'http://127.0.0.1:5173'
+  const url = `${base}/tests/ui/fixtures/capability-authoring.html`
+  await page.goto(url)
+  await page.getByRole('dialog', { name: 'Build a capability' }).waitFor()
+  await page.getByRole('button', { name: 'Add to Skill pool' }).click()
+  await page.getByText('Integrated', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Download kit' }).click()
+  await page.getByRole('status').filter({ hasText: '/synthetic/kit.zip' }).waitFor()
+  await page.getByRole('button', { name: 'Copy development prompt' }).click()
+  assert.match(await page.evaluate(() => window.qa.clipboard), /workbench-capability-dev/)
+  assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Import capability' }).count(), 0)
+  assert.deepEqual(await page.evaluate(() => window.qa.calls), ['developer_integration', 'developer_integration_install', 'developer_kit_export'])
+  assert.doesNotMatch(await page.getByRole('dialog').innerText(), /test workspace|diagnostics/i)
+  await page.goto(`${url}?preview&zh`)
+  await page.getByRole('dialog', { name: '制作能力包' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: '下载开发包' }).count(), 0)
+  await page.getByRole('button', { name: '复制开发指令' }).click()
+  assert.match(await page.evaluate(() => window.qa.clipboard), /填写需求/)
+  await page.goto(base)
+  await page.getByRole('button', { name: '探索灵感', exact: true }).click()
+  await page.getByRole('button', { name: '制作能力包' }).click()
+  const authoring = page.getByRole('dialog', { name: '制作能力包' })
+  await authoring.waitFor()
+  assert.equal(await authoring.getByRole('button', { name: '导入能力包' }).count(), 0)
+  await authoring.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.getByRole('button', { name: '导入能力包', exact: true }).click()
+  await page.getByRole('dialog', { name: '安装能力包' }).waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 1)
+  assert.deepEqual(errors, [])
+  console.log('Capability authoring passed in desktop IPC fixture and browser preview.')
+} finally { await browser.close() }

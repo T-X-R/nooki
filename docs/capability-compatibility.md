@@ -17,19 +17,6 @@ Current delivery and final M1–M8 outcomes are recorded in the [task checklist]
 
 The exact OS/WebKit boundary comes from `src-tauri/src/isolated_runtime/macos.rs`; the dependency pin
 comes from `src-tauri/build.rs`. Widening it requires runtime qualification, not a documentation edit.
-The test-profile launcher permitting macOS 14+ only means a separate profile can launch; it does not
-override the narrower isolated-execution boundary.
-
-Test workspaces initially refuse Agent execution. On Nooki 0.44.0+, Developer center → Trial and
-diagnostics offers an explicit Codex opt-in for the current test workspace. The Host persists that
-choice in its profile marker and still refuses other Agent launchers. The displayed login command
-uses this workspace's separate home and Codex directory with file authentication. Since 0.44.1, it
-creates the empty Codex directory before invoking the CLI, which requires an existing CODEX_HOME.
-An ordinary signed-in Codex does not sign in this separate workspace. Codex owns login;
-Nooki never copies the ordinary account. After signing in, refresh status and retry chat. Existing
-package/operation reviews remain required and real calls may consume quota. Opt-in persists across
-reopening this workspace; a newly created workspace starts disabled. Diagnostics record opt-in
-separately from authenticated execution evidence.
 
 ## Version rules
 
@@ -81,8 +68,7 @@ or use a package release targeting the installed version; lowering a manifest nu
 missing APIs. Unknown/incompatible private data requires an explicit conversion release, not deletion.
 After a failed legacy conversion, reopen the old package to renew its Host bindings. An uncertain
 execution should be reopened and observed by its retained ID; do not create a new run just to retry
-a lost reply. Use Developer center diagnostics to report versions, profile and runtime availability;
-do not attach credentials or private source contents.
+a lost reply. Include the Nooki version, package version and any displayed runtime error in issue reports.
 
 ## Consolidated acceptance
 

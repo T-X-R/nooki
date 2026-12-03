@@ -127,7 +127,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
         <div className="modal-footer"><button className="secondary-button" disabled={rollbackBusy} onClick={() => setRollbackTarget(null)}>{language === 'zh' ? '取消' : 'Cancel'}</button><button className="primary-button" disabled={rollbackBusy || !!rollbackError} onClick={() => void confirmRollback()}>{language === 'zh' ? '确认回退并丢弃上述修改' : 'Confirm rollback and discard these edits'}</button></div>
       </section></div>}
       <AnimatePresence>
-        {integrationOpen && <DeveloperCenterModal language={language} installed={installed} onClose={() => setIntegrationOpen(false)} onImport={() => { setIntegrationOpen(false); setImportOpen(true) }} onRefresh={onRefresh} onOpenCapability={id => { setIntegrationOpen(false); onOpenCapability(id) }} />}
+        {integrationOpen && <DeveloperCenterModal language={language} onClose={() => setIntegrationOpen(false)} />}
         {importOpen && <PackageImportModal language={language} onClose={() => setImportOpen(false)} onInstalled={async () => { await onRefresh(); onNotice(t('capabilityInstalled')) }} />}
       </AnimatePresence>
     </div>

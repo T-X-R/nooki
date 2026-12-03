@@ -34,7 +34,7 @@ AI requests use the selected agent's credentials and quota. The Library and task
 
 ## Capability development
 
-Open **Capability Center → Developer center** to install the development skill into the skill pool, from where it reaches Codex, Claude Code, and any other tool you registered. You can also download the kit and place it yourself. Build a capability with the kit, then import its `.capability.zip` in Nooki.
+Open **Explore → Build a capability** to install the development skill into the skill pool, from where it reaches Codex, Claude Code, and any other tool you registered. You can also download the kit and place it yourself. Build a capability with the kit, then import its `.capability.zip` in Nooki.
 
 Only install packages you trust: capabilities execute code inside the desktop host.
 
