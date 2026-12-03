@@ -21,6 +21,7 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [installFeedback, setInstallFeedback] = useState('')
   const dialog = useRef<HTMLElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -49,6 +50,7 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
     finally { active.current = false; setBusy(null) }
   }
   const refresh = () => perform('refresh', async () => {
+    setInstallFeedback('')
     setIntegration(await invoke<Integration>('developer_integration'))
   })
   useEffect(() => { if (desktop) void refresh() }, [desktop])
@@ -58,9 +60,16 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
     await navigator.clipboard.writeText(prompt)
     setNotice(zh ? '开发指令已复制，请粘贴到你的开发工具中并填写需求。' : 'Prompt copied. Paste it into your coding tool and add your requirements.')
   })
-  const install = () => perform('install', async () => {
-    setIntegration(await invoke<Integration>('developer_integration_install'))
-    setNotice(zh ? '开发 Skill 已加入技能池。请在「技能池」确认目标工具已获得它；必要时重启开发工具。' : 'The developer skill is in the Skill pool. Check Skill pool to confirm your tool has received it; restart the tool if needed.')
+  const install = (previous: Integration['status']) => perform('install', async () => {
+    setInstallFeedback('')
+    const result = await invoke<Integration>('developer_integration_install')
+    setIntegration(result)
+    if (result.status === 'current') {
+      const feedback = previous === 'update' ? (zh ? '更新成功' : 'Updated')
+        : previous === 'recovery' ? (zh ? '恢复成功' : 'Restored')
+        : (zh ? '添加成功' : 'Added')
+      setInstallFeedback(feedback)
+    }
   })
   const statusText = (item: Integration): string => ({
     missing: zh ? '未集成' : 'Not integrated', current: zh ? '已集成' : 'Integrated',
@@ -69,10 +78,11 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
   })[item.status]
   const row = (item: Integration) => <section className="integration-tool">
     <div className="integration-tool-header">
-      <div className="integration-tool-heading"><CodeIcon /><strong>{zh ? '技能池' : 'Skill pool'}</strong><span className={`integration-badge ${item.status === 'current' ? 'ready' : ''}`}>{statusText(item)}</span></div>
+      <div className="integration-tool-heading"><CodeIcon /><strong>{zh ? '技能池' : 'Skill pool'}</strong>{!installFeedback && <span className={`integration-badge ${item.status === 'current' ? 'ready' : ''}`}>{statusText(item)}</span>}</div>
+      <span className="integration-feedback" role="status">{installFeedback && <>{installFeedback}<CheckCircledIcon aria-hidden="true" /></>}</span>
       {item.status !== 'current' && item.status !== 'newer' && <div className="integration-tool-actions">
         {item.status === 'modified' ? <span className="integration-preserved">{zh ? '下载开发包进行比较' : 'Download kit to compare'}</span>
-            : <button className="primary-button" disabled={Boolean(busy)} onClick={() => void install()}>{busy === 'install' ? (zh ? '处理中…' : 'Working…') : item.status === 'update' ? (zh ? '更新' : 'Update') : item.status === 'recovery' ? (zh ? '恢复之前的版本' : 'Restore previous version') : (zh ? '添加到技能池' : 'Add to Skill pool')}</button>}
+            : <button className="primary-button" disabled={Boolean(busy)} onClick={() => void install(item.status)}>{busy === 'install' ? (zh ? '处理中…' : 'Working…') : item.status === 'update' ? (zh ? '更新' : 'Update') : item.status === 'recovery' ? (zh ? '恢复之前的版本' : 'Restore previous version') : (zh ? '添加到技能池' : 'Add to Skill pool')}</button>}
       </div>}
     </div>
     <p>{zh ? '将开发 Skill 添加到技能池，再到「技能池」确认你的 AI 开发工具已获得它。' : 'Add the developer skill to Skill pool, then open Skill pool to check that your coding tool has received it.'}{item.installedVersion && ` · v${item.installedVersion}`}</p>

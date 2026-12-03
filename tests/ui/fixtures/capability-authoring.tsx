@@ -6,13 +6,14 @@ import '../../../src/app/global.css'
 const params = new URLSearchParams(location.search)
 const language = params.has('zh') ? 'zh' : 'en'
 const qa = { calls: [] as string[], clipboard: '' }
-const integration = { directory: '/synthetic/skills', status: 'missing', installedVersion: null as string | null, bundledVersion: 'test', platformVersion: 'test', changedFiles: [], detail: null }
+const integration = { directory: '/synthetic/skills', status: params.has('update') ? 'update' : 'missing', installedVersion: null as string | null, bundledVersion: 'test', platformVersion: 'test', changedFiles: [], detail: null }
 Object.assign(window, { qa })
 if (!params.has('preview')) {
   Object.assign(window, { __TAURI_INTERNALS__: { invoke: async (command: string) => {
     qa.calls.push(command)
     if (command === 'developer_integration') return { ...integration }
     if (command === 'developer_integration_install') {
+      if (params.has('fail')) throw new Error('Update failed')
       integration.status = 'current'
       integration.installedVersion = 'test'
       return { ...integration }

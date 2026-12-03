@@ -350,6 +350,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .integration-section-heading { justify-content: space-between; margin-bottom: 8px; color: var(--ink-muted); font-size: 11px; }
 .integration-tool { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .integration-tool-heading { min-width: 0; flex: 1; flex-wrap: wrap; gap: 8px; }
+.integration-feedback { display: inline-flex; align-items: center; gap: 5px; color: var(--positive); font-size: 12px; font-weight: 600; }
+.integration-feedback:empty { position: absolute; }
 .integration-tool-actions { flex: none; }
 .integration-tool-actions > button { min-height: 31px; padding: 0 10px; }
 .integration-tool-heading > svg { width: 18px; height: 18px; color: var(--accent); }
