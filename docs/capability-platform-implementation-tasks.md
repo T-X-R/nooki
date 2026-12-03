@@ -12,6 +12,16 @@ updates the canonical contract, exported kit/Skill and its receipt as part of th
 ## Active development — complete the usable toolbox (2026-11-27 revision)
 
 **State: in progress. Scope is unchanged; Codex is the only Agent adapter in this implementation.**
+The [consolidated acceptance receipt](capability-platform-final-acceptance.md) records the current
+0.44.1 native presentation, music, game, runtime, checkpoint and independent-development results,
+their supporting earlier tests, and the remaining M1–M8 work. PPT export/reopen, unsaved-draft
+cancel/save, cross-package text/image access after producer removal, missing-editor fallback and
+independent LibreOffice rendering passed in the installed primary workspace. The deliberate loop
+was stopped and another package remained usable. A second exported-kit project checks/packs without
+checkout dependencies; its clean native profile integrated the Skill, installed the ZIP, completed
+an explicitly retried Job and cancelled another Job while retaining exactly one published document.
+These receipts add no new task IDs and do not prematurely close the broad acceptance gates.
+
 Follow the [revised execution policy](capability-platform-implementation-plan.md#current-execution-policy--revised-2026-11-27).
 Develop the complete original feature set with focused core tests first. Broader installed regression,
 compatibility, long-run, fault-matrix and install/upgrade/removal acceptance is consolidated after
