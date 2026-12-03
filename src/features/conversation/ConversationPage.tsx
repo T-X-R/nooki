@@ -1,5 +1,6 @@
 import { LibraryMenu } from '../library/LibraryMenu.tsx'
 import { DestinationSelect } from '../../shared/DestinationSelect.tsx'
+import type { AgentTool } from '../../platform/agent-tools.ts'
 import { ConversationModelControls } from './ConversationModelControls.tsx'
 import { ConversationHandoffs, HandoffOffer, type HandoffDraft } from './ConversationHandoffs.tsx'
 import { taskBoard, goalCommand } from '../task-board/task-board.ts'
@@ -16,8 +17,9 @@ import remarkGfm from 'remark-gfm'
 import type { DocumentReference, SelectedDocument, TaskRecord } from '../../../packages/capability-contract/src/index.ts'
 import { parseReferenceHref } from '../../../packages/capability-contract/src/references.ts'
 import { taskRunner } from '../../platform/tasks.ts'
+import { conversationQueue } from './conversation-queue.ts'
 import { conversationClient } from './conversation-client.ts'
-import { CONVERSATION_OWNER, type ConversationOptions, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
+import { CONVERSATION_OWNER, type ConversationOptions, conversationAgentName, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
 import { listLibraryDocuments, searchLibraryContent, type LibraryDocumentMetadata } from '../../platform/document-library.ts'
 import './conversation.css'
 import { createGreetingRotation, type conversationGreetings } from './conversation-greetings.ts'
@@ -41,11 +43,27 @@ function ConversationMarkdown({ text, onDocument, zh }: { text: string; onDocume
     return ref ? <a href={href} onClick={(event) => { event.preventDefault(); onDocument(ref) }}>{children}</a> : <a href={href} target="_blank" rel="noreferrer">{children}</a>
   } }}>{text}</Markdown>
 }
+const processTitles: Record<string, [string, string]> = {
+  reasoning: ['思考摘要', 'Thinking summary'], plan: ['计划', 'Plan'],
+  fileChange: ['修改文件', 'File changes'], webSearch: ['搜索网页', 'Web search'],
+  contextCompaction: ['整理上下文', 'Context compaction'], collabAgentToolCall: ['调用 Agent', 'Agent call'],
+  read: ['读取文件', 'Read file'], edit: ['编辑文件', 'Edit file'], write: ['写入文件', 'Write file'],
+}
+
 function ProcessItem({ item, zh }: { item: ConversationItem; zh: boolean }) {
   const summary = item.type === 'reasoning' ? item.summary?.join('\n\n') : item.type === 'plan' ? item.text : item.aggregatedOutput
-  const label = item.type === 'reasoning' ? (zh ? '思考摘要' : 'Thinking summary') : item.type === 'plan' ? (zh ? '计划' : 'Plan') : item.type === 'commandExecution' ? item.command : item.tool ?? item.type
+  const action = processTitles[item.tool?.toLowerCase() || item.type]
+  const label = action?.[zh ? 0 : 1] ?? (item.tool || item.command || item.type)
+  const status = ({ inProgress: zh ? '进行中' : 'Running', completed: zh ? '完成' : 'Done', failed: zh ? '失败' : 'Failed' } as Record<string, string>)[item.status ?? ''] ?? item.status
   if (item.type === 'reasoning') return summary?.trim() ? <pre className="conversation-reasoning" tabIndex={0} aria-label={label}>{summary}</pre> : null
-  return <details className="conversation-process"><summary><ChevronDownIcon /><span>{label}</span>{item.status && <small>{item.status}</small>}</summary>{summary && <pre tabIndex={0} aria-label={label}>{summary}</pre>}{item.type === 'fileChange' && <pre>{JSON.stringify(item.changes, null, 2)}</pre>}{item.result != null && <pre>{JSON.stringify(item.result, null, 2)}</pre>}{item.error != null && <pre>{JSON.stringify(item.error, null, 2)}</pre>}</details>
+  return <details className="conversation-process">
+    <summary><ChevronDownIcon /><span>{label}</span>{status && <small>{status}</small>}</summary>
+    {item.command && item.command !== label && <pre>{item.command}</pre>}
+    {summary && <pre tabIndex={0} aria-label={label}>{summary}</pre>}
+    {item.type === 'fileChange' && <pre>{JSON.stringify(item.changes, null, 2)}</pre>}
+    {item.result != null && <pre>{JSON.stringify(item.result, null, 2)}</pre>}
+    {item.error != null && <pre>{JSON.stringify(item.error, null, 2)}</pre>}
+  </details>
 }
 
 function TurnProcess({ turn, zh, children }: { turn: ConversationTurn; zh: boolean; children: ReactNode }) {
@@ -59,7 +77,7 @@ function TurnProcess({ turn, zh, children }: { turn: ConversationTurn; zh: boole
   </details>
 }
 
-export function ConversationPage({ onSelected, language, selectedAgent, incomingSelection, onConsumed, targetId, onTargetConsumed, onDocument, onTask, incomingHandoffId, onHandoffConsumed }: { onSelected(id: string | null): void; language: 'zh' | 'en'; selectedAgent: string; incomingSelection: LibrarySelection; onConsumed(): void; targetId: string | null; onTargetConsumed(): void; onDocument(ref: DocumentReference): void; onTask(id: string): void; incomingHandoffId?: string | null; onHandoffConsumed?(): void }) {
+export function ConversationPage({ onSelected, language, selectedAgent, agents, incomingSelection, onConsumed, targetId, onTargetConsumed, onDocument, onTask, incomingHandoffId, onHandoffConsumed }: { onSelected(id: string | null): void; language: 'zh' | 'en'; selectedAgent: string; agents: AgentTool[]; incomingSelection: LibrarySelection; onConsumed(): void; targetId: string | null; onTargetConsumed(): void; onDocument(ref: DocumentReference): void; onTask(id: string): void; incomingHandoffId?: string | null; onHandoffConsumed?(): void }) {
   const zh = language === 'zh'
   const board = useSyncExternalStore(taskBoard.subscribe, taskBoard.snapshot)
   const tasks = useSyncExternalStore(taskRunner.subscribe, taskRunner.getSnapshot, taskRunner.getSnapshot)
@@ -107,7 +125,11 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
     }
   }, [thread, deliveryTurnId, selected, targetId])
   const boardTask = thread?.task ?? board.cards.find(card => card.threadId === selected)
-  const codexControls = !boardTask && (selected ? thread && (thread.agent || 'codex') === 'codex' : selectedAgent === 'codex')
+  const [agentOverride, setAgentOverride] = useState<string>()
+  const draftAgent = agentOverride ?? selectedAgent
+  const agentOptions = agents.filter(tool => tool.detected && ['codex', 'claude', 'pi'].includes(tool.id)).map(tool => ({ id: tool.id, name: tool.name }))
+  if (!agentOptions.some(tool => tool.id === draftAgent)) agentOptions.unshift({ id: draftAgent, name: conversationAgentName(draftAgent) })
+  const codexControls = !boardTask && (selected ? thread && (thread.agent || 'codex') === 'codex' : draftAgent === 'codex')
   const goalTask = boardTask?.engine === 'goals' ? boardTask : undefined
   const taskInputDisabled = goalTask ? !!goalTask.archived || !!goalTask.restored : !!boardTask && !['question', 'review'].includes(boardTask.status)
   const messageReceipt = useRef<{ thread: string; text: string; id: string } | null>(null)
@@ -115,6 +137,9 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
   const running = conversationTasks.find((t) => t.job === 'respond' && t.status === 'running')
   const stopped = [...conversationTasks].reverse().find((t) => t.job === 'respond' && ['failed', 'cancelled', 'interrupted'].includes(t.status))
   const latestResponseTask = [...conversationTasks].reverse().find((t) => t.job === 'respond')
+  const queues = useSyncExternalStore(conversationQueue.subscribe, conversationQueue.snapshot)
+  const queue = selected ? queues[selected] : undefined
+  const queueFollowUp = !boardTask && (!!running || !!queue)
   const pending = running
     ? (thread?.turns.some((turn) => turn.items.some((item) => item.type === 'userMessage' && item.clientId === running.id)) ? null : running.input as ConversationInput)
     : preparing?.threadId === selected ? preparing : null
@@ -151,11 +176,17 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
     if (targetId !== 'new' && selected && (!thread || thread.turns.length || running)) return
     setGreeting(openingGreetings.get(targetId === 'new' ? 'new' : selected ?? 'new', { fresh, hasDocuments: folders.length > 0 || ids.length > 0 || incomingSelection.documentIds.length + incomingSelection.folders.length > 0, hasText: !!text.trim() }))
   }, [selected, targetId, folders.length, ids.length, incomingSelection.documentIds.length + incomingSelection.folders.length, text, thread, running])
-  const taskStatus = conversationTasks.map((t) => `${t.id}:${t.status}`).join(',')
+  const taskStatus = conversationTasks.filter(task => task.job === 'respond' && task.status !== 'running').map((t) => `${t.id}:${t.status}`).join(',')
   useEffect(() => {
     if (!selected) return
     let current = true
-    const refresh = () => { void conversationClient.read(selected).then(() => { if (current) setHistoryError(null) }).catch((e) => { if (current) setHistoryError(String(e)) }) }
+    let reading = false
+    const refresh = () => {
+      if (reading) return
+      reading = true
+      void conversationClient.read(selected).then(() => { if (current) setHistoryError(null) })
+        .catch(e => { if (current) setHistoryError(String(e)) }).finally(() => { reading = false })
+    }
     refresh()
     window.addEventListener('focus', refresh)
     return () => { current = false; window.removeEventListener('focus', refresh) }
@@ -217,20 +248,30 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
       await conversationClient.read(selected!)
       return
     }
-    if (running || thread?.turns.some((t) => t.status === 'inProgress')) return
+    if (loading || (selected && !thread && !running) || (!queueFollowUp && thread?.turns.some(t => t.status === 'inProgress'))) return
     validateAttachments(uploads, new Set([...ids, ...attachmentDocumentIds(folders)]).size)
     const message = text.trim()
     const documentIds = [...new Set([...ids, ...attachmentDocumentIds(folders)])]
     const attachedFolders = [...folders]
     const attachedUploads = [...uploads]
     const selectedSkills = attached
-    setPreparing({ threadId: selected, message, documentIds, folders: attachedFolders, uploads: attachedUploads }); follow.current = true
+    if (!queueFollowUp) setPreparing({ threadId: selected, message, documentIds, folders: attachedFolders, uploads: attachedUploads }); follow.current = true
     setText(''); setIds([]); setFolders([]); setUploads([]); setHandoff(undefined); setOffer(null); setMention(null); setPicker(false)
     let id = selected
+    let useCodexOptions = codexControls
     try {
-      if (!id) { const created = await conversationClient.create(); id = created.id; currentSession = id; setSelected(id); setPreparing((value) => value ? { ...value, threadId: id } : value) }
-      const input: ConversationInput = { options: codexControls ? options : undefined, threadId: id, message, documentIds, folders: attachedFolders, uploads: attachedUploads, skills: selectedSkills, snapshotId: crypto.randomUUID(), handoffId: handoff?.id }
-      await taskRunner.start(CONVERSATION_OWNER, 'respond', input)
+      if (!id) {
+        const created = await conversationClient.create(undefined, agentOverride)
+        id = created.id
+        useCodexOptions = (created.agent ?? 'codex') === 'codex'
+        currentSession = id
+        setSelected(id)
+        setAgentOverride(undefined)
+        setPreparing(value => value ? { ...value, threadId: id } : value)
+      }
+      const input: ConversationInput = { options: useCodexOptions ? options : undefined, threadId: id, message, documentIds, folders: attachedFolders, uploads: attachedUploads, skills: selectedSkills, snapshotId: crypto.randomUUID(), handoffId: handoff?.id }
+      if (queueFollowUp) conversationQueue.add(input, queue?.after ?? running!.id)
+      else await taskRunner.start(CONVERSATION_OWNER, 'respond', input)
       drafts.delete('new'); openingGreetings.clearDraft(); follow.current = true
     } catch (error) {
       const draft = { text, ids: [...ids], folders: attachedFolders, uploads: attachedUploads, handoff }
@@ -324,6 +365,13 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
           {error && <div className="conversation-error" role="alert"><span>{error}</span><button className="icon-button" aria-label={zh ? '关闭提示' : 'Dismiss'} onClick={() => setError(null)}><Cross2Icon /></button></div>}
           {stopped && stopped.id === latestResponseTask?.id && !running && <div className="conversation-recovery"><span>{taskHint(stopped)}</span><button className="quiet-button" disabled={busy} onClick={() => void act(() => taskRunner.reconnect(stopped.id))}><ReloadIcon />{zh ? '重新连接' : 'Reconnect'}</button></div>}
           {picker && <section ref={documentPicker} className="conversation-picker"><header><label><MagnifyingGlassIcon /><input autoFocus placeholder={zh ? '搜索标题、正文或来源' : 'Search titles, content or sources'} value={query} onChange={(event) => setQuery(event.target.value)} /></label><button className="icon-button" aria-label={zh ? '关闭资料选择' : 'Close document picker'} onClick={() => setPicker(false)}><Cross2Icon /></button></header><div className="conversation-picker-list">{filtered.map((doc) => <label key={doc.id}><input type="checkbox" checked={ids.includes(doc.id)} disabled={!ids.includes(doc.id) && new Set([...ids, ...attachmentDocumentIds(folders)]).size + uploads.length >= 50} onChange={() => setIds((current) => current.includes(doc.id) ? current.filter((id) => id !== doc.id) : [...current, doc.id])} /><FileTextIcon /><span><strong>{doc.title}</strong><small>{doc.collectionName} · {doc.documentDate}</small></span></label>)}{!filtered.length && <p>{zh ? '没有找到资料。' : 'No documents found.'}</p>}</div></section>}
+          {queue && <section className="conversation-queue" aria-label={zh ? '待发消息' : 'Queued messages'}>
+            <header><strong>{queue.paused ? (zh ? '队列已暂停' : 'Queue paused') : (zh ? '待发消息' : 'Queued messages')}</strong>
+              {queue.paused && <button type="button" className="quiet-button" disabled={!!running || thread?.turns.some(turn => turn.status === 'inProgress')} onClick={() => conversationQueue.resume(selected!)}>{zh ? '继续发送' : 'Resume queue'}</button>}
+            </header>
+            {queue.error && <p role="alert">{queue.error}</p>}
+            <ol>{queue.items.map(entry => <li key={entry.id}><span>{entry.input.message}</span><button type="button" className="icon-button" disabled={queue.sending === entry.id} aria-label={zh ? '撤回待发消息' : 'Remove queued message'} onClick={() => conversationQueue.remove(selected!, entry.id)}><Cross2Icon /></button></li>)}</ol>
+          </section>}
           <form className="conversation-composer" onSubmit={(event) => { event.preventDefault(); send() }}>
             {handoff && <div className="conversation-attachments"><span><span className="conversation-upload-name"><FileTextIcon />{handoff.title} · {zh ? '保留资料' : 'retained sources'}</span><button type="button" aria-label={zh ? '移除草稿资料' : 'Remove draft sources'} onClick={() => setHandoff(undefined)}><Cross2Icon /></button></span></div>}
             {!!folders.length && <div className="conversation-attachments conversation-folder-attachments">{folders.map(folder => <span key={folder.id}><span className="conversation-folder-name"><FolderIcon />{folder.name}<small>{attachmentDocumentIds([folder]).length} {zh ? '篇资料' : 'documents'}</small></span><button type="button" aria-label={`${zh ? '移除文件夹' : 'Remove folder'} ${folder.name}`} onClick={() => setFolders(current => current.filter(item => item.id !== folder.id))}><Cross2Icon /></button></span>)}</div>}
@@ -361,12 +409,13 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
                   requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(next.length, next.length) })
                 }}><Share1Icon />{zh ? '调用技能' : 'Use a skill'}</button>}
               </LibraryMenu>
+              {!boardTask && (!selected ? <DestinationSelect label={zh ? '会话 Agent' : 'Conversation agent'} value={draftAgent} options={agentOptions} disabled={busy} onChange={setAgentOverride} /> : thread && <span className="conversation-agent-name">{conversationAgentName(thread.agent)}</span>)}
               {codexControls && <DestinationSelect label={zh ? '文件权限' : 'File access'} value={options.readOnly ? 'read' : 'write'} options={[
                 { id: 'write', name: zh ? '工作区可写' : 'Workspace write' }, { id: 'read', name: zh ? '只读文件' : 'Read-only files' },
               ]} disabled={busy} onChange={id => updateOptions({ ...options, readOnly: id === 'read' })} />}
               <div className="composer-spacer" />
               {codexControls && <ConversationModelControls zh={zh} options={options} onChange={updateOptions} />}
-              {goalTask?.activeTurn && <button className="conversation-send" type="button" aria-label={zh ? '停止执行' : 'Stop execution'} onClick={() => void act(async () => { await goalCommand({ op: 'stop', id: goalTask.id }); await conversationClient.read(selected!) })}><StopIcon /></button>}{running && !boardTask ? <button className="conversation-send" type="button" aria-label={zh ? '停止生成' : 'Stop response'} onClick={() => void act(() => taskRunner.cancel(running.id))}><StopIcon /></button> : <button className="conversation-send" type="submit" disabled={!text.trim() || busy || taskInputDisabled || (!goalTask && !!thread?.turns.some((turn) => turn.status === 'inProgress'))} aria-label={zh ? '发送消息' : 'Send message'}><ArrowUpIcon /></button>}</footer>
+              {goalTask?.activeTurn && <button className="conversation-send" type="button" aria-label={zh ? '停止执行' : 'Stop execution'} onClick={() => void act(async () => { await goalCommand({ op: 'stop', id: goalTask.id }); await conversationClient.read(selected!) })}><StopIcon /></button>}{running && !boardTask && <button className="conversation-send" type="button" aria-label={zh ? '停止生成' : 'Stop response'} onClick={() => void act(() => taskRunner.cancel(running.id))}><StopIcon /></button>}{(!running || text.trim()) && <button className="conversation-send" type="submit" disabled={!text.trim() || busy || taskInputDisabled || loading || (!goalTask && !queueFollowUp && !!thread?.turns.some((turn) => turn.status === 'inProgress'))} aria-label={queueFollowUp ? (zh ? '排队发送' : 'Queue message') : (zh ? '发送消息' : 'Send message')}><ArrowUpIcon /></button>}</footer>
           </form>
         </div>
       </section>

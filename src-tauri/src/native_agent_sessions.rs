@@ -100,7 +100,7 @@ pub(crate) async fn run(
         cancelled,
         capabilities,
     };
-    let (text, model) = match session.agent.as_str() {
+    let reply = match session.agent.as_str() {
         "pi" => {
             let session_file = session
                 .session_file
@@ -122,7 +122,7 @@ pub(crate) async fn run(
     };
     let artifacts =
         conversation_documents::complete(root, &request.thread_id, &request.request_id)?;
-    let turn = json!({"id": request.request_id, "status": "completed", "items": [user_item, {"id": format!("assistant-{}", request.request_id), "type": "agentMessage", "text": text, "phase": "final", "model": model}], "artifacts": artifacts});
+    let turn = json!({"id": request.request_id, "status": "completed", "items": [user_item, {"id": reply.item_id(&request.request_id), "type": "agentMessage", "text": reply.text, "phase": "final", "model": reply.model}], "artifacts": artifacts});
     (sink)(
         json!({"method":"turn/completed", "params":{"threadId":request.thread_id, "turn":turn}}),
     );
@@ -130,6 +130,29 @@ pub(crate) async fn run(
         result: json!({"threadId":request.thread_id, "turnId":request.request_id, "artifacts":artifacts}),
         turn,
     })
+}
+
+#[derive(Default)]
+struct NativeReply {
+    text: String,
+    model: String,
+    segment: usize,
+}
+
+impl NativeReply {
+    fn item_id(&self, request_id: &str) -> String {
+        if self.segment == 0 { format!("assistant-{request_id}") }
+        else { format!("assistant-{request_id}-{}", self.segment) }
+    }
+
+    fn before_tool(&mut self, ctx: &TurnContext<'_>) {
+        if !self.text.is_empty() {
+            (ctx.sink)(json!({"method":"item/completed","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,
+                "item":{"id":self.item_id(ctx.request_id),"type":"agentMessage","phase":"commentary","text":self.text}}}));
+            self.text.clear();
+            self.segment += 1;
+        }
+    }
 }
 
 fn ensure_pi_extension(parent: &Path) -> Result<PathBuf, String> {
@@ -157,7 +180,7 @@ fn capability_environment(command: &mut tokio::process::Command, launch: &Capabi
         .env("NOOKI_CAPABILITY_AGENT", agent);
 }
 
-async fn run_pi(ctx: &TurnContext<'_>, session_file: &str) -> Result<(String, String), String> {
+async fn run_pi(ctx: &TurnContext<'_>, session_file: &str) -> Result<NativeReply, String> {
     if !ctx.tools.binary("pi") {
         return Err("pi 现在无法承接会话请求，请先安装并配置它。".into());
     }
@@ -213,10 +236,9 @@ async fn read_pi_events<R: tokio::io::AsyncRead + Unpin>(
     child: &mut Child,
     lines: BufReader<R>,
     ctx: &TurnContext<'_>,
-) -> Result<(String, String), String> {
+) -> Result<NativeReply, String> {
     let mut lines = lines.lines();
-    let mut text = String::new();
-    let mut model = String::new();
+    let mut reply = NativeReply::default();
     let mut settled = false;
     let mut failure = None;
     loop {
@@ -233,23 +255,24 @@ async fn read_pi_events<R: tokio::io::AsyncRead + Unpin>(
         }
         if matches!(event["type"].as_str(), Some("tool_execution_start" | "tool_execution_end")) {
             let done = event["type"] == "tool_execution_end";
+            if !done { reply.before_tool(ctx); }
             let mut item = json!({"id":event["toolCallId"],"type":"commandExecution","status":if done {if event["isError"] == true {"failed"} else {"completed"}} else {"inProgress"}});
-            if !done { item["command"] = json!(format!("{} {}",event["toolName"].as_str().unwrap_or("tool"),event["args"])); }
+            if !done { item["tool"] = event["toolName"].clone(); item["command"] = json!(format!("{} {}",event["toolName"].as_str().unwrap_or("tool"),event["args"])); }
             (ctx.sink)(json!({"method":if done {"item/completed"} else {"item/started"},"params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,"item":item}}));
         }
         if let Some(named) = event["message"]["model"]
             .as_str()
             .or_else(|| event["model"].as_str())
         {
-            model = named.to_string();
+            reply.model = named.to_string();
         }
         if event["type"] == "message_update"
             && event["assistantMessageEvent"]["type"] == "text_delta"
         {
             if let Some(delta) = event["assistantMessageEvent"]["delta"].as_str() {
-                text.push_str(delta);
+                reply.text.push_str(delta);
                 (ctx.sink)(
-                    json!({"method":"item/agentMessage/delta","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,"itemId":format!("assistant-{}", ctx.request_id),"delta":delta}}),
+                    json!({"method":"item/agentMessage/delta","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,"itemId":reply.item_id(ctx.request_id),"delta":delta}}),
                 );
             }
         }
@@ -260,7 +283,7 @@ async fn read_pi_events<R: tokio::io::AsyncRead + Unpin>(
                 .as_array()
                 .and_then(|items| items.iter().find_map(|item| item["text"].as_str()))
             {
-                text = final_text.to_string();
+                reply.text = final_text.to_string();
             }
         }
         if event["type"] == "agent_settled" {
@@ -271,10 +294,10 @@ async fn read_pi_events<R: tokio::io::AsyncRead + Unpin>(
     }
     if !settled { return Err("pi disconnected before completing the request".into()); }
     if let Some(error) = failure { return Err(error); }
-    if text.trim().is_empty() {
+    if reply.text.trim().is_empty() {
         return Err("pi 没有返回文本结果。".into());
     }
-    Ok((text, model))
+    Ok(reply)
 }
 
 /// Only an explicit session lookup failure permits changing launch mode. Unknown failures may
@@ -297,7 +320,7 @@ async fn run_claude(
     ctx: &TurnContext<'_>,
     native_id: &str,
     first: bool,
-) -> Result<(String, String), String> {
+) -> Result<NativeReply, String> {
     let failure = match claude_turn(ctx, native_id, first).await {
         Ok(result) => return Ok(result),
         Err(failure) => failure,
@@ -315,7 +338,7 @@ async fn claude_turn(
     ctx: &TurnContext<'_>,
     native_id: &str,
     first: bool,
-) -> Result<(String, String), ClaudeFailure> {
+) -> Result<NativeReply, ClaudeFailure> {
     if !ctx.tools.binary("claude") {
         return Err(ClaudeFailure::fatal(
             "Claude Code 现在无法承接会话请求，请先安装并登录。",
@@ -389,10 +412,9 @@ async fn read_claude_events<R: tokio::io::AsyncRead + Unpin>(
     child: &mut Child,
     lines: BufReader<R>,
     ctx: &TurnContext<'_>,
-) -> Result<(String, String), ClaudeFailure> {
+) -> Result<NativeReply, ClaudeFailure> {
     let mut lines = lines.lines();
-    let mut text = String::new();
-    let mut model = String::new();
+    let mut reply = NativeReply::default();
     let mut started = false;
     let mut completed = false;
     while let Some(line) = tokio::select! { _ = ctx.cancelled.cancelled() => { let _ = child.kill().await; return Err(ClaudeFailure::fatal("Task cancelled")); }, line = lines.next_line() => line.map_err(|_| ClaudeFailure { message: "Claude 输出读取失败".into(), retryable: false })? }
@@ -405,8 +427,14 @@ async fn read_claude_events<R: tokio::io::AsyncRead + Unpin>(
             (ctx.sink)(json!({"method":"session/started","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id}}));
         }
         if event["type"] == "assistant" {
-            for item in event["message"]["content"].as_array().into_iter().flatten().filter(|item| item["type"] == "tool_use") {
-                (ctx.sink)(json!({"method":"item/started","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,"item":{"id":item["id"],"type":"commandExecution","command":format!("{} {}",item["name"].as_str().unwrap_or("tool"),item["input"]),"status":"inProgress"}}}));
+            for item in event["message"]["content"].as_array().into_iter().flatten() {
+                if item["type"] == "text" {
+                    if let Some(text) = item["text"].as_str() { reply.text = text.to_owned(); }
+                    continue;
+                }
+                if item["type"] != "tool_use" { continue; }
+                reply.before_tool(ctx);
+                (ctx.sink)(json!({"method":"item/started","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,"item":{"id":item["id"],"type":"commandExecution","tool":item["name"],"command":format!("{} {}",item["name"].as_str().unwrap_or("tool"),item["input"]),"status":"inProgress"}}}));
             }
         }
         if event["type"] == "user" {
@@ -418,17 +446,17 @@ async fn read_claude_events<R: tokio::io::AsyncRead + Unpin>(
             .as_str()
             .or_else(|| event["message"]["model"].as_str())
         {
-            model = named.to_string();
+            reply.model = named.to_string();
         }
         if event["type"] == "stream_event"
             && event["event"]["type"] == "content_block_delta"
             && event["event"]["delta"]["type"] == "text_delta"
         {
             if let Some(delta) = event["event"]["delta"]["text"].as_str() {
-                text.push_str(delta);
+                reply.text.push_str(delta);
                 started = true;
                 (ctx.sink)(
-                    json!({"method":"item/agentMessage/delta","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,"itemId":format!("assistant-{}", ctx.request_id),"delta":delta}}),
+                    json!({"method":"item/agentMessage/delta","params":{"threadId":ctx.thread_id,"turnId":ctx.request_id,"itemId":reply.item_id(ctx.request_id),"delta":delta}}),
                 );
             }
         }
@@ -445,19 +473,19 @@ async fn read_claude_events<R: tokio::io::AsyncRead + Unpin>(
                 });
             }
             if let Some(result) = event["result"].as_str() {
-                text = result.to_string();
+                reply.text = result.to_string();
             }
             completed = true;
         }
     }
     if !completed { return Err(ClaudeFailure::fatal("Claude Code disconnected before completing the request")); }
-    if text.trim().is_empty() {
+    if reply.text.trim().is_empty() {
         return Err(ClaudeFailure {
             message: "Claude Code 没有返回文本结果。".into(),
             retryable: false,
         });
     }
-    Ok((text, model))
+    Ok(reply)
 }
 
 #[cfg(test)]

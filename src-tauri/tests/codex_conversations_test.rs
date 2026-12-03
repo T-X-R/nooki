@@ -213,6 +213,33 @@ async fn native_sessions_stream_resume_and_recover_completed_turns_without_dupli
   drop(reopened); let _=std::fs::remove_dir_all(root);
 }
 #[tokio::test]
+async fn reconnect_checks_a_long_history_once_without_resubmitting() {
+  let (root, bridge, _) = fixture();
+  let workspace = root.join("conversation-workspace");
+  std::fs::create_dir_all(&workspace).unwrap();
+  let id = "session-long";
+  let turns: Vec<_> = (1..=175).map(|index| json!({
+    "id":format!("turn-{index}"), "status":if index == 1 { "interrupted" } else { "completed" },
+    "items":[{"type":"userMessage","clientId":format!("request-{index}")}]
+  })).collect();
+  std::fs::write(workspace.join("fake-history.json"), json!({
+    (id):{"id":id,"cwd":workspace,"turns":turns,"status":{"type":"idle"}}
+  }).to_string()).unwrap();
+
+  let mut reads = Vec::new();
+  for (request, expected_error) in [("request-1", "Codex turn interrupted"), ("absent", "Original execution not found")] {
+    let trace = workspace.join("fake-requests.jsonl");
+    std::fs::write(&trace, "").unwrap();
+    let result = bridge.reconnect(id, request, CancellationToken::new()).await.unwrap_err();
+    assert!(result.contains(expected_error), "{result}");
+    let requests: Vec<Value> = std::fs::read_to_string(&trace).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert!(!requests.iter().any(|r| r["method"] == "turn/start"));
+    reads.push(requests.iter().filter(|r| r["method"] == "thread/read" && r["params"]["includeTurns"] == true).count());
+  }
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+  assert_eq!(reads, [1, 1], "One full history read per reconnect in a 175-turn conversation");
+}
+#[tokio::test]
 async fn thread_history_paginates_without_requesting_unsupported_turn_listing() {
   let (root, bridge, _) = fixture();
   let thread = bridge.create().await.unwrap(); let id = thread["id"].as_str().unwrap();

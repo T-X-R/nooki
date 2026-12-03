@@ -63,6 +63,7 @@ await page.addInitScript((installed)=>{
   }
   if(command==='tasks_read')return tasks;
   if(command==='tasks_write'){tasks=args.records;return}
+  if(command==='conversation_models')window.qa.modelReads=(window.qa.modelReads||0)+1;
   if(command==='conversation_models')return {models:[{model:'local-model',displayName:'Local model',isDefault:true,defaultReasoningEffort:'medium',supportedReasoningEfforts:[{reasoningEffort:'medium'},{reasoningEffort:'high'}],serviceTiers:[{id:'priority',name:'Fast'}]}]};
   if(command==='skill_pool_list')return [{name:'test-skill',title:'Test skill',description:'test'}];
   if(command==='conversation_list' && args.cursor)return {data:[{id:'earliest',preview:'更早创建但最近更新',createdAt:0,updatedAt:9999999999,turns:[]}],nextCursor:null};
@@ -254,6 +255,7 @@ await page.locator('.conversation-picker-list').getByRole('checkbox').first().ch
 await page.getByRole('button',{name:'关闭资料选择'}).click();
 await page.getByRole('button',{name:/文件权限/}).click();
 await page.getByRole('option',{name:'只读文件'}).click();
+assert.equal(await page.evaluate(()=>window.qa.modelReads||0),0, 'Opening a chat does not query the model catalog');
 await page.getByLabel('模型、思考程度与速度').click();
 await page.getByLabel('思考程度',{exact:true}).selectOption('high');
 await page.getByLabel('速度',{exact:true}).selectOption('priority');

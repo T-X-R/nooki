@@ -15,10 +15,12 @@ export function ConversationModelControls({ zh, options, onChange }: {
 }) {
   const [catalog, setCatalog] = useState<{ models: Model[]; model?: string; effort?: string; speed?: string }>({ models: [] })
   const models = catalog.models
+  const [requested, setRequested] = useState(false)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const panel = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
+    if (!requested) return
     let active = true
     setFailed(false)
     void invoke<typeof catalog>('conversation_models').then(value => {
@@ -27,7 +29,7 @@ export function ConversationModelControls({ zh, options, onChange }: {
       setCatalog(value)
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
-  }, [attempt])
+  }, [requested, attempt])
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (panel.current && !panel.current.contains(event.target as Node)) panel.current.open = false
@@ -40,7 +42,7 @@ export function ConversationModelControls({ zh, options, onChange }: {
   const effort = options.effort || (model?.supportedReasoningEfforts.some(item => item.reasoningEffort === catalog.effort) ? catalog.effort : model?.defaultReasoningEffort)
   const speed = options.speed || catalog.speed || model?.defaultServiceTier || 'default'
   const choose = (next: Partial<ConversationOptions>) => onChange({ ...options, model: model?.model, effort, speed, ...next })
-  return <details ref={panel} className="composer-models" onKeyDown={event => {
+  return <details ref={panel} onToggle={event => { if (event.currentTarget.open) setRequested(true) }} className="composer-models" onKeyDown={event => {
     if (event.key === 'Escape' && panel.current?.open) { panel.current.open = false; panel.current.querySelector('summary')?.focus() }
   }}>
     <summary aria-label={zh ? '模型、思考程度与速度' : 'Model, reasoning and speed'}>
@@ -49,7 +51,7 @@ export function ConversationModelControls({ zh, options, onChange }: {
       <span>{speeds.find(t => t.id === speed)?.name || (zh ? '标准速度' : 'Standard')}</span><ChevronDownIcon />
     </summary>
     <div className="composer-model-panel">
-      {failed ? <button type="button" onClick={() => setAttempt(value => value + 1)}>{zh ? '重新获取本机模型' : 'Reload local models'}</button> : <>
+      {failed ? <button type="button" onClick={() => setAttempt(value => value + 1)}>{zh ? '重新获取本机模型' : 'Reload local models'}</button> : !models.length ? <span role="status">{zh ? '正在读取模型…' : 'Loading models…'}</span> : <>
         <label>{zh ? '模型' : 'Model'}<select aria-label={zh ? '模型' : 'Model'} value={model?.model || ''} onChange={event => {
           const next = models.find(item => item.model === event.target.value)
           if (next) choose({ model: next.model, effort: next.defaultReasoningEffort, speed: next.defaultServiceTier || 'default' })

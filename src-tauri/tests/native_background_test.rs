@@ -81,6 +81,42 @@ async fn both_agents_survive_detached_observers_and_finish_once() {
 }
 
 #[tokio::test]
+async fn reopened_history_keeps_claude_tool_commentary_in_order() {
+    assert_tool_commentary_history("claude").await;
+}
+
+#[tokio::test]
+async fn reopened_history_keeps_pi_tool_commentary_in_order() {
+    assert_tool_commentary_history("pi").await;
+}
+
+async fn assert_tool_commentary_history(agent: &str) {
+    let fixture = Fixture::new(agent, "timeline");
+    fs::write(fixture.root.join("timeline"), "").unwrap();
+    let host = fixture.host();
+    let thread = host.create(agent).await.unwrap()["id"].as_str().unwrap().to_owned();
+    host.run(&request(&thread, "timeline"), &fixture.pool(), CancellationToken::new()).await.unwrap();
+    drop(host);
+
+    let view = fixture.host().read(&thread, None).await.unwrap();
+    let items = view["turns"][0]["items"].as_array().unwrap();
+    let sequence: Vec<_> = items.iter().map(|item| {
+        if item["type"] == "agentMessage" {
+            (item["phase"].as_str().unwrap_or_default(), item["text"].as_str().unwrap_or_default())
+        } else {
+            (item["type"].as_str().unwrap_or_default(), "")
+        }
+    }).collect();
+    assert_eq!(sequence, [
+        ("userMessage", ""),
+        ("commentary", "Checking the document."),
+        ("commandExecution", ""),
+        ("final", "The document is ready."),
+    ], "{agent} should preserve interleaved activity and deliver each paragraph once");
+    assert_eq!(items[2]["status"], "completed");
+}
+
+#[tokio::test]
 async fn explicit_stop_cancels_original_worker_and_reconnect_never_restarts_it() {
     for agent in ["claude","pi"] {
         let f = Fixture::new(agent,"cancel"); let host=f.host();

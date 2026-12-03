@@ -1,9 +1,12 @@
 import { ArchiveIcon, Pencil2Icon, ChevronDownIcon, ChevronRightIcon } from '@radix-ui/react-icons'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { conversationQueue } from './conversation-queue.ts'
 import { conversationClient } from './conversation-client.ts'
 import { CONVERSATION_OWNER, type Conversation, type ConversationInput } from './conversation-model.ts'
 import { taskBoard } from '../task-board/task-board.ts'
 import { taskRunner } from '../../platform/tasks.ts'
+
+let lastPage: { data: Conversation[]; nextCursor: string | null } | undefined
 
 export function ConversationNavigation({ language, selectedId, onSelect }: {
   language: 'zh' | 'en'; selectedId: string | null; onSelect(id: string | null): void
@@ -14,8 +17,8 @@ export function ConversationNavigation({ language, selectedId, onSelect }: {
   useEffect(() => { const changed = () => setRefresh((value) => value + 1); window.addEventListener('workbench:conversations-changed', changed); return () => window.removeEventListener('workbench:conversations-changed', changed) }, [])
   const [expanded, setExpanded] = useState(() => window.innerWidth > 760)
   const [visibleCount, setVisibleCount] = useState(5)
-  const [sessions, setSessions] = useState<Conversation[]>([])
-  const [cursor, setCursor] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<Conversation[]>(() => lastPage?.data ?? [])
+  const [cursor, setCursor] = useState<string | null>(() => lastPage?.nextCursor ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const board = useSyncExternalStore(taskBoard.subscribe, taskBoard.snapshot)
@@ -33,13 +36,13 @@ export function ConversationNavigation({ language, selectedId, onSelect }: {
     })
   }
   const visibleSessions = [...history.values()].filter((session) => !cache[session.id]?.archived).sort((a, b) => b.createdAt - a.createdAt)
-  const taskStatus = tasks.filter((task) => task.capabilityId === CONVERSATION_OWNER && task.job === 'respond').map((task) => `${task.id}:${task.status}`).join(',')
+  const taskStatus = tasks.filter((task) => task.capabilityId === CONVERSATION_OWNER && task.job === 'respond' && task.status !== 'running').map((task) => `${task.id}:${task.status}`).join(',')
   useEffect(() => {
     if (!expanded) return
     let current = true
     setBusy(true); setError(null)
     void conversationClient.list().then((page) => {
-      if (current) { setSessions(page.data); setCursor(page.nextCursor) }
+      if (current) { lastPage = page; setSessions(page.data); setCursor(page.nextCursor) }
     }).catch((reason) => { if (current) setError(String(reason)) }).finally(() => { if (current) setBusy(false) })
     return () => { current = false }
   }, [expanded, taskStatus, refresh])
@@ -66,7 +69,7 @@ export function ConversationNavigation({ language, selectedId, onSelect }: {
         const running = !!task?.activeTurn || task?.goal?.status === 'active' || task?.status === 'queued' || tasks.some((task) => task.capabilityId === CONVERSATION_OWNER && task.job === 'respond' && (task.input as ConversationInput).threadId === session.id && task.status === 'running') || (!task && session.status?.type === 'active')
         return <div className="nav-list-row" key={session.id}><button className="nav-row-label" title={session.name || session.preview} aria-current={selectedId === session.id ? 'page' : undefined} onClick={() => onSelect(session.id)}><span>{session.name || session.preview || (zh ? '新对话' : 'New conversation')}</span></button><div className="nav-row-actions"><button className="icon-button" disabled={!!changing || running} aria-label={`${zh ? '归档会话' : 'Archive conversation'}：${session.name || session.preview}`} title={running ? (task ? (zh ? '请先暂停或停止任务，并等待本轮结束' : 'Pause or stop the task and wait for this turn to finish') : (zh ? '会话完成后可归档' : 'Archive after this conversation finishes')) : (zh ? '归档会话' : 'Archive conversation')} onClick={() => {
           setChanging(session.id); setError(null)
-          void conversationClient.change(session.id, 'archive').then(() => { setSessions((rows) => rows.filter((row) => row.id !== session.id)); if (selectedId === session.id) onSelect(null) }).catch((reason) => setError(String(reason))).finally(() => setChanging(null))
+          void conversationClient.change(session.id, 'archive').then(() => { conversationQueue.clear(session.id); setSessions((rows) => rows.filter((row) => row.id !== session.id)); if (selectedId === session.id) onSelect(null) }).catch((reason) => setError(String(reason))).finally(() => setChanging(null))
         }}><ArchiveIcon /></button></div></div>
       })}
       {busy && <p role="status">{zh ? '正在读取会话…' : 'Loading conversations…'}</p>}

@@ -77,11 +77,14 @@ impl ConversationHost {
         if !self.catalog_path().exists() {
             return Ok(Catalog::default());
         }
-        let mut catalog: Catalog = serde_json::from_slice(
+        serde_json::from_slice(
             &std::fs::read(self.catalog_path()).map_err(|_| "无法读取会话 agent 映射")?,
-        ).map_err(|_| "会话 agent 映射损坏")?;
-        for session in catalog.sessions.values_mut() { crate::native_background::merge(&self.root, session)?; }
-        Ok(catalog)
+        ).map_err(|_| "会话 agent 映射损坏".to_owned())
+    }
+    fn session(&self, id: &str) -> Result<Option<NativeSession>, String> {
+        let Some(mut session) = self.load()?.sessions.remove(id) else { return Ok(None) };
+        crate::native_background::merge(&self.root, &mut session)?;
+        Ok(Some(session))
     }
     fn save(&self, catalog: &Catalog) -> Result<(), String> {
         std::fs::create_dir_all(&self.root).map_err(|_| "无法创建会话 agent 映射目录")?;
@@ -114,13 +117,17 @@ impl ConversationHost {
         Ok(self.load()?.sessions.contains_key(id))
     }
     pub async fn list(&self, cursor: Option<String>, archived: bool) -> Result<Value, String> {
-        let external: Vec<Value> = self
-            .load()?
-            .sessions
-            .values()
-            .filter(|session| session.archived == archived)
-            .map(Self::view)
-            .collect();
+        let mut external = Vec::new();
+        if cursor.is_none() {
+            for mut session in self.load()?.sessions.into_values().filter(|s| s.archived == archived) {
+                crate::native_background::merge(&self.root, &mut session)?;
+                let active = session.turns.iter().any(|turn| turn["status"] == "inProgress");
+                session.turns.clear();
+                let mut summary = Self::view(&session);
+                if active { summary["status"]["type"] = json!("active"); }
+                external.push(summary);
+            }
+        }
         match self.codex.list(cursor, archived).await {
             Ok(mut result) => {
                 if let Some(data) = result["data"].as_array_mut() {
@@ -173,7 +180,7 @@ impl ConversationHost {
         self.codex.run_board(request, cancelled).await
     }
     pub async fn read(&self, id: &str, cursor: Option<String>) -> Result<Value, String> {
-        if let Some(session) = self.load()?.sessions.get(id).cloned() {
+        if let Some(session) = self.session(id)? {
             return Ok(Self::view(&session));
         }
         self.codex.read(id, cursor).await
@@ -183,7 +190,7 @@ impl ConversationHost {
         self.codex.answer_question(thread_id, turn_id, item_id, answers).await
     }
     pub async fn reconnect(&self, thread_id: &str, request_id: &str, cancelled: CancellationToken) -> Result<Value, String> {
-        if let Some(session) = self.load()?.sessions.get(thread_id) {
+        if let Some(session) = self.session(thread_id)? {
             if let Some(turn) = session.turns.iter().find(|turn| turn["status"] == "completed" && turn["items"].as_array().is_some_and(|items| items.iter().any(|item| item["clientId"] == request_id))) {
                 (self.sink)(json!({"method":"turn/completed","params":{"threadId":thread_id,"turn":turn}}));
                 return Ok(json!({"threadId":thread_id,"turnId":turn["id"],"artifacts":turn["artifacts"]}));
@@ -238,7 +245,7 @@ impl ConversationHost {
         // Resolved once, before any agent starts, so a skill that is no longer in the pool stops
         // the turn here instead of reaching an agent as a command it cannot answer.
         let skills = conversation_skills::resolve(pool, &request.skills)?;
-        if let Some(session) = self.load()?.sessions.get(&request.thread_id).cloned() {
+        if let Some(session) = self.session(&request.thread_id)? {
             if options.is_some() { return Err("Codex turn options cannot be used with this agent".into()); }
             if session.turns.iter().any(|turn| turn["items"].as_array().is_some_and(|items| items.iter().any(|item| item["clientId"] == request.request_id))) {
                 return self.reconnect(&request.thread_id, &request.request_id, cancelled).await;

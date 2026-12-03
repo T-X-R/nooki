@@ -185,27 +185,12 @@ impl CodexConversations {
     *current = Some(client.clone());
     Ok(client)
   }
-  async fn owned_thread(&self, client: &Client, id: &str) -> Result<Value, String> {
-    let result = client.request("thread/read", json!({"threadId":id,"includeTurns":false})).await?;
+  async fn owned_thread(&self, client: &Client, id: &str, include_turns: bool) -> Result<Value, String> {
+    let mut result = client.request("thread/read", json!({"threadId":id,"includeTurns":include_turns})).await?;
     let document_workspace = conversation_documents::workspace(&self.root, id);
     let expected = document_workspace.canonicalize().unwrap_or(document_workspace);
     if result["thread"]["cwd"].as_str() != self.workspace().to_str() && result["thread"]["cwd"].as_str() != expected.to_str() { return Err("This session does not belong to Nooki conversations".into()); }
-    Ok(result["thread"].clone())
-  }
-  async fn turns_page(&self, client: &Client, thread_id: &str, cursor: Option<&str>, limit: usize) -> Result<Value, String> {
-    const CURSOR_PREFIX: &str = "nooki-legacy-turn:";
-    let result = client.request("thread/read", json!({"threadId":thread_id,"includeTurns":true})).await?;
-    let turns = result["thread"]["turns"].as_array().ok_or("Codex returned invalid history")?;
-    let end = if let Some(cursor) = cursor {
-      let id = cursor.strip_prefix(CURSOR_PREFIX).ok_or("Unsupported conversation history cursor")?;
-      turns.iter().position(|turn| turn["id"] == id).ok_or("Conversation history cursor is no longer available")?
-    } else { turns.len() };
-    let start = end.saturating_sub(limit);
-    let data: Vec<_> = turns[start..end].iter().rev().cloned().collect();
-    let next_cursor = if start > 0 {
-      Some(format!("{CURSOR_PREFIX}{}", turns[start]["id"].as_str().ok_or("Codex returned a turn without an ID")?))
-    } else { None };
-    Ok(json!({"data":data,"nextCursor":next_cursor}))
+    Ok(result["thread"].take())
   }
   pub async fn models(&self) -> Result<Value, String> {
     let client = self.connect().await?;
@@ -228,7 +213,7 @@ impl CodexConversations {
   }
   pub async fn change(&self, id: &str, action: ConversationAction) -> Result<(), String> {
     let client = self.connect().await?;
-    let thread = self.owned_thread(&client, id).await?;
+    let thread = self.owned_thread(&client, id, false).await?;
     if thread["status"]["type"] == "active" { return Err("请等待会话完成后再操作 / Wait for this conversation to finish".into()); }
     if matches!(action, ConversationAction::Delete) {
       let mut cursor = None;
@@ -309,20 +294,30 @@ impl CodexConversations {
   }
   pub async fn read(&self, id: &str, cursor: Option<String>) -> Result<Value, String> {
     let client = self.connect().await?;
-    let mut thread = self.owned_thread(&client, id).await?;
+    const CURSOR_PREFIX: &str = "nooki-legacy-turn:";
+    let fresh = client.fresh.lock().map_err(|_| "Codex session state unavailable")?.contains(id);
+    let mut thread = self.owned_thread(&client, id, !fresh).await?;
     if self.capability_bridge.is_some() { thread["capabilityTools"] = json!(if self.capability_tools_enabled(id) { "available" } else { "new-conversation-required" }); }
-    if client.fresh.lock().map_err(|_| "Codex session state unavailable")?.contains(id) { thread["nextCursor"] = Value::Null; return Ok(thread); }
-    let page = self.turns_page(&client, id, cursor.as_deref(), 30).await?;
-    let mut turns = page["data"].as_array().cloned().unwrap_or_default();
-    turns.reverse();
-    for turn in &mut turns { sanitize_turn(turn); }
-    thread["turns"] = json!(turns);
-    thread["nextCursor"] = page["nextCursor"].clone();
+    thread["nextCursor"] = Value::Null;
+    if fresh { return Ok(thread); }
+    let turns = thread["turns"].as_array_mut().ok_or("Codex returned invalid history")?;
+    if let Some(cursor) = cursor {
+      let boundary = cursor.strip_prefix(CURSOR_PREFIX).ok_or("Unsupported conversation history cursor")?;
+      let end = turns.iter().position(|turn| turn["id"] == boundary).ok_or("Conversation history cursor is no longer available")?;
+      turns.truncate(end);
+    }
+    let start = turns.len().saturating_sub(30);
+    turns.drain(..start);
+    for turn in turns.iter_mut() { sanitize_turn(turn); }
+    if start > 0 {
+      let boundary = turns[0]["id"].as_str().ok_or("Codex returned a turn without an ID")?;
+      thread["nextCursor"] = json!(format!("{CURSOR_PREFIX}{boundary}"));
+    }
     Ok(thread)
   }
   pub async fn answer_question(&self, thread_id: &str, turn_id: &str, item_id: &str, answers: &[String]) -> Result<(), String> {
     let client = self.connect().await?;
-    self.owned_thread(&client, thread_id).await?;
+    self.owned_thread(&client, thread_id, false).await?;
     let mut sent = client.answers.lock().await;
     let key = (thread_id.to_string(), item_id.to_string());
     let reply_id = format!("async-answer-{item_id}");
@@ -340,15 +335,12 @@ impl CodexConversations {
     Ok(())
   }
   async fn find_turn(&self, client: &Client, thread_id: &str, turn_id: Option<&str>, request_id: &str) -> Result<Option<Value>, String> {
-    let mut cursor: Option<String> = None;
-    loop {
-      let page = self.turns_page(client, thread_id, cursor.as_deref(), 50).await?;
-      for turn in page["data"].as_array().ok_or("Codex returned invalid history")? {
-        if turn_id == turn["id"].as_str() || turn["items"].as_array().is_some_and(|items| items.iter().any(|item| item["type"] == "userMessage" && item["clientId"] == request_id)) { return Ok(Some(turn.clone())); }
-      }
-      cursor = page["nextCursor"].as_str().map(str::to_owned);
-      if cursor.is_none() { return Ok(None); }
-    }
+    let result = client.request("thread/read", json!({"threadId":thread_id,"includeTurns":true})).await?;
+    let turns = result["thread"]["turns"].as_array().ok_or("Codex returned invalid history")?;
+    Ok(turns.iter().rev().find(|turn| {
+      turn_id.is_some_and(|id| turn["id"] == id) || turn["items"].as_array().is_some_and(|items|
+        items.iter().any(|item| item["type"] == "userMessage" && item["clientId"] == request_id))
+    }).cloned())
   }
   pub async fn run(&self, thread_id: &str, message: &str, context: &str, request_id: &str, cancelled: CancellationToken) -> Result<Value, String> {
     self.run_with_documents(thread_id, message, context, request_id, &DocumentInputs::default(), &[], cancelled).await
@@ -357,7 +349,7 @@ impl CodexConversations {
     if request_id.is_empty() || !request_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid conversation request ID".into()); }
     let client = self.connect().await?;
     let events = client.events.subscribe();
-    self.owned_thread(&client, thread_id).await?;
+    self.owned_thread(&client, thread_id, false).await?;
     let receipt = self.root.join("codex-turn-receipts").join(format!("{request_id}.json"));
     let previous = read_receipt(&receipt, thread_id)?;
     client.request("thread/resume", json!({"threadId":thread_id,"excludeTurns":true})).await?;
@@ -382,7 +374,7 @@ impl CodexConversations {
     if request_id.is_empty() || !request_id.bytes().all(|b|b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid conversation request ID".into()); }
     let client = self.connect().await?;
     let events = client.events.subscribe();
-    let session = self.owned_thread(&client, thread_id).await?;
+    let session = self.owned_thread(&client, thread_id, false).await?;
     let fresh = client.fresh.lock().map_err(|_| "Codex session state unavailable")?.contains(thread_id);
     let receipt = self.root.join("codex-turn-receipts").join(format!("{request_id}.json"));
     let previous = read_receipt(&receipt, thread_id)?;
@@ -442,8 +434,8 @@ impl CodexConversations {
         Some("completed") => {
           if cancelled.is_cancelled() { return Err("Task cancelled".into()); }
           if !conversation_documents::has_output(&self.root, thread_id, request_id) {
-            let latest = self.turns_page(&client, thread_id, None, 1).await?;
-            if latest["data"][0]["id"] != turn_id { return Err("This turn's document result was not retained before newer work. Open the latest document result instead.".into()); }
+            let thread = self.owned_thread(&client, thread_id, true).await?;
+            if !thread["turns"].as_array().and_then(|turns| turns.last()).is_some_and(|last| last["id"] == turn_id) { return Err("This turn's document result was not retained before newer work. Open the latest document result instead.".into()); }
           }
           let artifacts = conversation_documents::complete(&self.root, thread_id, request_id)?;
           return Ok(json!({"threadId":thread_id,"turnId":turn_id,"artifacts":artifacts}));

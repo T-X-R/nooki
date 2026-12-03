@@ -279,8 +279,16 @@ async fn conversation_change(id: String, action: codex_conversations::Conversati
   Ok(serde_json::Value::Null)
 }
 #[tauri::command]
-async fn conversation_create(state: tauri::State<'_, PlatformState>, pool: tauri::State<'_, skill_pool::SkillPool>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
-  bridge.create(&resolved_agent(&state, &pool)?).await
+async fn conversation_create(agent: Option<String>, state: tauri::State<'_, PlatformState>, pool: tauri::State<'_, skill_pool::SkillPool>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
+  let selected = match agent {
+    Some(agent) => {
+      let available = pool.agents().builtin(pool.directory()).iter().any(|tool| tool.id == agent && tool.detected);
+      if !available { return Err("所选 Agent 在本机不可用 / Selected agent is unavailable".into()); }
+      agent
+    }
+    None => resolved_agent(&state, &pool)?,
+  };
+  bridge.create(&selected).await
 }
 #[tauri::command]
 async fn conversation_create_board_thread(title: String, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {

@@ -198,3 +198,9 @@ dialog.conversation-document-dialog[open] { display: flex; flex-direction: colum
 .composer-model-panel { position: absolute; bottom: calc(100% + 8px); right: 0; width: min(300px,65vw); z-index: 5; padding: 10px 14px; border: 1px solid var(--line); background: var(--surface-strong); border-radius: 10px; box-shadow: var(--shadow-small); }
 .composer-model-panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 5px; font-size: 12px; }
 .composer-model-panel select { min-width: 0; max-width: 68%; border-radius: 6px; padding: 4px; background: var(--surface-muted); color: var(--ink); }
+
+.conversation-agent-name { color: var(--ink-muted); font-size: 12px; }
+.conversation-queue { margin: 0 0 6px; padding: 6px 12px; font-size: 12px; }
+.conversation-queue header, .conversation-queue li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.conversation-queue ol { list-style: none; margin: 0; padding: 0; max-height: 8rem; overflow: auto; }
+.conversation-queue li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
