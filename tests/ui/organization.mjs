@@ -208,7 +208,7 @@ try {
   assert.equal(await page.evaluate(() => window.qa.data.sessions[0].id), 'current');
   await page.screenshot({ path: '/private/tmp/nooki-archive-empty.png' });
   assert.equal(await page.locator('.conversation-archive-count').textContent(), '0');
-  await page.getByRole('button', { name: '外观', exact: true }).click();
+  await page.getByRole('button', { name: '通用', exact: true }).click();
   await archive.waitFor({ state: 'hidden' });
   await page.evaluate(() => localStorage.setItem('qa-language', 'en'));
   await page.reload();
@@ -223,7 +223,7 @@ try {
   await englishArchive.waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
   await englishArchive.getByText('No archived conversations', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByRole('button', { name: 'General', exact: true }).click();
   await englishArchive.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   await page.locator('.library-page').waitFor();

@@ -45,7 +45,7 @@ try {
   assert.equal(await page.locator('.pet-status').count(), 0)
   await page.waitForFunction(() => {
     const img = document.querySelector('.pet-animated')
-    return img?.src.includes('nooki-pet-awaiting-reply.gif') && img.complete && img.naturalWidth > 0
+    return img?.src.replace(/-[\w-]{8}(?=\.(?:gif|png|webp)$)/, '').includes('nooki-pet-awaiting-reply.gif') && img.complete && img.naturalWidth > 0
   })
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
   const avatar = page.getByRole('button', { name: /^查看任务状态：/ })
@@ -103,7 +103,7 @@ try {
     await page.evaluate(cards => { window.qaPet.board = { cards } }, cards)
     await page.waitForFunction(artwork => {
       const img = document.querySelector('.pet-animated')
-      return img?.src.includes(artwork) && img.complete && img.naturalWidth > 0
+      return img?.src.replace(/-[\w-]{8}(?=\.(?:gif|png|webp)$)/, '').includes(artwork) && img.complete && img.naturalWidth > 0
     }, artwork)
   }
   await expectArtwork([running], 'nooki-pet-working.gif')
@@ -118,7 +118,7 @@ try {
     await page.locator('.pet-still').waitFor({ state: 'visible' })
     await page.waitForFunction(asset => {
       const img = document.querySelector('.pet-still')
-      return img?.src.includes(`nooki-pet-${asset}-still.png`) && img.complete && img.naturalWidth > 0
+      return img?.src.replace(/-[\w-]{8}(?=\.(?:gif|png|webp)$)/, '').includes(`nooki-pet-${asset}-still.png`) && img.complete && img.naturalWidth > 0
     }, asset)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expectArtwork([running], 'nooki-pet-working.gif')
@@ -184,7 +184,7 @@ try {
   await main.goto(url)
   const toggle = main.getByRole('switch', { name: '唤醒 Nooki' })
   await toggle.waitFor(); await main.waitForFunction(() => !document.querySelector('#desktop-pet-switch').disabled)
-  assert.equal(await toggle.evaluate(el => el.closest('.settings-page').querySelector('h1').textContent), '外观')
+  assert.equal(await toggle.evaluate(el => el.closest('.settings-page').querySelector('h1').textContent), '通用')
   assert.equal(await main.locator('.pet-setting img').count(), 1)
   assert.equal(await main.getByRole('heading', { name: '桌宠', exact: true }).count(), 0)
   assert.equal(await toggle.getAttribute('aria-checked'), 'false')

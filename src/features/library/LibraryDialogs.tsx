@@ -5,12 +5,17 @@ import { changeLibrary } from '../../platform/document-library.ts'
 import { documentDiff } from '../../shared/document-diff.ts'
 import './library-management.css'
 
-export function LibraryDialog({ title, children, onClose, busy = false, wide = false, className = '' }: { title: string; children: ReactNode; onClose(): void; busy?: boolean; wide?: boolean; className?: string }) {
+export function LibraryDialog({ title, children, onClose, busy = false, wide = false, className = '', dismissOnBackdrop = false }: { title: string; children: ReactNode; onClose(): void; busy?: boolean; wide?: boolean; className?: string; dismissOnBackdrop?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const zh = document.documentElement.lang.startsWith('zh')
   useEffect(() => { const el = dialog.current!; const previous = document.activeElement; el.showModal(); el.querySelector<HTMLElement>('input:not([type=checkbox]), textarea')?.focus(); return () => { el.close(); if (previous instanceof HTMLElement) previous.focus() } }, [])
   return createPortal(<dialog ref={dialog} className={`library-dialog ${wide ? 'library-dialog-wide' : ''} ${className}`} aria-labelledby={heading}
+    onClick={event => {
+      if (!dismissOnBackdrop || busy || event.target !== event.currentTarget) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
+    }}
     onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); if (!busy) onClose() } }}
     onCancel={(e) => { e.preventDefault(); if (!busy) onClose() }}>
     <header className="modal-header"><h2 id={heading}>{title}</h2><button type="button" className="icon-button" aria-label={zh ? '关闭' : 'Close'} disabled={busy} onClick={onClose}><Cross2Icon /></button></header>{children}

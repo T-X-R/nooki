@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckIcon, MoonIcon, SunIcon } from '@radix-ui/react-icons'
+import { CheckIcon } from '@radix-ui/react-icons'
+import brand from '../../assets/nooki-icon.png'
 import { version as appVersion } from '../../../src-tauri/tauri.conf.json'
 import type { InstalledCapability } from '../../platform/capability-host.ts'
 import { isDesktopHost, testCapabilityAgent, type AgentTool } from '../../platform/agent-tools.ts'
@@ -31,7 +32,10 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
   const listed = listedAgents(agents)
   const sections = visibleSections(desktop)
 
-  const [selected, setSelected] = useState<SettingsSectionId | 'archive'>('appearance')
+  const [selected, setSelected] = useState<SettingsSectionId>('general')
+  const zh = language === 'zh'
+  const current = listed.find(tool => tool.id === capabilityAgent)
+  const note = agentNote(current ?? null, agentStanding(current ?? null, desktop))
   const archiveLabel = language === 'zh' ? '已归档会话' : 'Archived conversations'
 
   const runTest = async () => {
@@ -49,58 +53,34 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
 
   // One renderer per section id, so the order stays data and the layout stays markup.
   const body: Partial<Record<SettingsSectionId, ReactNode>> = {
-    'agent-access': listed.length === 0
-      ? <p className="settings-empty">{t('agentNoAgents')}</p>
-      : (
-        <div className="agent-panel">
-          {/* One card per agent, on one row, so the section fills the same width as the two below. */}
-          <div className="theme-options agent-options" role="radiogroup" aria-label={t('agentAccess')}>
-            {listed.map((tool) => {
-              const note = agentNote(tool, agentStanding(tool, desktop))
-              const selected = capabilityAgent === tool.id
-              const choosable = canChoose(tool)
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  className={`theme-option agent-option ${selected ? 'selected' : ''}`}
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={!choosable}
-                  onClick={() => void onChooseAgent(tool.id)}
-                >
-                  <span className="agent-dot" aria-hidden="true" />
-                  <span><strong>{tool.name}</strong><small>{t(note.key, note.values)}</small></span>
-                  {selected && <CheckIcon className="selected-check" />}
-                </button>
-              )
-            })}
-          </div>
-          {listed.some(canChoose) && (
-            <div className="agent-foot">
-              <button className="quiet-button" onClick={runTest} disabled={testing || !desktop}>{testing ? t('agentTesting') : t('agentRunTest')}</button>
-            </div>
-          )}
-        </div>
-      ),
-    'appearance': (
-      <><div className="theme-options">
-        <button className={`theme-option ${theme === 'light' ? 'selected' : ''}`} onClick={() => setTheme('light')}><span className="theme-preview theme-preview-light"><SunIcon /></span><span><strong>{t('light')}</strong><small>{t('lightDescription')}</small></span>{theme === 'light' && <CheckIcon className="selected-check" />}</button>
-        <button className={`theme-option ${theme === 'dark' ? 'selected' : ''}`} onClick={() => setTheme('dark')}><span className="theme-preview theme-preview-dark"><MoonIcon /></span><span><strong>{t('dark')}</strong><small>{t('darkDescription')}</small></span>{theme === 'dark' && <CheckIcon className="selected-check" />}</button>
-      </div>{desktop && <PetSettings />}</>
-    ),
-    'language': (
-      <div className="theme-options language-options">
-        <button className={`theme-option ${language === 'zh' ? 'selected' : ''}`} onClick={() => setLanguage('zh')}><span className="language-preview">中</span><span><strong>{t('chinese')}</strong><small>{t('chineseDescription')}</small></span>{language === 'zh' && <CheckIcon className="selected-check" />}</button>
-        <button className={`theme-option ${language === 'en' ? 'selected' : ''}`} onClick={() => setLanguage('en')}><span className="language-preview">EN</span><span><strong>{t('english')}</strong><small>{t('englishDescription')}</small></span>{language === 'en' && <CheckIcon className="selected-check" />}</button>
-      </div>
-    ),
+    'agent-access': <div className="settings-stack">
+      <div><h2>{zh ? '默认 Agent' : 'Default agent'}</h2><p>{t('agentAccessIntro')}</p></div>
+      <div className="settings-soft settings-row"><strong>{current?.name || capabilityAgent || '—'}</strong><span>{t(note.key, note.values)}</span></div>
+      {listed.length ? <label className="settings-row"><span><strong>{zh ? '切换 Agent' : 'Switch agent'}</strong><small>{zh ? '可选范围取决于本机工具。' : 'Choose from the tools on this machine.'}</small></span>
+        <select aria-label={t('agentAccess')} value={capabilityAgent} onChange={e => void onChooseAgent(e.target.value)}>
+          {!current && <option value={capabilityAgent} disabled>{capabilityAgent || '—'}</option>}
+          {listed.map(tool => { const state = agentNote(tool, agentStanding(tool, desktop)); return <option key={tool.id} value={tool.id} disabled={!canChoose(tool)}>{tool.name} · {t(state.key, state.values)}</option> })}
+        </select></label> : <p>{t('agentNoAgents')}</p>}
+      {listed.some(canChoose) && <div className="settings-row"><span><strong>{zh ? '连接测试' : 'Connection test'}</strong><small>{zh ? '向当前 Agent 发送一次测试请求。' : 'Send a test request to the current agent.'}</small></span><button className="secondary-button" onClick={runTest} disabled={testing || !desktop}>{t(testing ? 'agentTesting' : 'agentRunTest')}</button></div>}
+    </div>,
+    general: <div className="settings-stack">
+      <div><h2>{zh ? '主题' : 'Theme'}</h2><div className="appearance-choices">
+        {(['light', 'dark'] as const).map(value => <button key={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>
+          <span className={`appearance-sample sample-${value}`} aria-hidden="true"><i /><b /><b /></span>
+          <span>{t(value)}{theme === value && <CheckIcon />}</span>
+        </button>)}
+      </div></div>
+      <label className="settings-row"><span><strong>{zh ? '界面语言' : 'Interface language'}</strong><small>{zh ? '应用菜单与页面使用的语言。' : 'The language used in menus and pages.'}</small></span>
+        <select aria-label={t('language')} value={language} onChange={e => setLanguage(e.target.value === 'en' ? 'en' : 'zh')}><option value="zh">简体中文</option><option value="en">English</option></select>
+      </label>
+      {desktop && <PetSettings />}
+    </div>,
     'local-data': <DataManagement language={language} installed={installed} />,
     'updates': (
       <div className="settings-update">
         <div className="settings-update-row">
           <div>
-            <strong>{t('updateCurrentVersion', { version: appVersion })}</strong>
+            <div className="update-brand"><img src={brand} alt="" /><span><strong>Nooki</strong><small>{t('updateCurrentVersion', { version: appVersion })}</small></span></div>
             <div role="status">
               {updates.result?.status === 'available' && <p>{t('updateAvailable', { version: updates.result.version })}</p>}
               {updates.result?.status === 'upToDate' && <p>{t('updateUpToDate')}</p>}
@@ -120,36 +100,23 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
     ),
   }
 
+  const titles: Record<SettingsSectionId, string> = { general: zh ? '通用' : 'General', 'agent-access': t('agentAccess'), 'local-data': t('localData'), archive: archiveLabel, updates: t('updates') }
+  const groupNames = { preferences: zh ? '偏好' : 'Preferences', workspace: t('workspace'), app: zh ? '应用' : 'Application' }
   return (
     <div className="settings-workspace">
       <nav className="context-pane settings-nav" aria-label={t('settings')}>
         <h2>{t('settings')}</h2>
-        {sections.map(({ id }) => <button key={id} aria-current={selected === id ? 'page' : undefined} onClick={() => setSelected(id)}>{t(SECTION_TITLE[id])}</button>)}
-        <button aria-current={selected === 'archive' ? 'page' : undefined} onClick={() => setSelected('archive')}>{archiveLabel}</button>
+        {sections.map(({ id, group }, index) => <Fragment key={id}>
+          {sections[index - 1]?.group !== group && <small>{groupNames[group]}</small>}
+          <button aria-current={selected === id ? 'page' : undefined} onClick={() => setSelected(id)}>{titles[id]}</button>
+        </Fragment>)}
       </nav>
       <div className="content-column settings-page" key={selected}>
         {selected === 'archive' ? <ConversationArchives language={language} onRestore={onOpenConversation} /> : <>
-          <header className="page-header-row"><div><h1>{t(SECTION_TITLE[selected])}</h1>
-            {SECTION_INTRO[selected] && <p>{t(SECTION_INTRO[selected] as string)}</p>}
-          </div></header>
+          <header className="page-header-row"><h1>{titles[selected]}</h1></header>
           <section className="settings-section">{body[selected]}</section>
         </>}
       </div>
     </div>
   )
-}
-
-const SECTION_TITLE: Record<SettingsSectionId, string> = {
-  'agent-access': 'agentAccess',
-  'appearance': 'appearance',
-  'language': 'language',
-  'local-data': 'localData',
-  'updates': 'updates',
-}
-
-const SECTION_INTRO: Partial<Record<SettingsSectionId, string>> = {
-  'agent-access': 'agentAccessIntro',
-  'appearance': 'appearanceIntro',
-  'language': 'languageIntro',
-  'local-data': 'localDataIntro',
 }

@@ -5,13 +5,14 @@ import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
 import type { RootContent } from 'hast'
 import type { PluggableList } from 'unified'
-import { CheckCircledIcon, Cross2Icon, ExclamationTriangleIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import { CheckCircledIcon, ChevronRightIcon, Cross2Icon, ExclamationTriangleIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
 import 'highlight.js/styles/github-dark.css'
+import { LibraryDialog } from '../library/LibraryDialogs.tsx'
 import './skill-pool.css'
 import { codeLanguages, highlightCode, languageForPath } from '../../shared/code-highlight.ts'
 import {
-  detectedTools, emptyOverview, fileLabel, groupDecisions, holders, isSelected, nextSelection, orderSkillFiles, searchSkills, skillFrontmatter, skillInstructions, toolSummary,
-  type DecisionGroup, type DeleteReport, type Duplicate, type Overview, type PoolSkill, type SkillDetail, type SkillFile,
+  detectedTools, emptyOverview, fileLabel, groupDecisions, holders, isSelected, nextSelection, orderSkillFiles, searchSkills, skillFrontmatter, skillInstructions,
+  type DecisionGroup, type DeleteReport, type Duplicate, type Overview, type ToolView, type PoolSkill, type SkillDetail, type SkillFile,
 } from './skill-pool.ts'
 
 /** Fences are highlighted once, by the same registry the plain file viewer uses. */
@@ -33,6 +34,13 @@ export function SkillPoolPage({ language }: { language: 'zh' | 'en' }) {
   const [reading, setReading] = useState<SkillDetail | null>(null)
   const [includeModified, setIncludeModified] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [view, setView] = useState<'skills' | 'agents' | 'pending'>('skills')
+  const [openSkill, setOpenSkill] = useState('')
+  const [drawerQuery, setDrawerQuery] = useState('')
+  const [agentQuery, setAgentQuery] = useState('')
+  const [agentSkillQuery, setAgentSkillQuery] = useState('')
+  const [toolId, setToolId] = useState('')
+  const [groupId, setGroupId] = useState('')
   const running = useRef(false)
 
   const perform = useCallback(async (label: string, operation: () => Promise<Overview | void>) => {
@@ -65,17 +73,43 @@ export function SkillPoolPage({ language }: { language: 'zh' | 'en' }) {
   const tools = detectedTools(overview)
   const decisions = groupDecisions(overview)
   const visible = searchSkills(overview.skills, query)
+  const views = [
+    { id: 'skills', label: zh ? '技能' : 'Skills', count: overview.skills.length },
+    { id: 'agents', label: 'Agent', count: tools.length },
+    { id: 'pending', label: zh ? '待处理' : 'Pending', count: decisions.length },
+  ] as const
+  const matchingTools = (text: string) => tools.filter(tool => tool.name.toLowerCase().includes(text.trim().toLowerCase()))
+  const matchedTools = matchingTools(agentQuery)
+  const agent = matchedTools.find(tool => tool.id === toolId) ?? matchedTools[0]
+  const agentSkills = searchSkills(overview.skills, agentSkillQuery)
+  const detail = overview.skills.find(skill => skill.name === openSkill)
+  const drawerTools = matchingTools(drawerQuery)
+  const group = decisions.find(item => item.key === groupId) ?? decisions[0]
+  const findAgent = zh ? '查找 Agent' : 'Find an agent'
+  const directRead = zh ? '直接读取技能池' : 'Reads the pool directly'
+  const noMatches = zh ? '没有匹配项。' : 'No matches.'
+  const groupLabel = (kind: Duplicate['kind']) => ({
+    adopt: zh ? '待收编' : 'Available to adopt', linked: zh ? '软链接' : 'Symbolic links',
+    content: zh ? '内容重复' : 'Duplicate content', modified: zh ? '副本已修改' : 'Edited copies', name: zh ? '名称冲突' : 'Name conflicts',
+  })[kind]
+  const selectionRow = (tool: ToolView, skill: PoolSkill, label: string, note?: string) => <label className="pool-selection" key={tool.id + ':' + skill.name}>
+    <span>{label}{note && <small>{note}</small>}</span>
+    <input type="checkbox" aria-label={`${skill.title} · ${tool.name}`} checked={isSelected(tool, skill.name)} disabled={tool.readsPool || !!busy}
+      onChange={event => { const skills = nextSelection(tool, skill.name, event.target.checked); void perform('distribute', () => invoke<Overview>('skill_pool_set_selection', { tool: tool.id, skills })) }} />
+  </label>
   const resolve = (duplicate: Duplicate, action: string, rename?: string) =>
     perform(`${duplicate.toolId}:${duplicate.name}`, () => invoke<Overview>('skill_pool_resolve', { tool: duplicate.toolId, name: duplicate.name, action, rename: rename ?? null }))
   // Applying one decision to a whole group keeps 48 hand-made links from becoming 48 clicks.
   const resolveGroup = (group: DecisionGroup, action: string) => perform(`group:${group.key}`, async () => {
-    for (const duplicate of group.items) await invoke<Overview>('skill_pool_resolve', { tool: duplicate.toolId, name: duplicate.name, action, rename: null })
-    return await invoke<Overview>('skill_pool_overview')
+    for (const duplicate of group.items) {
+      const updated = await invoke<Overview>('skill_pool_resolve', { tool: duplicate.toolId, name: duplicate.name, action, rename: null })
+      setOverview(updated)
+    }
   })
 
   const confirmDelete = (skill: PoolSkill) => perform(`delete:${skill.name}`, async () => {
     const report = await invoke<DeleteReport>('skill_pool_delete', { name: skill.name, includeModified })
-    setPendingDelete(null); setIncludeModified(false)
+    setPendingDelete(null); setOpenSkill(''); setIncludeModified(false)
     setNotice(deleteNotice(report, zh))
     return await invoke<Overview>('skill_pool_overview')
   })
@@ -88,82 +122,75 @@ export function SkillPoolPage({ language }: { language: 'zh' | 'en' }) {
           ? `${overview.skills.length} ${zh ? '个技能' : 'skills'}`
           : (zh ? '尚未创建，收编或安装第一个技能时自动建立' : 'not created yet; it appears with the first skill you adopt or install')}</p>
       </div>
-      <button className="quiet-button" disabled={Boolean(busy)} onClick={() => void refresh()}><ReloadIcon className={busy === 'refresh' ? 'spin' : ''} />{zh ? '重新扫描' : 'Rescan'}</button>
+      <button className="secondary-button" disabled={Boolean(busy)} onClick={() => void refresh()}><ReloadIcon className={busy === 'refresh' ? 'spin' : ''} />{zh ? '重新扫描' : 'Rescan'}</button>
     </div>
 
-    {!!decisions.length && <section className="skill-pool-decisions" aria-label={zh ? '待处理的重复' : 'Duplicates to resolve'}>
-      <h2>{zh ? '需要你决定' : 'Needs your decision'}</h2>
-      {decisions.map((group) => <DecisionGroupCard
-        key={group.key}
-        group={group}
-        zh={zh}
-        busy={busy}
-        onResolve={resolve}
-        onResolveGroup={resolveGroup}
-        onDelete={(name) => setPendingDelete(overview.skills.find((skill) => skill.name === name) ?? null)}
-      />)}
+    <nav className="pool-tabs" aria-label={zh ? '技能池视图' : 'Skill pool views'}>
+      {views.map(({ id, label, count }) => <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>{label}<small>{count}</small></button>)}
+    </nav>
+
+    {view === 'skills' && <section>
+      {!!decisions.length && <button className="pool-difference" onClick={() => setView('pending')}>
+        <span>{zh ? `有 ${decisions.length} 组分发差异需要确认` : `${decisions.length} distribution groups need review`}</span>
+        <strong>{zh ? '查看差异' : 'Review differences'} ›</strong>
+      </button>}
+      <div className="pool-bar"><h2>{zh ? '全部技能' : 'All skills'}</h2>
+        <PoolSearch label={zh ? '搜索技能' : 'Search skills'} value={query} onChange={setQuery} />
+      </div>
+      {visible.length > 0 && <div className="pool-skill-row pool-labels"><span>{zh ? '名称与用途' : 'Name and purpose'}</span><span>{zh ? '分发范围' : 'Distribution'}</span></div>}
+      {visible.map(skill => <button className="pool-skill-row" key={skill.name} onClick={() => { setOpenSkill(skill.name); setDrawerQuery('') }}>
+        <span className="pool-skill-copy"><strong>{skill.title}</strong><small>{skill.description}</small>{skill.issue && <small className="skill-pool-error">{skill.issue}</small>}</span>
+        <span>{tools.filter(tool => isSelected(tool, skill.name)).length} {zh ? '个 Agent' : 'agents'}</span><ChevronRightIcon />
+      </button>)}
+      {!visible.length && <p className="skill-pool-empty">{overview.skills.length ? noMatches : zh ? '技能池里还没有技能。' : 'The skill pool is empty.'}</p>}
     </section>}
 
-    <section className="skill-pool-tools" aria-label={zh ? '本机的开发工具' : 'Coding tools on this machine'}>
-      <div className="skill-pool-section-heading">
-        <h2>{zh ? '本机的开发工具' : 'Your coding tools'}</h2>
-        <button className="quiet-button" onClick={() => setAdding((value) => !value)}><PlusIcon />{zh ? '添加工具' : 'Add a tool'}</button>
-      </div>
-      <div className="skill-pool-tool-grid">
-        {tools.map((tool) => {
-          const summary = toolSummary(tool)
-          return <article className="skill-pool-tool" key={tool.id}>
-            <header><strong>{tool.name}</strong>{tool.readsPool && <span className="skill-pool-badge">{zh ? '直接读取技能池' : 'Reads the pool directly'}</span>}</header>
-            <code>{tool.directory}</code>
-            <p>{tool.readsPool
-              ? (zh ? '这个工具本身就读取技能池，无需复制。' : 'This tool reads the pool itself, so nothing is copied.')
-              : `${summary.mirror} ${zh ? '个已分发' : 'distributed'}${summary.modified ? ` · ${summary.modified} ${zh ? '个被改过' : 'edited'}` : ''}${summary.foreign ? ` · ${summary.foreign} ${zh ? '个待收编' : 'to adopt'}` : ''}`}</p>
-            {tool.custom && <button className="quiet-button" disabled={Boolean(busy)} onClick={() => void perform(`remove:${tool.id}`, () => invoke<Overview>('skill_pool_remove_tool', { tool: tool.id }))}>{zh ? '移除这个工具并卸载副本' : 'Remove this tool and uninstall its copies'}</button>}
-          </article>
-        })}
-        {!tools.length && <p className="skill-pool-empty">{zh ? '还没有检测到开发工具。安装 Codex、Claude Code 或 pi 后重新扫描。' : 'No coding tool detected yet. Install Codex, Claude Code, or pi and rescan.'}</p>}
-      </div>
+    {view === 'agents' && <section>
+      <div className="pool-bar"><h2>{zh ? '已接入 Agent' : 'Connected agents'}</h2><button className="secondary-button" onClick={() => setAdding(!adding)}><PlusIcon />{zh ? '添加工具' : 'Add a tool'}</button></div>
       {adding && <AddToolForm zh={zh} busy={Boolean(busy)} onCancel={() => setAdding(false)} onAdd={(name, directory) => void perform('add-tool', async () => {
         const next = await invoke<Overview>('skill_pool_add_tool', { name, directory })
-        setAdding(false)
+        setAdding(false); setAgentQuery(''); setToolId(next.tools.find(tool => tool.name === name)?.id ?? '')
         return next
       })} />}
-    </section>
+      {tools.length > 0 ? <div className="pool-split">
+        <div className="pool-picker"><PoolSearch label={findAgent} value={agentQuery} onChange={setAgentQuery} />
+          {matchedTools.map(tool => <button key={tool.id} aria-pressed={tool.id === agent?.id} onClick={() => setToolId(tool.id)}>{tool.name}</button>)}
+          {!matchedTools.length && <p className="skill-pool-empty">{noMatches}</p>}
+        </div>
+        {agent && <div className="pool-panel">
+          <div className="pool-bar"><h2>{agent.name}</h2><small>{agent.readsPool ? directRead : zh ? '选择分发' : 'Selective distribution'}</small></div>
+          <code className="skill-pool-path">{agent.directory}</code>
+          {agent.error && <p role="alert">{agent.error}</p>}
+          <div className="pool-bar"><h3>{zh ? '分发技能' : 'Distribute skills'}</h3></div>
+          <PoolSearch label={zh ? '查找技能' : 'Find skills'} value={agentSkillQuery} onChange={setAgentSkillQuery} />
+          <div className="pool-agent-skills">{agentSkills.map(skill => selectionRow(agent, skill, skill.title))}</div>
+          {!agentSkills.length && <p className="skill-pool-empty">{noMatches}</p>}
+          {agent.custom && <button className="quiet-button" disabled={!!busy} onClick={() => void perform(`remove:${agent.id}`, () => invoke<Overview>('skill_pool_remove_tool', { tool: agent.id }))}>{zh ? '移除工具并卸载副本' : 'Remove tool and uninstall copies'}</button>}
+        </div>}
+      </div> : <p className="skill-pool-empty">{zh ? '尚未检测到本机工具。添加工具，或安装后重新扫描。' : 'No tools detected. Add a tool or rescan after installation.'}</p>}
+    </section>}
 
-    <section className="skill-pool-skills" aria-label={zh ? '技能' : 'Skills'}>
-      <div className="skill-pool-section-heading">
-        <h2>{zh ? '技能' : 'Skills'}</h2>
-        <label className="skill-pool-search">
-          <MagnifyingGlassIcon />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={zh ? '搜索技能' : 'Search skills'} aria-label={zh ? '搜索技能' : 'Search skills'} />
-        </label>
-      </div>
-      {!overview.skills.length && <p className="skill-pool-empty">{overview.duplicates.some((duplicate) => duplicate.kind === 'adopt')
-        ? (zh ? '技能池还是空的。你的工具里已经有技能，在上方把它们收进来就行。' : 'The pool is empty, but your tools already hold skills. Adopt them above.')
-        : (zh ? '技能池还是空的。让你的 agent 把技能装进这个目录，或先安装一个开发工具再回来。' : 'The pool is empty. Let an agent install a skill into this directory, or install a coding tool and come back.')}</p>}
-      {!!visible.length && <div className="skill-matrix-scroll"><table className="skill-matrix">
-        <thead><tr>
-          <th scope="col">{zh ? '技能名称' : 'Skill name'}</th>
-          <th scope="col">{zh ? '用途' : 'Description'}</th>
-          {tools.map(tool => <th key={tool.id} scope="col">{tool.name}</th>)}
-          <th scope="col" aria-label={zh ? '操作' : 'Actions'} />
-        </tr></thead>
-        <tbody>{visible.map(skill => <tr key={skill.name}>
-          <th scope="row"><button className="skill-pool-skill-main" onClick={() => void perform(`read:${skill.name}`, async () => { setReading(await invoke<SkillDetail>('skill_pool_read', { name: skill.name })) })}>
-            {skill.title}{skill.issue && <small>{skill.issue}</small>}
-          </button></th>
-          <td>{skill.description || (zh ? '没有描述' : 'No description')}</td>
-          {tools.map(tool => <td className="skill-tool-cell" key={tool.id}>
-            <input type="checkbox" aria-label={`${skill.title} · ${tool.name}`} checked={isSelected(tool, skill.name)}
-              title={tool.readsPool ? (zh ? '直接读取技能池' : 'Reads the pool directly') : tool.name}
-              disabled={tool.readsPool || Boolean(busy)}
-              onChange={event => void perform(`${tool.id}:${skill.name}`, () => invoke<Overview>('skill_pool_set_selection', { tool: tool.id, skills: nextSelection(tool, skill.name, event.target.checked) }))} />
-          </td>)}
-          <td><button className="icon-button" disabled={Boolean(busy)} aria-label={`${zh ? '删除技能' : 'Delete skill'} ${skill.name}`} title={zh ? '从技能池和所有工具中卸载' : 'Uninstall from the pool and every tool'} onClick={() => { setIncludeModified(false); setPendingDelete(skill) }}><TrashIcon /></button></td>
-        </tr>)}</tbody>
-      </table></div>}
-      {!!overview.skills.length && !visible.length && <p className="skill-pool-empty">{zh ? '没有匹配的技能。' : 'No skill matches that search.'}</p>}
-    </section>
+    {view === 'pending' && <section><div className="pool-bar"><h2>{zh ? '分发差异' : 'Distribution differences'}</h2></div>
+      {group ? <div className="pool-split"><div className="pool-picker">{decisions.map(item => <button key={item.key} aria-pressed={item.key === group.key} onClick={() => setGroupId(item.key)}>
+        {item.toolName || (zh ? '技能池' : 'Skill pool')}<small>{groupLabel(item.kind)} · {item.items.length}</small></button>)}</div>
+        <div className="pool-panel"><DecisionGroupCard key={group.key} group={group} zh={zh} busy={busy} onResolve={resolve} onResolveGroup={resolveGroup}
+          onDelete={name => setPendingDelete(overview.skills.find(skill => skill.name === name) ?? null)} /></div>
+      </div> : <p className="skill-pool-empty">{zh ? '没有待处理的差异。' : 'No pending differences.'}</p>}
+    </section>}
+
+    {detail && !reading && !pendingDelete && <LibraryDialog className="pool-drawer" dismissOnBackdrop title={zh ? '技能详情' : 'Skill details'} onClose={() => setOpenSkill('')}>
+      <h3>{detail.title}</h3><p>{detail.description}</p>
+      {detail.issue && <p className="skill-pool-error">{detail.issue}</p>}
+      <div className="pool-drawer-actions"><button className="secondary-button" disabled={!!busy} onClick={() => void perform('read', async () => setReading(await invoke<SkillDetail>('skill_pool_read', { name: detail.name })))}>{zh ? '阅读技能文件' : 'Read skill files'}</button>
+        <details className="pool-more"><summary>{zh ? '更多操作' : 'More actions'}</summary>
+          <button className="secondary-button" disabled={!!busy} onClick={() => { setIncludeModified(false); setPendingDelete(detail) }}><TrashIcon />{zh ? '删除技能' : 'Delete skill'}</button>
+        </details></div>
+      <div className="pool-bar"><h3>{zh ? '分发到 Agent' : 'Distribute to agents'}</h3><small>{tools.filter(tool => isSelected(tool, detail.name)).length} / {tools.length}</small></div>
+      <PoolSearch label={findAgent} value={drawerQuery} onChange={setDrawerQuery} />
+      <div className="pool-drawer-list">{drawerTools.map(tool => selectionRow(tool, detail, tool.name, tool.readsPool ? directRead : zh ? '受管副本' : 'Managed copy'))}
+        {!drawerTools.length && <p className="skill-pool-empty">{noMatches}</p>}</div>
+      {error && <p role="alert" className="skill-pool-error">{error}</p>}
+    </LibraryDialog>}
 
     {!!overview.notices.length && <section className="skill-pool-notices" aria-label={zh ? '提示' : 'Notices'}>
       {overview.notices.map((line) => <p key={line}><ExclamationTriangleIcon />{line}</p>)}
@@ -187,18 +214,22 @@ export function SkillPoolPage({ language }: { language: 'zh' | 'en' }) {
   </div>
 }
 
+function PoolSearch({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
+  return <label className="pool-search"><MagnifyingGlassIcon /><input type="search" aria-label={label} placeholder={label} value={value} onChange={event => onChange(event.target.value)} /></label>
+}
+
 function DecisionGroupCard({ group, zh, busy, onResolve, onResolveGroup, onDelete }: {
   group: DecisionGroup; zh: boolean; busy: string | null
   onResolve(duplicate: Duplicate, action: string, rename?: string): void
   onResolveGroup(group: DecisionGroup, action: string): void
   onDelete(name: string): void
 }) {
-  const [expanded, setExpanded] = useState(group.items.length <= 3)
+  const [expanded, setExpanded] = useState(group.items.length <= 3 || !['linked', 'adopt'].includes(group.kind))
   const bulk: Partial<Record<DecisionGroup['kind'], { action: string; label: string }[]>> = {
-    linked: [{ action: 'keep-pool', label: zh ? '全部换成受管副本' : 'Replace them all with managed copies' }, { action: 'ignore', label: zh ? '全部保持软链' : 'Keep every link' }],
+    linked: [{ action: 'ignore', label: zh ? '全部保持软链' : 'Keep every link' }, { action: 'keep-pool', label: zh ? '全部换成受管副本' : 'Replace them all with managed copies' }],
     adopt: [{ action: 'adopt', label: zh ? '全部收进技能池' : 'Adopt them all' }, { action: 'ignore', label: zh ? '全部不管' : 'Leave them all alone' }],
   }
-  const working = busy === `group:${group.key}`
+  const working = Boolean(busy)
   const where = group.toolName || (zh ? '技能池' : 'the skill pool')
   if (group.items.length === 1) return <DecisionCard duplicate={group.items[0]} zh={zh} busy={busy} onResolve={onResolve} onDelete={onDelete} />
   return <article className="skill-pool-decision">
@@ -220,7 +251,7 @@ function DecisionCard({ duplicate, zh, busy, onResolve, onDelete }: {
 }) {
   const [rename, setRename] = useState(`${duplicate.name}-${duplicate.toolId}`)
   const [renaming, setRenaming] = useState(false)
-  const working = busy === `${duplicate.toolId}:${duplicate.name}`
+  const working = Boolean(busy)
   const headings: Record<Duplicate['kind'], string> = {
     adopt: zh ? `${duplicate.toolName} 里有一个技能池没有的技能` : `${duplicate.toolName} holds a skill the pool does not have`,
     name: zh ? `同名不同内容：${duplicate.name}` : `Same name, different content: ${duplicate.name}`,

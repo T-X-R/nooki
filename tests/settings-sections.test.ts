@@ -8,10 +8,10 @@ test('no section is declared twice', () => {
 })
 
 test('settings covers only what Nooki itself uses', () => {
-  assert.deepEqual(settingsSections.map((section) => section.id), ['agent-access', 'appearance', 'language', 'updates', 'local-data'])
+  assert.deepEqual(settingsSections.map((section) => section.id), ['general', 'agent-access', 'local-data', 'archive', 'updates'])
 })
 
 test('a browser preview hides what it cannot look at', () => {
-  assert.deepEqual(visibleSections(false).map((section) => section.id), ['appearance', 'language', 'local-data'])
+  assert.deepEqual(visibleSections(false).map((section) => section.id), ['general', 'local-data', 'archive'])
   assert.deepEqual(visibleSections(true).map((section) => section.id), settingsSections.map((section) => section.id))
 })

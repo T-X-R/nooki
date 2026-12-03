@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useTranslation } from 'react-i18next'
-import companion from '../../assets/nooki-pet-ready-for-review-still.png'
+import companion from '../../assets/nooki-agent-cat.png'
 import './desktop-pet.css'
 
 export function PetSettings() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState(true)
   const [ready, setReady] = useState(false)
@@ -26,8 +26,8 @@ export function PetSettings() {
     finally { setBusy(false) }
   }
   return <div className="pet-setting">
-    <button id="desktop-pet-switch" type="button" className="pet-switch" role="switch" aria-checked={enabled} disabled={busy || !ready} onClick={() => void toggle()}>
-      <span>{t('showDesktopPet')}</span><img src={companion} alt="" /><span className="pet-switch-track" aria-hidden="true" />
+    <button id="desktop-pet-switch" type="button" className="pet-switch" role="switch" aria-label={t('showDesktopPet')} aria-checked={enabled} disabled={busy || !ready} onClick={() => void toggle()}>
+      <img src={companion} alt="" /><span><strong>{i18n.language.startsWith('zh') ? '桌面宠物' : 'Desktop pet'}</strong><small>{i18n.language.startsWith('zh') ? '在桌面查看任务状态。' : 'View task status on your desktop.'}</small></span><span className="pet-switch-track" aria-hidden="true" />
     </button>
     {error && <p role="alert" className="pet-error">{error}</p>}
   </div>

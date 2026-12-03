@@ -26,7 +26,7 @@ export function DataManagement({ language, installed }: { language: 'zh' | 'en';
   }
   const name = (id: string) => { const cap = installed.find((c) => c.manifest.id === id); return cap?.manifest.locales?.[language]?.name ?? cap?.manifest.name ?? id }
   return <div className="data-management">
-    <div className="data-backup-panel">
+    <div className="data-backup-panel"><h2>{zh ? '工作区备份' : 'Workspace backups'}</h2>
       <div className="data-setting-row"><span className="data-setting-icon"><DownloadIcon /></span><div><h3>{zh ? '备份工作区' : 'Back up workspace'}</h3><p>{zh ? '保存资料与本地记录，方便迁移或恢复。' : 'Save documents and local records for migration or recovery.'}</p></div><button className="secondary-button" disabled={busy} onClick={() => void act(async () => { setNotice(await exportUserData()) })}>{busy ? (zh ? '处理中…' : 'Working…') : (zh ? '备份数据' : 'Back up data')}</button></div>
       <div className="data-setting-row"><span className="data-setting-icon"><UploadIcon /></span><div><h3>{zh ? '从备份恢复' : 'Restore from backup'}</h3><p>{zh ? '选择备份文件，确认后替换当前工作区数据。' : 'Choose a backup, then confirm to replace workspace data.'}</p></div><button className="secondary-button" disabled={busy} onClick={() => input.current?.click()}>{zh ? '选择备份…' : 'Choose backup…'}</button></div>
       <details className="data-backup-details"><summary>{zh ? '备份包含哪些内容？' : 'What is included?'}</summary><p>{zh ? '包含资料、专题、版本历史、回收站、引用快照、任务记录、活动、能力内部数据和界面偏好。能力清单供重新安装时参考；不包含能力程序、AI 凭据或 Codex 保存的会话历史。' : 'Includes documents, topics, revisions, Trash, source snapshots, tasks, activity, capability data and preferences. The capability inventory helps with reinstallation. Programs, AI credentials and Codex-owned conversation history are excluded.'}</p></details>
