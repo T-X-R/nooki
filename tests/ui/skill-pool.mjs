@@ -18,8 +18,12 @@ try {
       transformCallback: () => ++seq, unregisterCallback() {},
       async invoke(command, args = {}) {
         if (command === 'skill_pool_overview') return structuredClone(overview)
-        if (command === 'skill_pool_set_selection') {
-          tools.find(tool => tool.id === args.tool).selected = args.skills
+        if (command === 'skill_pool_assign_agents') {
+          for (const [id, enabled] of Object.entries(args.changes)) {
+            const tool = tools.find(tool => tool.id === id)
+            tool.selected = enabled ? [args.name] : []
+            tool.entries = enabled ? [{ name: args.name, state: 'mirror' }] : []
+          }
           return structuredClone(overview)
         }
         if (command === 'skill_pool_read') return { ...skill, files: ['SKILL.md'], content: '# Instructions', directory: '~/skills/api-and-interface-design' }
@@ -38,9 +42,9 @@ try {
   })
   await page.goto(process.env.UI_BASE_URL || 'http://127.0.0.1:5173')
   const skill = 'api-and-interface-design'
-  const skillRow = page.locator('button.pool-skill-row').filter({ hasText: skill })
+  const skillRow = page.getByRole('button', { name: '配置 ' + skill + ' 的可用 Agent' })
   await skillRow.click()
-  const drawer = page.getByRole('dialog', { name: '技能详情' })
+  const drawer = page.getByRole('dialog', { name: '配置可用 Agent' })
   const box = drawer.getByRole('checkbox', { name: skill + ' · pi', exact: true })
   assert.ok(await box.isChecked())
   assert.ok(await box.isDisabled())
@@ -53,19 +57,18 @@ try {
   await page.getByRole('heading', { name: 'Instructions' }).waitFor()
   await page.keyboard.press('Escape')
   await drawer.waitFor()
-  await page.mouse.click(80, 110)
-  await drawer.waitFor({ state: 'hidden' })
-  await skillRow.getByText('2 个 Agent').waitFor()
-  await page.getByRole('button', { name: /Agent.*32/ }).click()
-  await page.getByRole('searchbox', { name: '查找 Agent' }).fill('31')
-  const agentSelection = page.getByRole('checkbox', { name: skill + ' · Agent 31' })
-  assert.ok(await agentSelection.isChecked())
-  await agentSelection.uncheck()
-  await page.getByRole('button', { name: /待处理.*1/ }).click()
+  await drawer.getByRole('button', { name: '取消' }).click()
+  assert.equal(await skillRow.innerText(), '可用 Agent · pi')
+  await skillRow.click()
+  await drawer.getByRole('searchbox').fill('31')
+  assert.equal(await drawer.getByRole('checkbox').isChecked(), false)
+  await drawer.getByRole('checkbox').check()
+  await drawer.getByRole('button', { name: '保存' }).click()
+  await skillRow.getByText('可用 Agent · pi、Agent 31').waitFor()
+  await page.getByRole('button', { name: /1 组变更待确认/ }).click()
   await page.getByRole('button', { name: '收进技能池' }).waitFor()
-  await page.getByRole('button', { name: /技能.*1/, exact: false }).first().click()
-  await skillRow.getByText('1 个 Agent').waitFor()
+  await page.keyboard.press('Escape')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert.deepEqual(errors, [])
-  console.log('Skill-first and agent-first distribution, reader, grouped differences and direct-read tools passed.')
+  console.log('Skill catalog, per-skill agent save/cancel, reader, grouped differences and direct-read tools passed.')
 } finally { await browser.close() }

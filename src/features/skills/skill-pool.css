@@ -147,3 +147,14 @@ dialog.library-dialog.pool-drawer { position: fixed; inset: 54px 0 0 auto; margi
 .skill-pool-add-tool { margin-block: 14px; }
 @media (max-width: 740px) { .pool-split { grid-template-columns: minmax(130px,30%) minmax(0,1fr); gap: 10px; }.pool-panel { padding: 14px; } }
 @media (max-width: 530px) { .pool-split { grid-template-columns: 1fr; }.pool-picker { max-height: 180px; } }
+
+.pool-catalog-heading { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.pool-catalog { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 28px; }
+.pool-catalog article { display: flex; gap: 12px; align-items: flex-start; min-width: 0; padding: 15px 0; }
+.pool-skill-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; background: var(--surface-muted); color: var(--ink-muted); border-radius: 9px; }
+.pool-catalog .pool-skill-copy { display: grid; gap: 3px; min-width: 0; }
+.pool-catalog .pool-skill-copy strong { font: 550 15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; overflow-wrap: anywhere; }
+.pool-catalog .pool-skill-copy small,.pool-agent-link span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pool-agent-link { display: inline-flex; justify-self: start; align-items: center; max-width: 100%; gap: 4px; padding: 3px 0; background: transparent; color: var(--accent); font-size: 12px; }
+.pool-agent-link svg { width: 12px; flex: none; }
+@media(max-width:760px){.pool-catalog{grid-template-columns: minmax(0,1fr)}}

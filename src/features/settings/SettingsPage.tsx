@@ -128,7 +128,7 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
       </nav>
       <div className="content-column settings-page" key={selected}>
         {selected === 'archive' ? <ConversationArchives language={language} onRestore={onOpenConversation} /> : <>
-          <header className="page-header-row"><h1>{titles[selected]}</h1></header>
+          <header className="page-header-row"><h1>{selected === 'access' ? (zh ? '能力包授权' : 'Package access') : titles[selected]}</h1></header>
           <section className="settings-section">{body[selected]}</section>
         </>}
       </div>

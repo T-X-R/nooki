@@ -1445,3 +1445,9 @@ with a 4 MB total limit; the existing runtime/Job concurrency limits still apply
 scheduling, manual preview, retained draft history, pause/reviewed resume/removal and explicit Library
 publication. Installed/authenticated Codex and broad lifecycle acceptance are separate from synthetic
 browser fixtures and deterministic clock tests.
+
+### Workspace module access
+
+In Settings, the user can grant a package access to an entire workspace module or turn that module off. Only operations declared in the installed manifest are available. Existing installations keep their previous access until the user makes a choice. Explicit whole-module access needs approval again when a package update changes the manifest.
+
+With Library access, `documents.listGrants()` includes current Library documents. Use the returned grant and document IDs with `documents.readSelected()`. For generated files, `artifacts.listGrants()` returns the module's file references when the package has declared `artifacts.read-selected`. Pass its grant ID and a reference to `artifacts.readSelected()`. With Task board access, `board.list()` exposes current task references and their grant IDs for declared task operations. Revision checks and review of delegation or sending a message still apply.

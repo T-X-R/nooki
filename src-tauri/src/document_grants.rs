@@ -102,6 +102,12 @@ pub(crate) fn grant_for_selection(state: &PlatformState, data_dir: &Path, capabi
       });
     }
     let grant = DocumentGrant { id: id.into(), capability_id: capability_id.into(), capability_version: context.capability_version.clone(), created_at: chrono::Local::now().to_rfc3339(), purpose: selection.map(|selection| selection.purpose.clone()), documents };
+    store_snapshot(data_dir, &target, context, &grant)?;
+    Ok(metadata(grant))
+  })
+}
+
+fn store_snapshot(data_dir: &Path, target: &Path, context: &crate::capability_authority::InvocationContext, grant: &DocumentGrant) -> Result<(),String> {
     fs::create_dir_all(target.parent().unwrap()).map_err(|_| "Could not create document grants directory")?;
     let record = StoredGrant { grant: grant.clone(), activation_generation: Some(context.generation.clone()) };
     let source = serde_json::to_vec(&record).map_err(|_| "Could not serialize document grant")?;
@@ -120,8 +126,15 @@ pub(crate) fn grant_for_selection(state: &PlatformState, data_dir: &Path, capabi
     result.map_err(|_| "Could not save document grant")?;
     confirm_directory(target.parent().unwrap())?;
     confirm_directory(data_dir)?;
-    Ok(metadata(grant))
-  })
+    Ok(())
+}
+
+fn module_grant(context: &crate::capability_authority::InvocationContext, doc: &document_library::LibraryDocumentMetadata) -> Result<DocumentGrant,String> {
+  let identity = serde_json::to_vec(&(context, &doc.id, &doc.updated_at, &doc.revision)).map_err(|e| e.to_string())?;
+  let id = format!("module-{}", crate::artifact_store::digest(&identity));
+  let reference = DocumentReference { kind: "library-document".into(), document_id: doc.id.clone(), title: doc.title.clone(), grant_id: id.clone(), revision: doc.updated_at.clone() };
+  Ok(DocumentGrant { id, capability_id: context.capability_id.clone(), capability_version: context.capability_version.clone(), created_at: doc.updated_at.clone(), purpose: None,
+    documents: vec![SelectedDocument { reference, document_date: doc.document_date.clone(), content: None }] })
 }
 
 #[derive(Serialize)]
@@ -155,13 +168,22 @@ pub fn list(state: &PlatformState, data_dir: &Path, capability_id: &str) -> Resu
 }
 pub(crate) fn list_unlocked(data_dir:&Path,context:&crate::capability_authority::InvocationContext)->Result<Vec<DocumentGrant>,String>{
     let root = data_dir.join("document-grants");
-    if !root.try_exists().map_err(|e| e.to_string())? { return Ok(Vec::new()); }
     let mut grants = Vec::new();
+    if crate::capability_runtime::module_access::whole_library(data_dir, context)? {
+      let organization = crate::library_management::organization(data_dir)?;
+      for doc in document_library::list_unlocked(data_dir)? {
+        if organization.trash.contains_key(&doc.id) { continue; }
+        let grant = module_grant(context, &doc)?;
+        if !revoked(data_dir, &grant.id)? { grants.push(grant); }
+      }
+    }
+    if !root.try_exists().map_err(|e| e.to_string())? { return Ok(grants); }
     for entry in fs::read_dir(root).map_err(|_| "Could not list document grants")? {
       let entry = entry.map_err(|_| "Could not list document grants")?;
       let path = entry.path();
       if path.extension().and_then(|s| s.to_str()) != Some("json") { continue; }
       let id = path.file_stem().and_then(|s| s.to_str()).ok_or("Invalid document grant")?;
+      if id.starts_with("module-") { continue; }
       let record = read(data_dir, id)?;
       if record.authorizes(context) && !revoked(data_dir, id)? { grants.push(metadata(record.grant)); }
     }
@@ -175,6 +197,21 @@ pub fn read_selected(state: &PlatformState, data_dir: &Path, capability_id: &str
   })
 }
 pub(crate) fn read_selected_unlocked(data_dir:&Path,context:&crate::capability_authority::InvocationContext,grant_id:&str,document_id:&str)->Result<SelectedDocument,String> {
+  if grant_id.starts_with("module-") {
+    if !crate::capability_runtime::module_access::whole_library(data_dir,context)? || revoked(data_dir,grant_id)? {
+      return Err("PERMISSION_DENIED: whole-library access required".into());
+    }
+    let target = path(data_dir,grant_id)?;
+    if !target.try_exists().map_err(|e| e.to_string())? {
+      if crate::library_management::organization(data_dir)?.trash.contains_key(document_id) { return Err("RESOURCE_UNAVAILABLE: document in trash".into()); }
+      let doc = document_library::read_unlocked(data_dir,document_id)?;
+      let mut grant = module_grant(context,&doc.metadata)?;
+      if grant.id != grant_id { return Err("CONFLICT: document changed; refresh the library".into()); }
+      grant.documents[0].content = Some(doc.content);
+      store_snapshot(data_dir,&target,context,&grant)?;
+      return source(grant,document_id);
+    }
+  }
   let record=read(data_dir,grant_id)?;
   if !record.authorizes(context) || revoked(data_dir,grant_id)? {
     return Err("PERMISSION_DENIED: document grant is revoked or belongs to another installation; select documents again".into());
@@ -203,9 +240,7 @@ pub(crate) fn task_documents(root: &Path, context: &crate::capability_authority:
   let mut sources = Vec::new();
   let mut bytes = 0usize;
   for reference in references {
-    let record = read(root, &reference.grant_id).map_err(|_| denied)?;
-    if !record.authorizes(context) || revoked(root, &reference.grant_id)? { return Err(denied.into()); }
-    let selected = source(record.grant, &reference.document_id).map_err(|_| denied)?;
+    let selected = read_selected_unlocked(root,context,&reference.grant_id,&reference.document_id).map_err(|_| denied)?;
     let canonical = &selected.reference;
     if canonical.kind != reference.kind || canonical.title != reference.title || canonical.revision != reference.revision
       || canonical.grant_id != reference.grant_id { return Err(denied.into()); }

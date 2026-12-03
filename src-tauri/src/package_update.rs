@@ -172,6 +172,7 @@ impl PlatformState {
             copy_values(&original, &self.data_dir.join("capability-rollback").join(id).join(&snapshot))?;
             next.rollbacks.insert(id.into(), Rollback { installed: previous.clone(), source: registry.sources.get(id).cloned(), snapshot, activated: migrated.iter().filter(|(key,_)|key.as_str()!=SCHEMA).map(|(key, value)| (key.clone(), digest(value))).collect(), restored: prepared.restored.clone(), legacy_payload_digest: if prepared.legacy {Some(digest(&fs::read(self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(id).join(format!("{}.json",previous.manifest.version))).map_err(|_|"INCOMPATIBLE_VERSION: original legacy code is missing")?))} else {None} });
         } else { next.rollbacks.remove(id); if let Some(item) = next.capabilities.iter_mut().find(|item|item.manifest.id==id) { item.previous_package_version = None; } }
+        if let Some(settings) = next.module_access.get_mut(id) { settings.retain(|_, allowed| !*allowed); }
         next.generations.insert(id.into(), crate::capability_authority::nonce()?);
         let result = self.commit_pair(registry, next, id, &migrated);
         self.prune_rollback_snapshots(registry, id);
@@ -253,6 +254,7 @@ impl PlatformState {
             crate::package_v2::inspect(&bytes)?;
         }
         let mut next = registry.clone(); next.capabilities.retain(|item| item.manifest.id != id); next.capabilities.push(installed.clone());
+        if let Some(settings) = next.module_access.get_mut(id) { settings.retain(|_, allowed| !*allowed); }
         next.rollbacks.remove(id); next.generations.insert(id.into(), crate::capability_authority::nonce()?);
         if let Some(source) = rollback.source { next.sources.insert(id.into(), source); } else { next.sources.remove(id); }
         self.commit_pair(&mut registry, next, id, &data)?;

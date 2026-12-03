@@ -452,6 +452,7 @@ export type IsolatedLibrarySelectionResult = { status: 'dismissed' } | { status:
 export type ArtifactPublication = { title: string; fileName: string; mediaType: string; editor?: ArtifactEditor }
 export type CapabilityArtifacts = {
   /** Read only a revision explicitly selected for this installation. A reference alone is insufficient. */
+  listGrants(): Promise<Pick<ArtifactGrant, 'id' | 'artifacts'>[]>
   readSelected(grantId: string, reference: ArtifactReference, options?: { signal?: AbortSignal }): Promise<{ artifact: ArtifactMetadata; bytes: Uint8Array }>
   /** Retain complete bytes in the Host Library. Unknown replies must not create a new key. */
   publish(input: ArtifactPublication, bytes: Uint8Array, options: IdempotencyOptions & { signal?: AbortSignal }): Promise<ArtifactReference>

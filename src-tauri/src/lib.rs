@@ -196,6 +196,19 @@ fn list_capabilities(
 }
 
 #[tauri::command]
+fn capability_module_access(webview: tauri::Webview, state: tauri::State<'_, PlatformState>) -> Result<std::collections::BTreeMap<String, Vec<capability_runtime::module_access::ModuleAccess>>, String> {
+  if webview.label() != "main" { return Err("PERMISSION_DENIED: main window required".into()); }
+  state.module_access()
+}
+
+#[tauri::command]
+fn set_capability_module_access(webview: tauri::Webview, app: tauri::AppHandle, id: String, version: String, module: capability_runtime::module_access::WorkspaceModule, enabled: bool, state: tauri::State<'_, PlatformState>) -> Result<(), String> {
+  if webview.label() != "main" { return Err("PERMISSION_DENIED: main window required".into()); }
+  state.set_module_access(&id, &version, module, enabled)?;
+  isolated_runtime::stop_package(&app, &id)
+}
+
+#[tauri::command]
 fn set_capability_enabled(
   app: tauri::AppHandle,
   id: String,
@@ -800,6 +813,7 @@ pub fn run() {
       skill_pool::skill_pool_overview,
       skill_pool::skill_pool_list,
       skill_pool::skill_pool_set_selection,
+      skill_pool::skill_pool_assign_agents,
       skill_pool::skill_pool_resolve,
       skill_pool::skill_pool_read,
       skill_pool::skill_pool_read_file,
@@ -847,6 +861,8 @@ pub fn run() {
       install_capability,
       update_capability,
       list_capabilities,
+      capability_module_access,
+      set_capability_module_access,
       set_capability_enabled,
       uninstall_capability,
       capability_agent_test,

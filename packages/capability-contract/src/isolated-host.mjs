@@ -277,6 +277,7 @@ export async function createIsolatedHost(call = request) {
   let artifactTransfers = Promise.resolve()
   let artifactReads = Promise.resolve()
   const artifacts = Object.freeze({
+    listGrants: () => service('artifacts.listGrants', {}),
     readSelected(grantId, reference, options) {
       const input = { grantId, artifactId: reference.artifactId, revision: reference.revision }, signal = options?.signal
       const check = () => { if (signal?.aborted) throw Object.assign(new Error('Artifact read cancelled'), { code: 'CANCELLED' }) }

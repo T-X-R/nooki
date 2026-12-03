@@ -362,3 +362,22 @@ fn reads_the_other_files_a_skill_carries() {
   assert!(pool.read_file("hatch-pet", "../pdf/SKILL.md").is_err());
   assert!(pool.read_file("hatch-pet", "missing.md").is_err());
 }
+
+#[test]
+fn assigning_one_skill_preserves_other_skills_and_rejects_partial_changes() {
+  let f = Fixture::new();
+  f.install_codex();
+  f.install_claude();
+  for name in ["first", "second"] { f.skill(".agents/skills", name, name); }
+  let pool = f.pool();
+  pool.overview().unwrap();
+  let choices = BTreeMap::from([("codex".into(), false), ("missing".into(), false)]);
+  assert!(pool.assign_agents("first", choices).is_err());
+  assert!(tool(&pool.overview().unwrap(), "codex").selected.contains(&"first".into()));
+  pool.assign_agents("first", BTreeMap::from([("codex".into(),false),("claude".into(),false)])).unwrap();
+  pool.overview().unwrap();
+  for dir in [".codex/skills", ".claude/skills"] {
+    assert!(!f.home(dir).join("first").exists());
+    assert!(f.home(dir).join("second/SKILL.md").is_file());
+  }
+}

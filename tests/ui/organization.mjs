@@ -20,24 +20,16 @@ try {
     };
     const persist = () => localStorage.setItem('qa-organization', JSON.stringify(data));
     window.qa = { data, failDelete: '', loseDeleteResponse: '', failArchive: false, failList: false, deleted: [], pages: [], updateChecks: 0, updateInstalls: [], updateAvailable: true };
-    const grants = {
-      board_task_access: { grant: { id: 'task-grant', operations: ['read'], items: [{ id: 't', title: 'Weekly task' }] } },
-      library_document_access: { grant: { id: 'document-grant', documents: [{ reference: { documentId: 'd', title: 'Planning notes' } }] } },
-      library_artifact_accesses: { grant: { id: 'file-grant', artifacts: [{ reference: { artifactId: 'a', title: 'Report.pdf' } }] } },
-    };
-    const revoked = new Set();
+    const modules = { 'example.reader': [{ module: 'board', enabled: false }, { module: 'library', enabled: null }] };
     let callbackId = 0;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => ++callbackId, unregisterCallback: () => {}, invoke: async (command, args = {}) => {
-      if (grants[command]) {
-        const { grant } = grants[command];
-        return [{ grant: { ...grant, capabilityId: 'example.reader', capabilityVersion: '1', createdAt: '2026-09-09T10:00:00Z' }, status: revoked.has(grant.id) ? 'revoked' : 'active' }];
-      }
-      if (command === 'board_revoke_task_access' || command === 'library_revoke_document_access') {
-        revoked.add(args.request.id);
+      if (command === 'capability_module_access') return structuredClone(modules);
+      if (command === 'set_capability_module_access') {
+        modules[args.id].find(row => row.module === args.module).enabled = args.enabled;
         return;
       }
-      if (command === 'library_artifact_revoke') { revoked.add(args.id); return; }
+      if (command === 'list_capabilities') return [{ manifest: { id: 'example.reader', name: 'Reader', description: '', version: '1.0.0', permissions: ['board.read', 'documents.read-selected'], entrypoints: ['page'] }, enabled: true, packageVersion: '1.0.0', archive: {} }];
       if (command === 'app_update_check') {
         window.qa.updateChecks++;
         return window.qa.updateAvailable ? { status: 'available', version: '0.4.0', notes: 'Update test notes' } : { status: 'unavailable' };
@@ -55,7 +47,7 @@ try {
         id, name: index ? 'Claude Code' : 'Codex', directory: '/tmp/skills', detected: true,
         readsPool: false, custom: false, signIn: { state: 'in', method: index ? null : 'ChatGPT', hint: null }, servesCapabilities: true,
       }));
-      if (['list_capabilities', 'library_search_content'].includes(command)) return [];
+      if (command === 'library_search_content') return [];
       if (command === 'tasks_read') return [{ id: 'task-current', capabilityId: 'workbench.conversations', capabilityVersion: '1', job: 'respond', input: { threadId: 'current', message: '整理本周的想法' }, status: 'completed', result: { threadId: 'current', turnId: 'turn' }, stage: null, attempt: 1, checkpoints: {}, error: null, createdAt: '2026-09-09T10:00:00Z', updatedAt: '2026-09-09T10:00:00Z' }];
       if (command === 'tasks_write') return;
       if (command === 'library_organization') return structuredClone(data.organization);
@@ -157,12 +149,16 @@ try {
   await page.getByRole('button', { name: '测试 Claude Code' }).waitFor();
   assert.equal(await page.evaluate(() => window.qa.agent), 'claude');
   await page.getByRole('button', { name: '授权管理', exact: true }).click();
-  for (const [kind, title] of [['任务', 'Weekly task'], ['资料文档', 'Planning notes'], ['生成文件', 'Report.pdf']]) {
-    const group = page.getByRole('region', { name: kind, exact: true });
-    await group.getByText(title, { exact: true }).waitFor();
-    await group.getByRole('button', { name: '撤销授权' }).click();
-    await group.getByText('已撤销', { exact: true }).waitFor();
-  }
+  const pkg = page.getByRole('button', { name: /Reader.*个模块/ });
+  await pkg.click();
+  const library = page.getByRole('switch', { name: 'Reader · 资料库' });
+  await library.click();
+  await pkg.getByText('已开通 1 / 2 个模块').waitFor();
+  await pkg.click();
+  await pkg.click();
+  assert.equal(await library.getAttribute('aria-checked'), 'true');
+  await library.click();
+  await pkg.getByText('已开通 0 / 2 个模块').waitFor();
   await page.getByRole('button', { name: '应用更新', exact: true }).click();
   const updateSection = page.locator('.settings-page');
   await updateSection.getByText('Update test notes').waitFor();

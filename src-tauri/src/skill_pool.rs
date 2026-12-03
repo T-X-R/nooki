@@ -431,6 +431,7 @@ impl SkillPool {
   }
 
   pub fn set_selection(&self, tool_id: &str, selected: Vec<String>) -> Result<(), String> {
+    let _guard = self.gate.lock().map_err(|_| "The skill pool is busy")?;
     let mut settings = self.settings();
     let skills = self.skills()?;
     let excluded: BTreeSet<String> = skills.iter().map(|skill| skill.name.clone()).filter(|name| !selected.contains(name)).collect();
@@ -438,6 +439,22 @@ impl SkillPool {
     let tool = tools.iter().find(|tool| tool.id == tool_id).ok_or("Unknown coding tool")?;
     if tool.reads_pool { return Err("This tool reads the skill pool directly, so every skill is available to it".into()); }
     if excluded.is_empty() { settings.excluded.remove(tool_id); } else { settings.excluded.insert(tool_id.into(), excluded); }
+    self.save(&settings)
+  }
+
+  pub fn assign_agents(&self, name: &str, changes: BTreeMap<String, bool>) -> Result<(), String> {
+    let _guard = self.gate.lock().map_err(|_| "The skill pool is busy")?;
+    safe_name(name)?;
+    if !self.skills()?.iter().any(|skill| skill.name == name) { return Err("Skill no longer exists".into()); }
+    let mut settings = self.settings();
+    let tools = self.tools(&settings);
+    for (id, enabled) in changes {
+      let tool = tools.iter().find(|tool| tool.id == id && tool.detected).ok_or("Agent no longer available")?;
+      if tool.reads_pool { return Err("Direct-read agents always have this skill".into()); }
+      let excluded = settings.excluded.entry(id).or_default();
+      if enabled { excluded.remove(name); } else { excluded.insert(name.to_owned()); }
+    }
+    settings.excluded.retain(|_, skills| !skills.is_empty());
     self.save(&settings)
   }
 
@@ -681,6 +698,12 @@ pub fn skill_pool_overview(state: tauri::State<'_, SkillPool>) -> Result<Overvie
 #[tauri::command]
 pub fn skill_pool_set_selection(tool: String, skills: Vec<String>, state: tauri::State<'_, SkillPool>) -> Result<Overview, String> {
   state.set_selection(&tool, skills)?;
+  state.overview()
+}
+
+#[tauri::command]
+pub fn skill_pool_assign_agents(name: String, changes: BTreeMap<String, bool>, state: tauri::State<'_, SkillPool>) -> Result<Overview, String> {
+  state.assign_agents(&name, changes)?;
   state.overview()
 }
 

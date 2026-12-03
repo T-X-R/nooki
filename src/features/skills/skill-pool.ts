@@ -186,7 +186,7 @@ export function holders(overview: Overview, skill: string): ToolView[] {
 }
 
 export function searchSkills(skills: PoolSkill[], query: string): PoolSkill[] {
-  const needle = query.trim().toLowerCase()
+  const needle = query.trim().toLowerCase().replace(/[-/]+/g, ' ')
   if (!needle) return skills
-  return skills.filter((skill) => `${skill.name} ${skill.title} ${skill.description}`.toLowerCase().includes(needle))
+  return skills.filter((skill) => `${skill.name} ${skill.title} ${skill.description}`.toLowerCase().replace(/[-/]+/g, ' ').includes(needle))
 }

@@ -403,3 +403,24 @@ fn a_committed_restore_transaction_cannot_be_reused_for_another_replacement() {
   assert!(fixture.state.read_selected_document(&fixture.reader.id, "newer-selection", &fixture.document_id).is_ok());
   assert!(!fixture.root.join(".data-restore").exists());
 }
+
+#[test]
+fn module_access_exposes_current_documents_only_after_opt_in_and_survives_restart() {
+  use app_lib::capability_runtime::module_access::WorkspaceModule;
+  let root = test_data_dir("module-access");
+  let state = PlatformState::load(root.clone()).unwrap();
+  let mut reader = manifest("example.reader", "Reader");
+  reader.permissions.push(CapabilityPermission::DocumentsReadSelected);
+  state.install_capability(reader.clone()).unwrap();
+  let doc = state.publish_document(&reader.id, document("Snapshot")).unwrap();
+  assert!(state.document_grants(&reader.id).unwrap().is_empty());
+  state.set_module_access(&reader.id,&reader.version,WorkspaceModule::Library,true).unwrap();
+  let state = PlatformState::load(root.clone()).unwrap();
+  let grant = state.document_grants(&reader.id).unwrap().pop().unwrap();
+  assert_eq!(state.read_selected_document(&reader.id,&grant.id,&doc.id).unwrap().content.as_deref(),Some("Snapshot"));
+  state.set_module_access(&reader.id,&reader.version,WorkspaceModule::Library,false).unwrap();
+  assert!(state.read_selected_document(&reader.id,&grant.id,&doc.id).is_err());
+  assert!(state.publish_document(&reader.id,document("Unauthorized")).is_err());
+  assert_eq!(state.read_document_source(&grant.id,&doc.id).unwrap().content.as_deref(),Some("Snapshot"));
+  fs::remove_dir_all(root).unwrap();
+}

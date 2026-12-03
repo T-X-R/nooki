@@ -118,12 +118,20 @@ fn current_item<'a>(board: &'a Value, item: &Item) -> Result<&'a Value, String> 
     board["cards"].as_array().unwrap().iter().find(|card| card["id"] == item.id && card["revision"] == item.revision)
         .ok_or("CONFLICT: selected task changed or was removed".into())
 }
+pub(crate) fn module_grant_id(context: &InvocationContext) -> String {
+    crate::artifact_store::digest(format!("board-module:{}", context.generation).as_bytes())
+}
+
 // The attachment transaction must hold task-data.lock and the authority fence throughout its effect.
 // Its InvocationContext comes from the native invocation owner, never from a package request body.
 pub fn authorize(root: &Path, board: &Value, invocation: &InvocationContext, grant_id: &str, item: &Item, operation: &str) -> Result<(), String> {
     crate::user_data::ensure_restore_complete(root)?;
     if permission(operation).is_none() || context(root, &invocation.capability_id,&[operation.to_owned()])? != *invocation {
         return Err("PERMISSION_DENIED: task operation or installation is not authorized".into());
+    }
+    if grant_id == module_grant_id(invocation) && crate::capability_runtime::module_access::whole_module(root,invocation,crate::capability_runtime::module_access::WorkspaceModule::Board)? {
+        current_item(board,item)?;
+        return Ok(());
     }
     let grants = records(board)?;
     let grant = grants.get(grant_id).ok_or("PERMISSION_DENIED: unknown task grant")?;
