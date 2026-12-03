@@ -34,5 +34,8 @@ try {
   await page.getByRole('button', { name: '探索灵感', exact: true }).evaluate(button => button.click())
   await page.getByRole('heading', { name: '探索灵感', exact: true }).waitFor({ timeout: 3000 })
   assert.equal(await page.getByRole('heading', { name: '任务板', exact: true }).count(), 0)
+  await page.getByRole('heading', { name: '导入第一个能力包' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: '导入能力包', exact: true }).count(), 1)
+  assert.equal(await page.locator('.capability-catalog').count(), 0)
   console.log('Navigation mounts the destination and unmounts the previous page without animation frames.')
 } finally { await browser.close() }

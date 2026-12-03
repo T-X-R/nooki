@@ -324,6 +324,22 @@ fn platform_source_snapshots_are_immutable_and_cannot_read_unselected_documents(
 }
 
 #[tokio::test]
+async fn composer_options_reach_the_codex_turn() {
+  let (root, bridge, _) = fixture();
+  let thread = bridge.create().await.unwrap();
+  let options = app_lib::conversation_host::TurnOptions { read_only: true, model: Some("local-model".into()), effort: Some("high".into()), speed: Some("priority".into()) };
+  bridge.run_with_options(thread["id"].as_str().unwrap(), "hello", "", "custom-options", &DocumentInputs::default(), &[], Some(&options), CancellationToken::new()).await.unwrap();
+  let log = std::fs::read_to_string(root.join("conversation-workspace/fake-requests.jsonl")).unwrap();
+  let turn = log.lines().map(|line| serde_json::from_str::<Value>(line).unwrap()).find(|r| r["method"] == "turn/start").unwrap();
+  let params = &turn["params"];
+  assert_eq!(params["sandboxPolicy"], json!({"type":"readOnly","networkAccess":false}));
+  assert_eq!(params["model"], "local-model");
+  assert_eq!(params["effort"], "high");
+  assert_eq!(params["serviceTierForTurn"], "priority");
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
 async fn document_turns_edit_working_copies_and_retain_outputs_across_followups_and_restart() {
   let (root, bridge, _) = fixture();
   let publication = DocumentPublication { key:"entry".into(), title:"Library original".into(), collection_key:"entries".into(), collection_name:"Journal".into(), document_date:"2026-09-09".into(), content:"Original Library text".into() };

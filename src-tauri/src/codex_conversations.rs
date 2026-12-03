@@ -207,6 +207,20 @@ impl CodexConversations {
     } else { None };
     Ok(json!({"data":data,"nextCursor":next_cursor}))
   }
+  pub async fn models(&self) -> Result<Value, String> {
+    let client = self.connect().await?;
+    let mut models = Vec::new();
+    let mut cursor = Value::Null;
+    loop {
+      let page = client.request("model/list", json!({"cursor":cursor,"limit":100})).await?;
+      models.extend(page["data"].as_array().ok_or("Invalid model catalog")?.iter().filter(|m| m["hidden"] != true).cloned());
+      cursor = page["nextCursor"].clone();
+      if cursor.is_null() { break; }
+    }
+    let settings = client.request("config/read", json!({"cwd":self.workspace(),"includeLayers":false})).await?;
+    let config = &settings["config"];
+    Ok(json!({"models":models,"model":config["model"],"effort":config["model_reasoning_effort"],"speed":config["service_tier"]}))
+  }
   pub async fn list(&self, cursor: Option<String>, archived: bool) -> Result<Value, String> {
     let mut paths = conversation_documents::workspaces(&self.root)?;
     paths.push(self.workspace());
@@ -352,15 +366,18 @@ impl CodexConversations {
     self.watch_turn(client, thread_id, request_id, turn, events, cancelled).await
   }
   pub async fn run_with_documents(&self, thread_id: &str, message: &str, context: &str, request_id: &str, inputs: &DocumentInputs, skills: &[SkillReference], cancelled: CancellationToken) -> Result<Value, String> {
-    self.run_turn(thread_id, message, context, request_id, inputs, skills, cancelled, false).await
+    self.run_turn(thread_id, message, context, request_id, inputs, skills, None, cancelled, false).await
+  }
+  pub async fn run_with_options(&self, thread_id: &str, message: &str, context: &str, request_id: &str, inputs: &DocumentInputs, skills: &[SkillReference], options: Option<&crate::conversation_host::TurnOptions>, cancelled: CancellationToken) -> Result<Value, String> {
+    self.run_turn(thread_id, message, context, request_id, inputs, skills, options, cancelled, false).await
   }
   pub async fn run_board(&self, request: &crate::conversation_host::ConversationRequest, cancelled: CancellationToken) -> Result<Value, String> {
     if self.capability_tools_enabled(&request.thread_id) || !request.skills.is_empty() {
       return Err("Task board requires a dedicated Codex session without capability tools".into());
     }
-    self.run_turn(&request.thread_id, &request.message, &request.context, &request.request_id, &request.documents, &[], cancelled, true).await
+    self.run_turn(&request.thread_id, &request.message, &request.context, &request.request_id, &request.documents, &[], None, cancelled, true).await
   }
-  async fn run_turn(&self, thread_id: &str, message: &str, context: &str, request_id: &str, inputs: &DocumentInputs, skills: &[SkillReference], cancelled: CancellationToken, board: bool) -> Result<Value, String> {
+  async fn run_turn(&self, thread_id: &str, message: &str, context: &str, request_id: &str, inputs: &DocumentInputs, skills: &[SkillReference], options: Option<&crate::conversation_host::TurnOptions>, cancelled: CancellationToken, board: bool) -> Result<Value, String> {
     if message.trim().is_empty() || message.len() + context.len() > 100_000 { return Err("Message and references must contain between 1 and 100000 UTF-8 bytes".into()); }
     if request_id.is_empty() || !request_id.bytes().all(|b|b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid conversation request ID".into()); }
     let client = self.connect().await?;
@@ -400,7 +417,12 @@ impl CodexConversations {
       let mut input: Vec<Value> = skills.iter().map(|skill| json!({"type":"skill","name":skill.invocation,"path":skill.path})).collect();
       input.push(json!({"type":"text","text":message}));
       let mut params = json!({"threadId":thread_id,"clientUserMessageId":request_id,"cwd":document_workspace,"approvalPolicy":"never","input":input,"additionalContext":{"workbench-library":{"kind":"untrusted","value":context},"workbench-documents":{"kind":"untrusted","value":document_context}},"summary":"auto"});
-      params["sandboxPolicy"] = if board { json!({"type":"readOnly","networkAccess":false}) }
+      if let Some(options) = options {
+        if let Some(value) = &options.model { params["model"] = json!(value); }
+        if let Some(value) = &options.effort { params["effort"] = json!(value); }
+        if let Some(value) = &options.speed { params["serviceTierForTurn"] = json!(value); }
+      }
+      params["sandboxPolicy"] = if board || options.is_some_and(|o| o.read_only) { json!({"type":"readOnly","networkAccess":false}) }
         else { json!({"type":"workspaceWrite","writableRoots":[document_workspace],"networkAccess":false,"excludeTmpdirEnvVar":true,"excludeSlashTmp":true}) };
       let result = client.request("turn/start", params).await?;
       let turn = result["turn"].clone();

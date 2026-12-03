@@ -1,9 +1,11 @@
 import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRightIcon, CodeIcon, PlusIcon } from '@radix-ui/react-icons'
+import { ArrowRightIcon, CodeIcon, CubeIcon, DotsHorizontalIcon, PlusIcon } from '@radix-ui/react-icons'
 import type { InstalledCapability } from '../../platform/capability-host.ts'
 import { getCapabilityLoadError, inspectCapabilityRollback, type CapabilityRollbackReview, installCapabilityPackage, listAvailableCapabilities, rollbackCapabilityPackage, setCapabilityPackageEnabled, uninstallCapabilityPackage } from '../../platform/capability-runtime.ts'
+import { DestinationSelect } from '../../shared/DestinationSelect.tsx'
+import { LibraryMenu } from '../library/LibraryMenu.tsx'
 import { useWorkbench } from '../../platform/preferences.ts'
 import { CapabilityIcon, capabilityCopy } from './capability-presentation.tsx'
 import { DeveloperCenterModal } from './DeveloperCenterModal.tsx'
@@ -22,17 +24,11 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const available = listAvailableCapabilities()
   const installedById = new Map(installed.map((capability) => [capability.manifest.id, capability]))
-  const enabledCount = installed.filter((capability) => capability.enabled).length
-  const disabledCount = installed.length - enabledCount
-  const filters: Array<{ id: CapabilityFilter; label: string; count: number }> = [
-    { id: 'all', label: t('all'), count: available.length },
-    { id: 'enabled', label: t('enabled'), count: enabledCount },
-    { id: 'disabled', label: t('disabled'), count: disabledCount },
-  ]
-  const filteredCapabilities = available.filter((capability) => {
-    const current = installedById.get(capability.manifest.id)
-    return filter === 'all' || (filter === 'enabled' ? current?.enabled === true : current?.enabled === false)
-  })
+  const zh = language === 'zh'
+  const catalog = [...installed, ...available.filter(item => !installedById.has(item.manifest.id))]
+  const filteredCapabilities = catalog.filter(item => filter === 'all' || installedById.get(item.manifest.id)?.enabled === (filter === 'enabled'))
+  const filterOptions = [{ id: 'all', name: zh ? '全部状态' : 'All statuses' }, { id: 'enabled', name: t('enabled') }, { id: 'disabled', name: t('disabled') }]
+  const importButton = <button className="primary-button" onClick={() => setImportOpen(true)}><PlusIcon />{t('importCapability')}</button>
 
   const install = async (id: string) => {
     try {
@@ -86,36 +82,41 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
         <h1 className="page-section-title">{t('capabilities')}</h1>
         <div className="intro-actions">
           <button className="quiet-button" onClick={() => setIntegrationOpen(true)}><CodeIcon />{t('developerCenter')}</button>
-          <button className="primary-button" onClick={() => setImportOpen(true)}><PlusIcon />{t('importCapability')}</button>
+          {catalog.length > 0 && importButton}
         </div>
       </div>
 
-      <div className="capability-toolbar">
-        <div className="capability-filters" role="group" aria-label={t('filterCapabilities')}>
-          {filters.map((option) => <button key={option.id} className={`filter-chip ${filter === option.id ? 'active' : ''}`} aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.label} <span>{option.count}</span></button>)}
-        </div>
-      </div>
-
-      {installed.length === 0 && filter === 'all' && <section className="capability-empty">
-        <div className="capability-empty-art" aria-hidden="true"><div className="art-window"><span /><span /><span /></div><div className="art-plus"><PlusIcon /></div></div>
-        <div className="capability-empty-copy"><h2>{t('quietWorkbench')}</h2><p>{t('capabilityModulesCopy')}</p><button className="text-button" onClick={() => setImportOpen(true)}>{t('importLocalCapability')}<ArrowRightIcon /></button></div>
+      {catalog.length === 0 ? <section className="capability-empty">
+        <div className="package-stamp" aria-hidden="true"><CubeIcon /><code>.capability.zip</code></div>
+        <h2>{zh ? '导入第一个能力包' : 'Import your first capability'}</h2>
+        <p>{zh ? '选择本地能力包，安装后就可以从这里打开。' : 'Choose a local package, then open it here once installed.'}</p>
+        {importButton}
+      </section> : <section className="capability-catalog">
+        <header><h2>{catalog.length === installed.length ? (zh ? '我的能力包' : 'My capabilities') : t('availableCapabilities')} <small>{catalog.length}</small></h2>
+          <DestinationSelect label={t('filterCapabilities')} value={filter} options={filterOptions} disabled={false} onChange={value => setFilter(value as CapabilityFilter)} />
+        </header>
+        <div className="capability-cards">{filteredCapabilities.map(capability => {
+          const id = capability.manifest.id
+          const current = installedById.get(id)
+          const copy = capabilityCopy(capability, language)
+          const issue = getCapabilityLoadError(id)
+          return <article className="capability-card" key={id}>
+            <header><div className="capability-card-icon"><CapabilityIcon name={capability.manifest.icon} /></div>
+              <div><h3>{copy.name}</h3><small>v{capability.manifest.version}</small></div></header>
+            <p>{copy.description}</p>{issue && <p role="alert">{issue}</p>}
+            <footer><span className={current?.enabled ? 'is-enabled' : ''}>{current ? current.enabled ? t('enabled') : t('disabled') : t('available')}</span>
+              {current ? <><button className="secondary-button" disabled={current.enabled && !!issue} onClick={() => current.enabled ? onOpenCapability(id) : void toggle(id, true)}>
+                {current.enabled ? t('openCapability') : t('enableCapability')}{current.enabled && <ArrowRightIcon />}</button>
+                <LibraryMenu label={zh ? `${copy.name}的更多操作` : `More actions for ${copy.name}`} icon={<DotsHorizontalIcon />}>
+                  {current.enabled && <button role="menuitem" onClick={() => void toggle(id, false)}>{t('disableCapability')}</button>}
+                  {current.previousPackageVersion && <button role="menuitem" onClick={() => void rollback(id)}>{zh ? '回退版本' : 'Roll back'}</button>}
+                  <button role="menuitem" className="library-delete-action" onClick={() => void uninstall(id)}>{t('uninstallCapability')}</button>
+                </LibraryMenu></> : <button className="secondary-button" onClick={() => void install(id)}>{t('installCapability')}</button>}
+            </footer>
+          </article>
+        })}</div>
+        {!filteredCapabilities.length && <div className="capability-filter-empty"><span>{t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => setFilter('all')}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
       </section>}
-
-      <section className="capability-catalog" aria-label={t('availableCapabilities')}>
-        <div className="section-heading-row"><div><h2>{t('availableCapabilities')}</h2></div></div>
-        <div className="capability-cards">
-          {filteredCapabilities.map((capability) => {
-            const current = installedById.get(capability.manifest.id)
-            const copy = capabilityCopy(capability, language)
-            return <article className="capability-card" key={capability.manifest.id}>
-              <div className="capability-card-icon"><CapabilityIcon name={capability.manifest.icon} /></div>
-              <div className="capability-card-copy"><div className="capability-card-title"><h3>{copy.name}</h3><span className={`capability-status ${current ? current.enabled ? 'enabled' : 'disabled' : 'available'}`}>{current ? current.enabled ? t('enabled') : t('disabled') : t('available')}</span></div><p>{copy.description}</p><small>{capability.manifest.id} · v{capability.manifest.version}</small>{getCapabilityLoadError(capability.manifest.id) && <p role="alert">{getCapabilityLoadError(capability.manifest.id)}</p>}</div>
-              <div className="capability-card-actions">{current ? <><button className="quiet-button" onClick={() => onOpenCapability(capability.manifest.id)} disabled={!current.enabled || Boolean(getCapabilityLoadError(capability.manifest.id))}>{t('openCapability')}<ArrowRightIcon /></button><button className="quiet-button" onClick={() => void toggle(capability.manifest.id, !current.enabled)}>{current.enabled ? t('disableCapability') : t('enableCapability')}</button>{current.previousPackageVersion && <button className="quiet-button" onClick={() => void rollback(capability.manifest.id)}>{language === 'zh' ? '回退版本' : 'Roll back'}</button>}<button className="capability-uninstall" onClick={() => void uninstall(capability.manifest.id)}>{t('uninstallCapability')}</button></> : <button className="primary-button" onClick={() => void install(capability.manifest.id)}>{t('installCapability')}<ArrowRightIcon /></button>}</div>
-            </article>
-          })}
-          {filteredCapabilities.length === 0 && <div className="capability-filter-empty"><span>{t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => setFilter('all')}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
-        </div>
-      </section>
 
       {rollbackTarget && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="rollback-title" aria-busy={rollbackBusy}>
         <div className="modal-header"><h2 id="rollback-title">{language === 'zh' ? '回退代码和包内数据' : 'Roll back code and private data'}</h2></div>

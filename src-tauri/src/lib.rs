@@ -252,6 +252,8 @@ fn capability_documents_publish(
 }
 
 #[tauri::command]
+async fn conversation_models(bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> { bridge.models().await }
+#[tauri::command]
 async fn conversation_list(cursor: Option<String>, archived: Option<bool>, state: tauri::State<'_, PlatformState>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
   let first_page = cursor.is_none();
   let mut page = bridge.list(cursor, archived.unwrap_or(false)).await?;
@@ -307,14 +309,14 @@ async fn conversation_reconnect(thread_id: String, request_id: String, execution
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ConversationRequest { thread_id: String, message: String, context: String, request_id: String, execution_id: String, #[serde(default)] task_board: bool, #[serde(default)] skills: Vec<String>, #[serde(flatten)] documents: conversation_documents::DocumentInputs }
+struct ConversationRequest { options: Option<conversation_host::TurnOptions>, thread_id: String, message: String, context: String, request_id: String, execution_id: String, #[serde(default)] task_board: bool, #[serde(default)] skills: Vec<String>, #[serde(flatten)] documents: conversation_documents::DocumentInputs }
 #[tauri::command]
 async fn conversation_run(request: ConversationRequest, state: tauri::State<'_, PlatformState>, bridge: tauri::State<'_, conversation_host::ConversationHost>, pool: tauri::State<'_, skill_pool::SkillPool>, executions: tauri::State<'_, task_execution::TaskExecutions>) -> Result<serde_json::Value, String> {
   if task_goals::conversation_card(state.data_dir(), &request.thread_id)?.is_some() { return Err("This task conversation is controlled by its background Goal worker".into()); }
   let cancelled = executions.token(&request.execution_id)?;
   let input = conversation_host::ConversationRequest { thread_id: request.thread_id, message: request.message, context: request.context, request_id: request.request_id, documents: request.documents, skills: request.skills };
   if request.task_board { bridge.run_board(&input, cancelled).await }
-  else { bridge.run(&input, &pool, cancelled).await }
+  else { bridge.run_with_options(&input, &pool, request.options.as_ref(), cancelled).await }
 }
 #[tauri::command]
 fn library_capture_sources(id: String, ids: Vec<String>, state: tauri::State<'_, PlatformState>) -> Result<Vec<source_snapshots::SnapshotDocument>, String> {
@@ -831,7 +833,7 @@ pub fn run() {
       conversation_handoff_host::conversation_handoff_sources,
       capability_schedules::capability_schedule_pending, capability_schedules::capability_schedule_list, capability_schedules::capability_schedule_control, capability_schedules::capability_schedule_failed,
       capability_conversations::capability_conversation_pending, capability_conversations::capability_conversation_dispatch_failed, capability_conversations::capability_conversation_sources, capability_conversations::capability_conversation_result,
-      conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
+      conversation_models, conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
       library_capture_sources, library_read_snapshot,
       library_management::library_organization, library_management::library_change,
       library_management::library_history,
