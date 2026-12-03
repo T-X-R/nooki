@@ -59,7 +59,9 @@ export function LibraryRichText({ initial, language, onChange, onSave, onReady, 
   }), [zh])
   const editor = useEditor({
     extensions, content: initialContent.current, contentType: 'markdown', editorProps,
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
+      // Selection and startup transactions can append a trailing paragraph without an edit.
+      if (!transaction.docChanged) return
       onChange(editor.isEmpty ? '' : editor.getMarkdown())
       const { $from } = editor.state.selection
       if ($from.parent.type.name === 'paragraph' && $from.parent.textContent === '/' && $from.parentOffset === 1) {

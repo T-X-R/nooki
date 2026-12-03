@@ -166,7 +166,7 @@ try {
         if (command === 'desktop_pet_navigation_ack') { if (target === args.id) target = null; return null }
         if (['desktop_pet_appearance', 'capability_broker_ready', 'tasks_write'].includes(command)) return null
         if (command === 'task_board_read') return { cards: [] }
-        if (['tasks_read', 'list_capabilities', 'library_list_documents'].includes(command)) return []
+        if (['tasks_read', 'list_capabilities', 'library_list_documents', 'isolated_jobs_pending', 'capability_schedule_pending', 'capability_conversation_pending'].includes(command)) return []
         if (command === 'agent_tools') return []
         if (command === 'capability_agent') return 'codex'
         if (command === 'library_organization') return { topics: [], folders: [], origins: {}, trash: {} }
@@ -184,8 +184,8 @@ try {
   await main.goto(url)
   const toggle = main.getByRole('switch', { name: '唤醒 Nooki' })
   await toggle.waitFor(); await main.waitForFunction(() => !document.querySelector('#desktop-pet-switch').disabled)
-  assert.equal(await toggle.evaluate(el => el.closest('.settings-section').querySelector('h2').textContent), '外观')
-  assert.equal(await main.locator('.pet-setting img').count(), 0)
+  assert.equal(await toggle.evaluate(el => el.closest('.settings-page').querySelector('h1').textContent), '外观')
+  assert.equal(await main.locator('.pet-setting img').count(), 1)
   assert.equal(await main.getByRole('heading', { name: '桌宠', exact: true }).count(), 0)
   assert.equal(await toggle.getAttribute('aria-checked'), 'false')
   await toggle.click(); await main.waitForFunction(() => document.querySelector('#desktop-pet-switch').getAttribute('aria-checked') === 'true')

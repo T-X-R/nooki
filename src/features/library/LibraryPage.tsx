@@ -26,7 +26,7 @@ import { LibraryDocumentEditor } from './LibraryDocumentEditor.tsx'
 import { startWindowDrag } from '../../app/window-drag.ts'
 import './library-folders.css'
 
-export function LibraryPage({ openFiles, organization, organizationError, installed, target, onAddToConversation, onOpenCapability, onDocument, onOpenCommand }: { openFiles?: boolean; organization: Organization; organizationError: string; installed: InstalledCapability[]; target: DocumentReference | null; onAddToConversation(selection: LibrarySelection): void; onOpenCapability(id: string): void; onDocument(reference: DocumentReference): void; onOpenCommand(): void }) {
+export function LibraryPage({ openFiles, organization, organizationError, installed, target, onAddToConversation, onOpenCapability, onDocument }: { openFiles?: boolean; organization: Organization; organizationError: string; installed: InstalledCapability[]; target: DocumentReference | null; onAddToConversation(selection: LibrarySelection): void; onOpenCapability(id: string): void; onDocument(reference: DocumentReference): void }) {
   const { t } = useTranslation()
   const { language } = useWorkbench()
   const zh = language === 'zh'
@@ -49,6 +49,7 @@ export function LibraryPage({ openFiles, organization, organizationError, instal
   const [searchError, setSearchError] = useState<string | null>(null)
   const [grantIds, setGrantIds] = useState<string[]>([])
   const [accessOpen, setAccessOpen] = useState(false)
+  const [directoryOpen, setDirectoryOpen] = useState(true)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [creation, setCreation] = useState<LibraryCreation | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; surface: 'directory' | 'content' } | null>(null)
@@ -179,10 +180,11 @@ export function LibraryPage({ openFiles, organization, organizationError, instal
     while (folder && !seen.has(folder.id)) { parts.unshift(folder); seen.add(folder.id); folder = folders.find(item => item.id === folder?.parentId) }
     return <nav className="library-breadcrumbs" aria-label={zh ? '当前位置' : 'Current location'}><button onClick={() => openFolder('')}>{rootName}</button>{parts.map(part => <span key={part.id}><ChevronRightIcon /><button onClick={() => openFolder(part.id)}>{part.name}</button></span>)}{selectedId && <><ChevronRightIcon /><span className="library-breadcrumb-document">{source?.reference.title ?? currentDocument?.title ?? '…'}</span></>}</nav>
   }
-  return <div className="content-column library-page library-folder-page">
+  const directoryAction = directoryOpen ? (zh ? '收起目录' : 'Hide directory') : (zh ? '展开目录' : 'Show directory')
+  return <div className={`content-column library-page library-folder-page${directoryOpen ? '' : ' directory-closed'}`}>
     {artifactsOpen && <ArtifactLibrary language={language} onClose={() => setArtifactsOpen(false)} />}
     {accessOpen && <LibraryAccessDialog language={language} names={installedNames} onClose={() => setAccessOpen(false)} />}
-    <header className="library-shell-heading" onMouseDown={startWindowDrag}><div className="library-shell-title"><h1>{zh ? '资料库' : 'Library'}</h1><span>{documents.length} {zh ? '篇资料' : 'documents'}</span></div><div className="library-shell-location">{breadcrumbs()}<div className="library-location-actions">{!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setArtifactsOpen(true)}>{zh ? '文件成果' : 'Generated files'}</button>}{!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setAccessOpen(true)}>{zh ? '资料授权' : 'Document access'}</button>}{currentDocument && !sourceTarget && <LibraryMenu label={zh ? '文档更多操作' : 'More document actions'} icon={<DotsHorizontalIcon />}><button role="menuitem" onClick={() => { void exportCurrentDocument() }}>{zh ? '导出 Markdown' : 'Export Markdown'}</button><button role="menuitem" onClick={() => void showHistory(currentDocument.id)}>{zh ? '版本历史' : 'Version history'}</button></LibraryMenu>}<button className="topbar-search" aria-label={`${t('searchWorkbench')} (⌘ K)`} onClick={onOpenCommand}><MagnifyingGlassIcon /><kbd>⌘ K</kbd></button></div></div></header>
+    <header className="library-shell-heading" onMouseDown={startWindowDrag}><div className="library-shell-title"><h1>{zh ? '资料库' : 'Library'}</h1><span>{documents.length} {zh ? '篇资料' : 'documents'}</span><button className="icon-button pane-toggle" title={directoryAction} aria-label={directoryAction} aria-expanded={directoryOpen} onClick={() => setDirectoryOpen(!directoryOpen)}><ChevronRightIcon /></button></div><div className="library-shell-location">{breadcrumbs()}<div className="library-location-actions">{!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setArtifactsOpen(true)}>{zh ? '文件成果' : 'Generated files'}</button>}{!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setAccessOpen(true)}>{zh ? '资料授权' : 'Document access'}</button>}{currentDocument && !sourceTarget && <LibraryMenu label={zh ? '文档更多操作' : 'More document actions'} icon={<DotsHorizontalIcon />}><button role="menuitem" onClick={() => { void exportCurrentDocument() }}>{zh ? '导出 Markdown' : 'Export Markdown'}</button><button role="menuitem" onClick={() => void showHistory(currentDocument.id)}>{zh ? '版本历史' : 'Version history'}</button></LibraryMenu>}</div></div></header>
     <LibraryManager language={language} creation={creation} onCloseCreation={() => setCreation(null)} onOpen={(id, destination) => { openDocument(id); setFolderId(destination ?? ''); setCollapsed(new Set()) }} refresh={refreshLibrary} />
     <div className="library-feedback" aria-live="polite">{(error || organizationError || searchError || feedback) && <p role={error || organizationError || searchError || feedback?.error ? 'alert' : 'status'}>{error || organizationError || searchError || feedback?.text}</p>}</div>
     {deleteIds && <DeleteDocumentsDialog ids={deleteIds} language={language} onClose={() => setDeleteIds(null)} onDeleted={() => { setSelectedId(null); refreshLibrary() }} />}
@@ -209,7 +211,7 @@ export function LibraryPage({ openFiles, organization, organizationError, instal
       event.preventDefault(); event.stopPropagation(); setDropTarget(null)
       setCreation({ kind: 'import', folderId: fileDestination(event.target) || undefined, files: Array.from(event.dataTransfer.files) })
     }}>
-      <nav className="library-tree library-directory" aria-label={zh ? '资料目录' : 'Library directory'}>
+      <nav hidden={!directoryOpen} className="library-tree library-directory" aria-label={zh ? '资料目录' : 'Library directory'}>
         <label className="library-tree-search"><MagnifyingGlassIcon /><input type="search" value={query} onChange={event => { setQuery(event.target.value); setSelectedId(null); setSourceTarget(null); setHistory(null); setHistoryPreview(null) }} placeholder={zh ? '搜索我的资料…' : 'Search my documents…'} aria-label={t('librarySearch')} /></label>
         <LibraryDirectory language={language} folders={folders} documents={documents} folderId={folderId} selectedId={selectedId} collapsed={collapsed} onToggle={id => setCollapsed(value => { const next = new Set(value); if (next.has(id)) next.delete(id); else next.add(id); return next })} onFolder={openFolder} onDocument={openDocument} onCreate={handleCreate} onFolderAction={handleFolderAction} renameId={renaming?.surface === 'directory' ? renaming.id : null}  onFinishRename={() => setRenaming(null)} folderMenu={folderMenu} documentMenu={documentMenu} dragging={dragging} dropTarget={dropTarget} onDrag={setDragging} onDropTarget={setDropTarget} canDrop={canDrop} onMove={drop} />
       </nav>

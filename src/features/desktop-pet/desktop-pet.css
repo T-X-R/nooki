@@ -1,8 +1,9 @@
-.pet-setting { margin-left: 47px; }
+.pet-setting { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pet-setting img { margin-left: auto; width: 42px; height: 42px; object-fit: contain; }
 .pet-art { display: inline-grid; place-items: center; flex: none; }
 .pet-art img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
 .pet-art .pet-still { display: none; }
-.pet-switch { display: inline-flex; align-items: center; gap: 9px; min-height: 32px; padding: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; font-weight: 550; }
+.pet-switch { width: 100%; display: inline-flex; align-items: center; gap: 9px; min-height: 32px; padding: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; font-weight: 550; }
 .pet-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pet-switch:disabled { opacity: .55; }
 .pet-switch-track { display: flex; align-items: center; width: 30px; height: 18px; padding: 2px; border-radius: 12px; background: var(--ink-muted); }

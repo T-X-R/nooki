@@ -85,15 +85,16 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
     <div className="content-column capabilities-page">
       <div className="page-header-row">
         <h1 className="page-section-title">{t('capabilities')}</h1>
-        <button className="primary-button" onClick={() => setImportOpen(true)}><PlusIcon />{t('importCapability')}</button>
+        <div className="intro-actions">
+          <button className="quiet-button" onClick={() => setIntegrationOpen(true)}><CodeIcon />{t('developerCenter')}</button>
+          <button className="primary-button" onClick={() => setImportOpen(true)}><PlusIcon />{t('importCapability')}</button>
+        </div>
       </div>
 
       <div className="capability-toolbar">
         <div className="capability-filters" role="group" aria-label={t('filterCapabilities')}>
           {filters.map((option) => <button key={option.id} className={`filter-chip ${filter === option.id ? 'active' : ''}`} aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.label} <span>{option.count}</span></button>)}
         </div>
-        <div className="toolbar-spacer" />
-        <button className="quiet-button developer-center-trigger" onClick={() => setIntegrationOpen(true)}><CodeIcon />{t('developerCenter')}</button>
       </div>
 
       {installed.length === 0 && filter === 'all' && <section className="capability-empty">
@@ -102,7 +103,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
       </section>}
 
       <section className="capability-catalog" aria-label={t('availableCapabilities')}>
-        <div className="section-heading-row"><div><span className="section-kicker">AVAILABLE PACKAGES</span><h2>{t('availableCapabilities')}</h2></div></div>
+        <div className="section-heading-row"><div><h2>{t('availableCapabilities')}</h2></div></div>
         <div className="capability-cards">
           {filteredCapabilities.map((capability) => {
             const current = installedById.get(capability.manifest.id)

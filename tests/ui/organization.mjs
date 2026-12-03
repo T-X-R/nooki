@@ -81,7 +81,7 @@ try {
   await page.goto(process.env.CONVERSATION_TEST_URL || 'http://127.0.0.1:5193/');
   const directory = page.getByRole('navigation', { name: '资料目录', exact: true });
   await directory.getByRole('button', { name: '阅读与思考', exact: true }).waitFor();
-  assert.equal(await page.locator('.version-label').textContent(), `v${tauriConfig.version} · 本地`);
+  assert.equal(await page.locator('.sidebar').evaluate(el => el.clientWidth), 64);
   assert.equal(await page.getByRole('button', { name: '资料库', exact: true }).getAttribute('aria-expanded'), null);
   assert.equal(await page.locator('#sidebar-library-topics').count(), 0);
   await directory.getByRole('button', { name: '旅行灵感', exact: true }).click();
@@ -100,13 +100,14 @@ try {
   await page.setViewportSize({ width: 1240, height: 820 });
   await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
   await page.screenshot({ path: '/private/tmp/nooki-library-dark.png' });
+  await page.getByRole('button', { name: '创建会话', exact: true }).click();
   await page.getByRole('button', { name: '整理本周的想法', exact: true }).click();
   // The conversation surface carries one conversation and its composer, and nothing put away.
   assert.equal(await page.locator('.conversation-page .settings-archive-section').count(), 0);
   assert.equal(await page.locator('#sidebar-conversation-history').getByRole('button', { name: '已归档会话', exact: true }).count(), 0);
   await page.mouse.move(1200, 800);
   await page.waitForTimeout(200);
-  assert.notEqual(await page.getByRole('button', { name: '会话', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), await page.getByRole('button', { name: '整理本周的想法', exact: true }).evaluate(el => getComputedStyle(el.closest('.nav-list-row')).backgroundColor));
+  assert.notEqual(await page.getByRole('button', { name: '收起会话历史', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), await page.getByRole('button', { name: '整理本周的想法', exact: true }).evaluate(el => getComputedStyle(el.closest('.nav-list-row')).backgroundColor));
   await page.evaluate(() => window.qa.failArchive = true);
   await page.getByRole('button', { name: '归档会话：整理本周的想法', exact: true }).click();
   await page.getByRole('alert').filter({ hasText: 'Archive failed' }).waitFor();
@@ -119,18 +120,13 @@ try {
   const openArchive = async () => {
     await page.locator('.sidebar-settings').click();
     await archiveToggle.waitFor();
-    // Last section of Settings, after local data, and folded until it is asked for.
-    assert.equal(await page.locator('.settings-archive-section').evaluate(el => el.previousElementSibling.querySelector('h2').textContent), '本地数据');
-    assert.equal(await page.locator('.settings-archive-section .settings-number').textContent(), '06');
-    assert.equal(await archiveToggle.getAttribute('aria-expanded'), 'false');
     assert.equal(await archive.count(), 0);
-    await page.waitForFunction(() => document.querySelector('.conversation-archive-count')?.textContent === String(window.qa.data.sessions.filter(session => session.archived).length));
-    await archiveToggle.scrollIntoViewIfNeeded();
     await archiveToggle.click();
     await archive.waitFor();
   };
   await openArchive();
-  const updateSection = page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: '应用更新' }) });
+  await page.getByRole('button', { name: '应用更新', exact: true }).click();
+  const updateSection = page.locator('.settings-page');
   await updateSection.getByText('Update test notes').waitFor();
   await updateSection.getByText(`当前版本 v${tauriConfig.version}`, { exact: true }).waitFor();
   for (const width of [1240, 640]) {
@@ -150,6 +146,7 @@ try {
   await updateSection.getByText('此构建未配置应用内更新。').waitFor();
   assert.equal(await updateSection.getByRole('button').count(), 0);
   // Local data keeps one folded line per block, so the page reads as a list of headings.
+  await page.getByRole('button', { name: '本地数据', exact: true }).click();
   const capabilityData = page.locator('details.data-retained');
   assert.equal(await capabilityData.evaluate(el => el.open), false);
   assert.equal(await capabilityData.getByRole('button', { name: '清理', exact: true }).count(), 0);
@@ -159,6 +156,7 @@ try {
   await capabilityData.getByRole('heading', { name: '能力数据', exact: true }).click();
   assert.equal(await capabilityData.evaluate(el => el.open), false);
   assert.equal(await page.getByRole('dialog').count(), 0);
+  await archiveToggle.click();
   await archive.getByRole('button', { name: '恢复会话：整理本周的想法', exact: true }).waitFor();
   assert.equal(await archive.locator('.conversation-archive-row').count(), 44);
   await page.locator('.settings-archive-section').screenshot({ path: '/private/tmp/nooki-archive-settings-section.png', animations: 'disabled' });
@@ -210,7 +208,7 @@ try {
   assert.equal(await page.evaluate(() => window.qa.data.sessions[0].id), 'current');
   await page.screenshot({ path: '/private/tmp/nooki-archive-empty.png' });
   assert.equal(await page.locator('.conversation-archive-count').textContent(), '0');
-  await archiveToggle.click();
+  await page.getByRole('button', { name: '外观', exact: true }).click();
   await archive.waitFor({ state: 'hidden' });
   await page.evaluate(() => localStorage.setItem('qa-language', 'en'));
   await page.reload();
@@ -220,20 +218,20 @@ try {
   await page.locator('.sidebar-settings').click();
   const englishToggle = page.getByRole('button', { name: 'Archived conversations', exact: true });
   const englishArchive = page.getByRole('region', { name: 'Archived conversation list', exact: true });
-  assert.equal(await englishToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await englishToggle.getAttribute('aria-current'), null);
   await englishToggle.focus(); await page.keyboard.press('Enter');
   await englishArchive.waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
   await englishArchive.getByText('No archived conversations', { exact: true }).waitFor();
-  await englishToggle.focus(); await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
   await englishArchive.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   await page.locator('.library-page').waitFor();
   await englishToggle.waitFor({ state: 'hidden' });
   await page.evaluate(() => window.qa.failList = true);
   await page.locator('.sidebar-settings').click();
-  await page.waitForFunction(() => document.querySelector('.conversation-archive-count')?.textContent === '—');
   await englishToggle.click();
+  await page.waitForFunction(() => document.querySelector('.conversation-archive-count')?.textContent === '—');
   await englishArchive.getByRole('alert').filter({ hasText: 'Archive unavailable' }).waitFor();
   await page.evaluate(() => window.qa.failList = false);
   await englishArchive.getByRole('button', { name: 'Retry', exact: true }).click();

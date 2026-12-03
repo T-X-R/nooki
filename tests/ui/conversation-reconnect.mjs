@@ -31,6 +31,7 @@ try {
       if (command === 'capability_agent') return 'codex';
       if (['agent_tools', 'list_capabilities', 'skill_pool_list', 'library_list_documents', 'library_search_content'].includes(command)) return [];
       if (command === 'library_organization') return { topics: [], origins: {}, trash: {}, sections: {}, customSections: [] };
+      if (command === 'task_prepare_retry') return;
       if (command === 'tasks_read') return tasks;
       if (command === 'tasks_write') { tasks = args.records; localStorage.setItem('qa-reconnect-tasks', JSON.stringify(tasks)); return; }
       if (command === 'conversation_list') return { data: [structuredClone(thread)], nextCursor: null };

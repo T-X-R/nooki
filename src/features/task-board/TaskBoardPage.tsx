@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowRightIcon, ArrowTopRightIcon, Cross2Icon, Pencil2Icon, PlusIcon, TrashIcon } from '@radix-ui/react-icons'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { ArrowRightIcon, ArrowTopRightIcon, ClockIcon, Cross2Icon, Pencil2Icon, PlusIcon, TrashIcon } from '@radix-ui/react-icons'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { taskBoardAgent } from './task-board-agent.ts'
 import type { Language } from '../../shared/i18n.ts'
 import { taskBoard, goalCommand } from './task-board.ts'
@@ -12,14 +12,14 @@ import agentCat from '../../assets/nooki-agent-cat.png'
 import './task-board.css'
 import { TaskAccessDialog } from './TaskAccessDialog.tsx'
 
-const columns: { key: string; zh: string; en: string; hint: [string, string]; empty: [string, string]; statuses: BoardStatus[] }[] = [
-  { key: 'todo', zh: '待办', en: 'To do', hint: ['想法与下一步', 'Ideas and next steps'], empty: ['等待新的待办', 'Waiting for your next idea'], statuses: ['todo', 'queued'] },
-  { key: 'running', zh: '执行中', en: 'In progress', hint: ['Agent 正在推进', 'Agent is working'], empty: ['暂无执行中的任务', 'No tasks in progress'], statuses: ['running', 'pausing', 'stopping'] },
-  { key: 'review', zh: '待我处理', en: 'Needs attention', hint: ['补充信息或验收成果', 'Input or delivery review'], empty: ['暂时没有需要你处理的任务', 'Nothing needs your attention'], statuses: ['question', 'review', 'stopped', 'paused', 'blocked', 'usageLimited', 'budgetLimited'] },
-  { key: 'done', zh: '已完成', en: 'Done', hint: ['已完成与验收的任务', 'Finished and accepted'], empty: ['完成的任务会留在这里', 'Completed tasks will appear here'], statuses: ['done'] },
+const columns: { key: string; zh: string; en: string; empty: [string, string]; statuses: BoardStatus[] }[] = [
+  { key: 'todo', zh: '待办', en: 'To do', empty: ['等待新的待办', 'Waiting for your next idea'], statuses: ['todo', 'queued'] },
+  { key: 'running', zh: '执行中', en: 'In progress', empty: ['暂无执行中的任务', 'No tasks in progress'], statuses: ['running', 'pausing', 'stopping'] },
+  { key: 'review', zh: '待我处理', en: 'Needs attention', empty: ['暂时没有需要你处理的任务', 'Nothing needs your attention'], statuses: ['question', 'review', 'stopped', 'paused', 'blocked', 'usageLimited', 'budgetLimited'] },
+  { key: 'done', zh: '已完成', en: 'Done', empty: ['完成的任务会留在这里', 'Completed tasks will appear here'], statuses: ['done'] },
 ]
 
-export function TaskBoardPage({ language, toolbar, agentAvailable, onConversation, targetId, onTargetConsumed }: { language: Language; toolbar: ReactNode; agentAvailable: boolean; onConversation(id: string): void; targetId: string | null; onTargetConsumed(): void }) {
+export function TaskBoardPage({ language, onExecutions, agentAvailable, onConversation, targetId, onTargetConsumed }: { language: Language; onExecutions(): void; agentAvailable: boolean; onConversation(id: string): void; targetId: string | null; onTargetConsumed(): void }) {
   const zh = language === 'zh'
   const [accessOpen, setAccessOpen] = useState(false)
   const [today, setToday] = useState(() => new Date())
@@ -154,41 +154,48 @@ export function TaskBoardPage({ language, toolbar, agentAvailable, onConversatio
     <div className="task-board-content" ref={content} onClick={event => {
       if (open && event.target instanceof Element && !event.target.closest('button, a, input, textarea, select, label, summary')) close()
     }}>
-      {toolbar}
       <div className="content-column">
         <header className="task-board-heading">
           <div className="task-board-title-group">
             <time className="task-board-date" dateTime={dateStamp} aria-label={dateLabel}><span>{shortDate}</span><span>{weekday}</span></time>
             <h1>{zh ? '任务板' : 'Task board'}</h1>
           </div>
-          <div className="task-board-heading-actions">
-            {!!window.__TAURI_INTERNALS__ && <button className="secondary-button" onClick={() => setAccessOpen(true)}>{zh ? '任务授权' : 'Task access'}</button>}
-            <button className="primary-button task-board-add" disabled={!ready} onClick={event => create(event.currentTarget)}><PlusIcon />{zh ? '新建任务' : 'New task'}</button>
-          </div>
         </header>
         <div className="task-board-agent">
-          <span><span className={`task-board-agent-avatar ${agentAvailable ? 'available' : ''}`} aria-hidden="true"><img src={agentCat} alt="" /></span><strong>Nooki Agent</strong><span role="status">{agentStatus}{queueStatus}</span></span>
-          <button className="text-button" disabled={!ready || busy} aria-pressed={!state.paused} onClick={() => void act(() => taskBoard.setPaused(!state.paused))}>{state.paused ? (zh ? '自动接取 · 暂停' : 'Auto-pickup paused') : (zh ? '自动接取 · 开启' : 'Auto-pickup on')}</button>
+          <span>
+            <span className={`task-board-agent-avatar ${agentAvailable ? 'available' : ''}`} aria-hidden="true"><img src={agentCat} alt="" /></span><strong>Nooki Agent</strong><span role="status">{agentStatus}{queueStatus}</span>
+            <button className="quiet-button pickup-toggle" disabled={!ready || busy} aria-pressed={!state.paused} onClick={() => void act(() => taskBoard.setPaused(!state.paused))}>{state.paused ? (zh ? '自动接取 · 暂停' : 'Auto-pickup paused') : (zh ? '自动接取 · 开启' : 'Auto-pickup on')}</button>
+          </span>
+          <div className="task-board-heading-actions">
+            <button className="quiet-button" onClick={onExecutions}><ClockIcon />{zh ? '执行记录' : 'Execution history'}</button>
+            {!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setAccessOpen(true)}>{zh ? '任务授权' : 'Task access'}</button>}
+            {(!ready || state.cards.length > 0) && <button className="primary-button task-board-add" disabled={!ready} onClick={event => create(event.currentTarget)}><PlusIcon />{zh ? '新建任务' : 'New task'}</button>}
+          </div>
         </div>
         {!open && error && <p className="task-board-error" role="alert">{error} {!ready && <button className="secondary-button" onClick={load}>{zh ? '重试' : 'Retry'}</button>}</p>}
-        <div className="task-board-columns">
-          {columns.map((column, index) => {
+        {ready && !state.cards.length ? <section className="board-empty">
+          <img src={agentCat} alt="" />
+          <h2>{zh ? '从第一项待办开始' : 'Start with your first task'}</h2>
+          <p>{zh ? '写下要完成的事，也可以带上参考资料。' : 'Describe the work and attach any references.'}</p>
+          <button className="primary-button task-board-add" disabled={!ready} onClick={event => create(event.currentTarget)}><PlusIcon />{zh ? '新建任务' : 'New task'}</button>
+        </section> : <div className="task-board-columns">
+          {columns.map(column => {
             const cards = state.cards.filter(item => column.statuses.includes(item.status))
             return <section className={`task-board-lane ${column.key}`} key={column.key} aria-label={zh ? column.zh : column.en}>
-              <header className="task-board-lane-heading"><h2><span className="task-board-stage-marker" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{zh ? column.zh : column.en}<span className="task-board-count">{cards.length}</span></h2><p>{column.hint[zh ? 0 : 1]}</p></header>
+              <header className="task-board-lane-heading"><h2><span className="task-board-stage-marker" aria-hidden="true" />{zh ? column.zh : column.en}<span className="task-board-count">{cards.length}</span></h2></header>
               <div className="task-board-lane-cards">{cards.map(item => <button key={item.id} className="task-board-card" aria-controls={open ? 'task-board-detail' : undefined} aria-pressed={item.id === selected} onClick={event => {
                 if (selected === item.id && !creating) { close(); return }
                 trigger.current = event.currentTarget
                 setCreating(false)
                 setSelected(item.id)
                 setError('')
-              }}><strong>{item.title}</strong>{item.createdAt === undefined
+              }}><strong>{item.title}</strong>{item.description && <span className="card-excerpt">{item.description}</span>}{item.createdAt === undefined
                 ? <span className="task-board-card-date" aria-label={zh ? '未记录日期' : 'Date not recorded'}>—</span>
                 : <time className="task-board-card-date" dateTime={new Date(item.createdAt).toISOString()}>{cardDate.format(item.createdAt)}</time>}{item.status === 'queued' && <span className="task-board-card-queued">{statuses.queued}</span>}</button>)}
               {!cards.length && <p className="task-board-empty">{column.empty[zh ? 0 : 1]}</p>}</div>
             </section>
           })}
-        </div>
+        </div>}
       </div>
     </div>
     {open && <aside ref={panel} className={`task-board-panel ${composing ? 'task-board-panel-create' : ''}`} id="task-board-detail" aria-labelledby="task-board-detail-title">

@@ -31,6 +31,9 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
   const listed = listedAgents(agents)
   const sections = visibleSections(desktop)
 
+  const [selected, setSelected] = useState<SettingsSectionId | 'archive'>('appearance')
+  const archiveLabel = language === 'zh' ? '已归档会话' : 'Archived conversations'
+
   const runTest = async () => {
     setTesting(true)
     try {
@@ -118,25 +121,20 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
   }
 
   return (
-    <div className="content-column settings-page">
-      <div className="page-header-row"><div><div className="eyebrow">{t('preferences')}</div><h1>{t('settings')}</h1></div></div>
-      {sections.map((section, index) => (
-        <section key={section.id} className="settings-section">
-          <div className="settings-section-heading">
-            <span className="settings-number">{String(index + 1).padStart(2, '0')}</span>
-            <div>
-              <h2>{t(SECTION_TITLE[section.id])}</h2>
-              {/* A section says what it needs to. The agent cards carry their own state, so that one
-                  has no intro. */}
-              {SECTION_INTRO[section.id] && <p>{t(SECTION_INTRO[section.id] as string)}</p>}
-            </div>
-          </div>
-          {body[section.id]}
-        </section>
-      ))}
-      {/* Its heading carries its own count and clear action, so it renders its own section rather
-          than passing through the generic one, and takes the number after the list. */}
-      <ConversationArchives language={language} number={String(sections.length + 1).padStart(2, '0')} onRestore={onOpenConversation} />
+    <div className="settings-workspace">
+      <nav className="context-pane settings-nav" aria-label={t('settings')}>
+        <h2>{t('settings')}</h2>
+        {sections.map(({ id }) => <button key={id} aria-current={selected === id ? 'page' : undefined} onClick={() => setSelected(id)}>{t(SECTION_TITLE[id])}</button>)}
+        <button aria-current={selected === 'archive' ? 'page' : undefined} onClick={() => setSelected('archive')}>{archiveLabel}</button>
+      </nav>
+      <div className="content-column settings-page" key={selected}>
+        {selected === 'archive' ? <ConversationArchives language={language} onRestore={onOpenConversation} /> : <>
+          <header className="page-header-row"><div><h1>{t(SECTION_TITLE[selected])}</h1>
+            {SECTION_INTRO[selected] && <p>{t(SECTION_INTRO[selected] as string)}</p>}
+          </div></header>
+          <section className="settings-section">{body[selected]}</section>
+        </>}
+      </div>
     </div>
   )
 }

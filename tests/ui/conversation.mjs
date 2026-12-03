@@ -45,6 +45,8 @@ await page.addInitScript((installed)=>{
    const manifest=installed.find(item=>item.manifest.id===args.id).manifest;
    return {manifest,styles:'',entry:`window.WorkbenchCapability={manifest:${JSON.stringify(manifest)},Page:()=>null,jobs:{'daily-summary':{run:async()=>null}},commands:{'daily-summary':{job:'daily-summary',title:'生成今天的总结',description:'汇总今天的工作进展',effect:'external',confirmation:'always',inputSchema:{type:'object',properties:{date:{type:'string'}},required:['date']}}}}`};
   }
+  if(command==='activity_import' || command==='activity_list')return [];
+  if(command==='activity_write')return {...args.event,id:args.taskId,source:args.source,occurredAt:new Date().toISOString()};
   if(command==='library_search_content')return [];
   if(command==='library_capture_sources')return args.ids.map(id=>({reference:{kind:'library-document',documentId:id,title:docs.find(doc=>doc.id===id)?.title??id,snapshotId:args.id},content:'测试资料',documentDate:'2026-09-09'}));
   if(command==='library_list_documents')return structuredClone(docs);
@@ -84,28 +86,18 @@ await page.addInitScript((installed)=>{
  }};
 }, installed);
 await page.goto(process.env.CONVERSATION_TEST_URL || 'http://127.0.0.1:5193/');
-await page.getByRole('button',{name:'历史测试会话',exact:true}).waitFor();
-assert.deepEqual(await page.locator('.primary-nav > button .nav-item-main, .primary-nav > div > button .nav-item-main').allTextContents(), ['创建会话', '任务板', '技能池', '资料库', '能力']);
-assert.equal(await page.locator('.sidebar').getByRole('button', {name:'任务',exact:true}).count(), 0);
-assert.equal(await page.locator('.sidebar-content > :last-child').getAttribute('class'), 'nav-conversations sidebar-conversations');
-const capabilitiesToggle = page.getByRole('button', {name:'能力',exact:true});
+const rail = page.locator('.primary-nav');
+await rail.waitFor();
+await page.getByRole('button', {name:'历史测试会话',exact:true}).waitFor();
+assert.deepEqual(await rail.getByRole('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label'))), ['创建会话', '任务板', '资料库', '技能池', '探索灵感']);
 assert.deepEqual(await page.evaluate(()=>window.qa.uninstalled), ['com.personal.codex-daily-review','com.personal.diary']);
-assert.deepEqual(await page.locator('#sidebar-installed-capabilities button').allTextContents(), ['每日总结']);
-await capabilitiesToggle.focus(); await page.keyboard.press('Enter');
-assert.equal(await page.locator('#sidebar-installed-capabilities').count(), 0);
-const explore = page.locator('.brand-lockup').getByRole('button', {name:'探索灵感',exact:true});
+const explore = rail.getByRole('button', {name:'探索灵感',exact:true});
 await explore.focus(); await page.keyboard.press('Enter');
 await page.locator('.capabilities-page').waitFor();
 assert.equal(await explore.getAttribute('aria-current'), 'page');
-assert.equal(await page.locator('.sidebar').getByRole('button', {name:'能力中心',exact:true}).count(), 0);
 assert.equal(await page.locator('.capability-card').count(), 2, 'Separately installed packages stay available');
-await capabilitiesToggle.focus(); await page.keyboard.press('Enter');
-assert.equal(await capabilitiesToggle.getAttribute('aria-expanded'), 'true');
-await page.getByRole('button', {name:'任务板',exact:true}).click();
-await page.getByRole('heading', {level:1}).waitFor();
-await page.getByRole('button', {name:'会话',exact:true}).click();
-assert.equal(await page.locator('.conversation-page').count(), 0, 'Collapsing history does not navigate away from the task board');
-await page.getByRole('button', {name:'会话',exact:true}).click();
+await rail.getByRole('button', {name:'任务板',exact:true}).click();
+assert.equal(await page.locator('.conversation-history').count(), 0, 'History only occupies space in conversations');
 await page.getByRole('button', {name:'创建会话',exact:true}).click();
 await page.locator('.conversation-page').waitFor();
 for (const width of [980, 1240, 1440]) {
@@ -113,8 +105,9 @@ for (const width of [980, 1240, 1440]) {
   await page.screenshot({path:`/private/tmp/nooki-sidebar-${width}.png`});
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const sidebar = await page.locator('.sidebar').boundingBox();
+  assert.equal(sidebar.width, 64);
   const exploreBounds = await explore.boundingBox();
-  assert.ok(exploreBounds.x + exploreBounds.width <= sidebar.x + sidebar.width, 'Explore fits alongside the Nooki brand');
+  assert.ok(exploreBounds.x + exploreBounds.width <= sidebar.x + sidebar.width, 'Explore fits inside the rail');
   const settings = await page.locator('.sidebar-settings').boundingBox();
   assert.ok(settings.y + settings.height <= 680, 'Settings stays visible at the minimum desktop height');
 }
@@ -140,8 +133,8 @@ assert.equal(await historyRows.count(), 10, 'Show more reveals five more convers
 await showMore.click();
 assert.equal(await historyRows.count(), 12);
 assert.equal(await showMore.count(), 0, 'Show more disappears when every conversation is visible');
-await page.getByRole('button', {name:'会话',exact:true}).click();
-await page.getByRole('button', {name:'会话',exact:true}).click();
+await page.getByRole('button', {name:'收起会话历史',exact:true}).click();
+await page.getByRole('button', {name:'展开会话历史',exact:true}).click();
 await showMore.waitFor();
 assert.equal(await historyRows.count(), 5, 'Closing and reopening the section restores the compact list');
 await page.evaluate(() => { window.qa.additional = []; window.dispatchEvent(new Event('workbench:conversations-changed')); });

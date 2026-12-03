@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useTranslation } from 'react-i18next'
+import companion from '../../assets/nooki-pet-ready-for-review-still.png'
 import './desktop-pet.css'
 
 export function PetSettings() {
@@ -26,8 +27,7 @@ export function PetSettings() {
   }
   return <div className="pet-setting">
     <button id="desktop-pet-switch" type="button" className="pet-switch" role="switch" aria-checked={enabled} disabled={busy || !ready} onClick={() => void toggle()}>
-      <span className="pet-switch-track" aria-hidden="true" />
-      {t('showDesktopPet')}
+      <span>{t('showDesktopPet')}</span><img src={companion} alt="" /><span className="pet-switch-track" aria-hidden="true" />
     </button>
     {error && <p role="alert" className="pet-error">{error}</p>}
   </div>
