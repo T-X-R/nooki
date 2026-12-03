@@ -93,6 +93,10 @@ svg { flex: none; }
 .rail-footer { margin-top: auto; }
 .rail-button { position: relative; display: grid; place-items: center; width: 40px; height: 39px; border-radius: 9px; color: inherit; background: transparent; }
 .rail-button svg { width: 20px; height: 20px; }
+.rail-hint { position: absolute; z-index: 5; left: 100%; top: 50%; transform: translateY(-50%); padding-left: 16px; animation: rail-hint-in .12s .16s backwards; }
+.rail-hint > span { display: block; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-strong); box-shadow: var(--shadow-small); color: var(--ink); font-size: 12px; line-height: 1.5; white-space: nowrap; }
+@keyframes rail-hint-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rail-hint { animation: none; } }
 .rail-button:hover, .rail-button[aria-current] { color: white; background: #424957; }
 .rail-button[aria-current]::before { content: ''; position: absolute; left: -12px; width: 3px; height: 17px; border-radius: 0 2px 2px 0; background: #c7d3fb; }
 .context-pane { width: 230px; max-width: 25vw; flex: none; padding: 22px 14px; overflow: auto; border-right: 1px solid var(--line); background: var(--surface-muted); }

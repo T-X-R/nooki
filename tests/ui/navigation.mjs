@@ -8,6 +8,21 @@ try {
     window.requestAnimationFrame = callback => window.qaPauseFrames ? 1 : frame(callback)
   })
   await page.goto(process.env.UI_BASE_URL || 'http://127.0.0.1:5173')
+  const rail = page.locator('.sidebar')
+  const buttons = rail.getByRole('button')
+  await buttons.first().waitFor()
+  for (const button of await buttons.all()) {
+    await button.hover()
+    const hint = button.locator('.rail-hint')
+    await hint.waitFor()
+    assert.equal(await hint.textContent(), await button.getAttribute('aria-label'))
+    await page.keyboard.press('Escape')
+    await hint.waitFor({ state: 'detached' })
+  }
+  await page.mouse.move(400, 45)
+  await buttons.first().focus()
+  await page.keyboard.press('Tab')
+  await rail.locator('.rail-hint').filter({ hasText: '任务板' }).waitFor()
   await page.getByRole('button', { name: '任务板', exact: true }).click()
   await page.getByRole('heading', { name: '任务板', exact: true }).waitFor()
   // Background native WebViews can suspend animation frames while accepting AX input.
