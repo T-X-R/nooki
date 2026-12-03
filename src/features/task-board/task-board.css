@@ -55,7 +55,7 @@
 .task-board-status.done { --status-color: color-mix(in srgb, var(--positive) 76%, var(--ink)); }
 .task-board-muted { color: var(--ink-muted); font-size: 12px; }
 .task-board-panel footer .task-board-conversation { margin-right: auto; padding: 8px 0; font-size: 12px; }
-.task-board-heading { display: flex; flex: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 24px; min-height: clamp(96px, 16vh, 151px); padding: 20px clamp(18px, 2.5vw, 32px); border-radius: 13px; background: linear-gradient(90deg, var(--bg), transparent 95%), url('../../assets/board-landscape.webp') center 63% / cover; }
+.task-board-heading { --board-landscape: url('../../assets/board-landscape.webp'); display: flex; flex: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 24px; min-height: clamp(96px, 16vh, 151px); padding: 20px clamp(18px, 2.5vw, 32px); border-radius: 13px; background: linear-gradient(90deg, var(--bg), transparent 95%), var(--board-landscape) center 63% / cover; }
 .task-board-title-group { display: grid; gap: 10px; }
 .task-board-heading h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 650; letter-spacing: -.055em; line-height: 1.15; }
 .task-board-date { display: flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -135,7 +135,12 @@
 .task-delivery-content :is(th, td) { border: 1px solid var(--line); padding: .5rem; }
 .task-delivery-content :is(p, ul, ol, pre, blockquote) { margin-bottom: .75rem; }
 
-:root[data-theme="dark"] .task-board-heading { background-blend-mode: multiply; background-color: var(--surface-muted); }
+:root[data-theme="dark"] .task-board-heading { position: relative; isolation: isolate; background: #282e39; }
+:root[data-theme="dark"] .task-board-heading::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, #fff, transparent 52%), var(--board-landscape) center 63% / cover;
+  filter: grayscale(1) invert(1) brightness(1.5); mix-blend-mode: screen;
+}
 .card-excerpt { grid-column: 1 / -1; grid-row: 2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-muted); font-size: 12px; line-height: 1.5; }
 .task-board-card:has(.card-excerpt) :is(.task-board-card-date, .task-board-card-queued) { grid-row: 3; }
 .board-empty { display: flex; flex: 1; min-height: 0; overflow: auto; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; text-align: center; padding: 18px; }

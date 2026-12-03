@@ -9,8 +9,6 @@
 .library-delete-action { color: var(--negative); }
 .library-page .library-workspace { margin-top: 0; min-height: 0; grid-template-columns: clamp(235px, 28%, 320px) minmax(0, 1fr); }
 .library-page .library-tree { padding: 10px 12px 18px 0; }
-.library-page .library-tree-search { position: sticky; top: -10px; z-index: 1; background: var(--bg); margin: 0; padding: 2px 0 10px; }
-.library-page .library-tree-search input { font-size: 11px; padding: 8px 9px; }
 .library-page input[type="checkbox"], .library-dialog input[type="checkbox"] { width: 13px; height: 13px; accent-color: var(--accent); }
 .library-page .library-reader { max-width: 780px; padding-left: clamp(20px, 3vw, 42px); }
 .library-page .library-reader-header { display: grid; grid-template-columns: 1fr; gap: 5px; padding: 12px 0 10px; }

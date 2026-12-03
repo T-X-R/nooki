@@ -10,8 +10,11 @@
 .library-feedback [role="alert"] { color: var(--negative); }
 .library-folder-page .library-workspace { grid-template-columns: var(--library-directory-width) minmax(0, 1fr); flex: 1; border-top: 0; }
 .library-folder-page .library-directory { display: flex; flex-direction: column; background: var(--surface-muted); padding: 14px; overflow: auto; }
-.library-folder-page .library-tree-search { position: static; padding: 0 2px 14px; }
-.library-folder-page .library-tree-search input { font-size: 12px; background: var(--surface); border-radius: 8px; }
+.library-tree-search { display: flex; flex: none; align-items: center; gap: 7px; margin: 0 0 12px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); }
+.library-tree-search svg { width: 14px; height: 14px; flex: none; }
+.library-tree-search input { width: 100%; min-width: 0; height: 34px; padding: 0; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: 12px; }
+.library-tree-search input::placeholder { color: var(--ink-soft); }
+.library-tree-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .library-directory-content { flex: 1; min-height: 100px; }
 .library-directory-content ul { list-style: none; padding: 0; margin: 0; }
 .library-directory-content li > ul { margin-left: 14px; border-left: 1px solid var(--line); padding-left: 5px; }
