@@ -83,3 +83,17 @@ After a failed legacy conversion, reopen the old package to renew its Host bindi
 execution should be reopened and observed by its retained ID; do not create a new run just to retry
 a lost reply. Use Developer center diagnostics to report versions, profile and runtime availability;
 do not attach credentials or private source contents.
+
+## Consolidated acceptance
+
+Nooki 0.44.4 / kit 0.42.4 completed the M1–M8 matrix on the qualified Mac with Codex. See the
+[final receipt](capability-platform-final-acceptance.md) for exact versions, archived failures,
+authenticated versus synthetic runs, lifecycle outcomes and local evidence paths. A second empty
+profile passed independent kit/install/retry/cancel without Agent credentials. This does not widen
+OS, engine, provider or authentication-store support.
+
+For native tests using Unix sockets on macOS, use a short temporary root (`TMPDIR=/tmp`); the default
+long per-user temporary path can exceed `SUN_LEN`. If a reviewed operation reports `RESOURCE_BUSY`
+before starting, wait for the current data operation and continue the same request. If its outcome
+is unknown, reopen/observe its retained identity rather than creating another request. A cancelled
+pre-turn Agent releases its owned process but retains uncertainty until a native outcome is known.

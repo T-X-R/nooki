@@ -45,7 +45,7 @@ test('isolated mutations do not replay uncertain outcomes; subscriptions stop af
   const host = await createIsolatedHost(async (method: string, input: any) => {
     if (method === 'environment.get') return { language: 'en', locale: 'en-US', theme: 'light' }
     if (method === 'board.create') { attempts++; throw Object.assign(new Error('Unknown outcome'), { code: 'OUTCOME_UNKNOWN' }) }
-    if (method === 'agents.get') { reads++; bytes = Buffer.from(JSON.stringify({ id: 'run', status: 'completed', result: { text: 'Saved' } })); return { id: 'result', bytes: bytes.length } }
+    if (method === 'agents.get') { reads++; bytes = Buffer.from(JSON.stringify({ id: 'run', revision: 'terminal-1', status: 'completed', result: { text: 'Saved' } })); return { id: 'result', bytes: bytes.length } }
     if (method === 'services.read') return { hex: bytes.subarray(input.offset, input.offset + 16384).toString('hex') }
     if (method === 'services.close') return null
     throw new Error(method)

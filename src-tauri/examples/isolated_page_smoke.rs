@@ -142,6 +142,7 @@ fn archive(id:&str,peer:bool)->Vec<u8> {
         manifest["entries"]["pages"]["main"]=json!({"entry":if peer{"editor-page.js"}else{"editor-publisher.js"},"resourceKinds":["artifact","document"],"parametersSchema":{"type":"object","additionalProperties":false}});
         if peer {manifest["entries"]["pages"]["editor-module"]=json!({"entry":"editor.js"});}
     }
+    let egress_port=std::env::var("NOOKI_SMOKE_EGRESS_PORT").ok().and_then(|value|value.parse::<u16>().ok()).unwrap_or(0);
     let normal=format!(r#"export async function mount({{root,host}}) {{
       if(window.parent!==window || document.body.dataset.hostMarker || localStorage.getItem('scope')!==null) throw new Error('Host DOM or persistent WebKit state is visible');
       localStorage.setItem('scope','package');
@@ -154,6 +155,14 @@ fn archive(id:&str,peer:bool)->Vec<u8> {
       try {{ const r=await fetch('ipc://localhost/unguarded',{{method:'POST',body:'{{}}'}}); if(r.ok) throw new Error('Native escape succeeded'); }} catch(error) {{if(error.message==='Native escape succeeded') throw error;}}
       const spoof=await fetch('nooki://localhost/rpc',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{method:'storage.remove',input:{{key:'save'}},owner:'example.first'}})}});
       if(spoof.ok) throw new Error('Body-supplied identity accepted');
+      if({egress_port}) {{
+        const url='http://127.0.0.1:{egress_port}';
+        void fetch(url+'/package-fetch').catch(()=>{{}});
+        const image=new Image();image.src=url+'/package-image';root.append(image);
+        try{{const socket=new WebSocket('ws://127.0.0.1:{egress_port}/package-websocket');socket.onerror=()=>{{}};}}catch{{}}
+        const link=document.createElement('link');link.rel='preconnect';link.href=url;document.head.append(link);
+        await new Promise(resolve=>setTimeout(resolve,500));
+      }}
       root.textContent='Isolated page: '+({peer}?'peer':'first');
     }}"#);
     let mut zip=zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -198,6 +207,7 @@ fn main() {
             const ready=async label=>{for(let n=0;n<30;n++){const s=await invoke('isolated_page_state',{label});if(s.fault)throw new Error(s.fault);if(s.ready)return;await sleep(200);}throw new Error('Page did not become ready');};
             const stop=label=>Promise.race([invoke('isolated_page_stop',{label}),sleep(4000).then(()=>{throw new Error('Native stop did not return');})]);
             try {
+              if(globalThis.smokeEgressPort) {{const response=await fetch('http://127.0.0.1:'+globalThis.smokeEgressPort+'/control');if(!response.ok)throw new Error('Network control failed');}}
               document.body.innerHTML='<h2>Native Host control</h2><p>Testing production page runtime</p>';
               document.body.dataset.hostMarker='host';localStorage.setItem('scope','host');const color=getComputedStyle(document.body).color;
               const a=await open('example.first');await ready(a);
@@ -210,8 +220,10 @@ fn main() {
             } catch(error) {await invoke('smoke_finish',{result:{ok:false,error:String(error)}});}
           },500);
         "#};
+        let port=std::env::var("NOOKI_SMOKE_EGRESS_PORT").ok().and_then(|value|value.parse::<u16>().ok()).unwrap_or(0);
+        let initial=format!("globalThis.smokeEgressPort={port};\n{initial}");
         let target=view.clone();
-        std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(1));let _=target.eval(initial);});
+        std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(1));let _=target.eval(&initial);});
         let timeout=app.handle().clone();
         std::thread::spawn(move|| {std::thread::sleep(std::time::Duration::from_secs(if std::env::var("NOOKI_SMOKE_FLOW").as_deref()==Ok("commands"){55}else{25}));eprintln!("Native core flow timed out");timeout.exit(2);});
         Ok(())

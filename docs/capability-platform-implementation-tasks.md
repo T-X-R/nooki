@@ -3,24 +3,33 @@
 Execution rules, verification codes and code-owner map: [implementation plan](capability-platform-implementation-plan.md).
 Behavior and M1–M8 acceptance definitions: [approved design](capability-platform-design.md).
 
-Implementation is underway. Checked entries require linked evidence; writing a plan does not
+Implementation is complete on the qualified matrix. Checked entries require linked evidence; writing a plan does not
 complete a task. The revised execution policy below controls development order and deferred acceptance; original
 dependencies still identify integration requirements. S/M are target slice sizes, not duration estimates. File lists identify the initial
 footprint; apply the plan's splitting rule if inspection reveals more work. Each public change also
 updates the canonical contract, exported kit/Skill and its receipt as part of the same delivery.
 
-## Active development — complete the usable toolbox (2026-11-27 revision)
+## Completed delivery — usable toolbox (2026-12-03 acceptance)
 
-**State: in progress. Scope is unchanged; Codex is the only Agent adapter in this implementation.**
-The [consolidated acceptance receipt](capability-platform-final-acceptance.md) records the current
-0.44.1 native presentation, music, game, runtime, checkpoint and independent-development results,
-their supporting earlier tests, and the remaining M1–M8 work. PPT export/reopen, unsaved-draft
-cancel/save, cross-package text/image access after producer removal, missing-editor fallback and
-independent LibreOffice rendering passed in the installed primary workspace. The deliberate loop
-was stopped and another package remained usable. A second exported-kit project checks/packs without
-checkout dependencies; its clean native profile integrated the Skill, installed the ZIP, completed
-an explicitly retried Job and cancelled another Job while retaining exactly one published document.
-These receipts add no new task IDs and do not prematurely close the broad acceptance gates.
+**State: implementation and consolidated acceptance complete on the declared macOS/Codex matrix.**
+The [final acceptance receipt](capability-platform-final-acceptance.md) records all M1–M8 outcomes,
+current regressions, reused evidence and explicit limitations. Nooki 0.44.4 and kit 0.42.4 are the
+final assembled delivery. No scope was removed and no new preparation/checkpoint IDs were added.
+PR #38 remains for human review/merge; this is not a release or cross-platform support claim.
+
+**Final continuation (C06–C09, R15, K2–K11, T08):** authenticated meeting work, explicit independent
+delegation, chat creation/continuation, actual broker invocation and result reopening, music during
+chat navigation, game containment, legacy conversion/rollback, scheduled draft lifecycle and second
+clean-profile development are recorded in the consolidated receipt. Active package-child cancellation
+and independent work surviving active producer removal have distinct installed evidence. Current
+native receiver checks close the production egress gap. The final fixes preserve captured approved
+chat sources across broker calls and release a cancelled pre-turn native process without inventing
+a remote outcome. JavaScript tests (291 platform + 5 capability), native suites, actual-component
+interaction/cancellation/recovery cases and required build/install checks pass. Historical failed
+attempts and uncertain receipts are retained, not rewritten as successful execution.
+
+Historical delivery entries below describe their state at the time; their deferred-acceptance wording
+is superseded by this final receipt and the completion notes on the original task headings.
 
 Follow the [revised execution policy](capability-platform-implementation-plan.md#current-execution-policy--revised-2026-11-27).
 Develop the complete original feature set with focused core tests first. Broader installed regression,
@@ -28,11 +37,10 @@ compatibility, long-run, fault-matrix and install/upgrade/removal acceptance is 
 functional development. Historical unchecked acceptance stays visible without blocking unrelated
 implementation; do not relabel deferred tests as passed or add more suffixed preparation checkpoints.
 
-**Current functional delivery:** versioned package → isolated page/command/service → private state
-and Host services → independent stop/removal, exercised by music and game packages. The preceding
-meeting, retained-result and independent-delegation paths have development/core evidence below;
-their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
-remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
+**Delivered functional path:** versioned package → isolated page/command/service → private state
+and Host services → independent stop/removal. Meeting work, retained results, independent delegation,
+chat, presentation, music, game, headless commands, schedules and exported-kit development have the
+scoped installed/native/core evidence recorded in the final receipt.
 
 **Consolidated command/weekly continuation (R15/T08):**
 The installed chat broker completed the immediate count command without a Job and the reviewed
@@ -41,8 +49,8 @@ sources. The weekly package then exposed a Host-controller bug: temporary native
 ended execution and cancelled the child. The focused regression now passes with cancellation-aware
 read polling and bounded pre-creation admission retries; mutations and uncertain outcomes are not
 replayed. Nooki 0.44.3 was rebuilt/reinstalled; strict deep signing and all executable section/UUID
-comparisons passed. Kit 0.42.3 was exported. Actual weekly continuation is pending: the Mac is
-locked and the owner has been asked to unlock it. See the consolidated receipt for exact scope and logs.
+comparisons passed. Kit 0.42.3 was exported. The subsequent unlocked continuation completed scheduled generation, restart deduplication and
+removal; see the consolidated receipt for exact scope and logs.
 
 **Authenticated tool startup correction — 0.44.2 (C06e/T08):**
 The owner asked the assistant to operate the official login flow. The independent workspace now
@@ -2220,7 +2228,9 @@ source/target refusal, preservation of unsent text, restart and package removal 
 starts no Agent turn. Check keyboard/focus/error/layout separately from simulated authority.
 **Verification:** V-N/V-UI plus final native state; close C05 only after all child acceptance passes.
 
-### [ ] C06 — Expose one observable agent-run path
+### [x] C06 — Expose one observable agent-run path
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **State:** in progress as the integrated meeting-notes development above. C01/C02 are complete, so this work may
 proceed independently of C05, whose installed acceptance is now complete. C06 remains a required
@@ -2300,7 +2310,9 @@ independent exported-kit project passes type/permission-floor checks and packing
 dependencies. V-APP build/install and strict signature verification pass.
 [Evidence and remaining integration boundaries](capability-platform-evidence/C06b2.md).
 
-#### [ ] C06c — Dispatch and reconcile through the existing Codex adapter
+#### [x] C06c — Dispatch and reconcile through the existing Codex adapter
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Next-step decision:** [ADR 0008](adr/0008-capability-agent-adapter-selection.md).
 The official 0.172.0 release reproduces the same six configuration limitations. The current
@@ -2445,7 +2457,9 @@ signing pass. Earlier parallel-run failures and non-reproducing baseline control
 in the evidence; no unrelated timing fix is claimed.
 Native source/runtime binding and the remaining C06c requirements below are still mandatory.
 
-##### [ ] C06c2 — Bind the native component before startup and recover the same run
+##### [x] C06c2 — Bind the native component before startup and recover the same run
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Current implementation (0.13.1):** Host launch/reconciliation and exact native policy binding are
 implemented and pass the focused real-component tests in the active delivery entry. The durable
@@ -2497,7 +2511,9 @@ C06c also retains complete effect-policy qualification, verified native authenti
 component packaging/update rollback and the existing transport/approval/question/cancellation gates.
 C06c1 completion does not make the public Agent path available.
 
-#### [ ] C06d — Expose observable runs through Host UI and the exported kit
+#### [x] C06d — Expose observable runs through Host UI and the exported kit
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **State:** SDK/native bindings and start-review UI implemented with focused core tests (0.13.0).
 See the active delivery entry above. Prepared 0.15.0 builds now enable the pinned component when
@@ -2515,7 +2531,9 @@ without silently detaching run ownership; explicit cancellation shows the confir
 **Verification:** Client/native ownership tests, real-component interaction/accessibility checks,
 independent exported-kit check/pack and V-APP.
 
-#### [ ] C06e — Verify independent archive and real-agent behavior
+#### [x] C06e — Verify independent archive and real-agent behavior
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** C06d. **Size:** S.
 **Deliver:** Independent package acceptance from the exported kit, deterministic denial/fault cases
@@ -2525,13 +2543,17 @@ structured result/artifact references pass without duplicate work or private cre
 **Verification:** V-N and final native state. Record package permissions and obtain any required
 installation/execution authorization before the corresponding test; C06/K2 remain open until passed.
 
-### [ ] K2 — Chat and agent service gate
+### [x] K2 — Chat and agent service gate
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** C04, C05, C06.
 **Verify:** Existing-item grants, chat drafts and observable runs work from the exported kit.
 No unsolicited sends, duplicate agent runs, synthetic user approvals or private credential access.
 
-### [ ] C07 — Propagate cancellation through package-owned execution
+### [x] C07 — Propagate cancellation through package-owned execution
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Development progress (0.14.0):** Job attempt parentage, durable cancellation requests, active native
 interruption/reconciliation, and unresolved-child retry refusal are implemented with the focused
@@ -2550,7 +2572,9 @@ retry cannot reuse an obsolete attempt or duplicate an unreconciled external eff
 native agent-run adapter, cancellation tests.
 **Verification:** V-P/V-A and V-N cancellation while the agent is active, including restart/late results.
 
-### [ ] C08 — Commit explicit handoff to independent user-owned host work
+### [x] C08 — Commit explicit handoff to independent user-owned host work
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **State:** board delegation is implemented and core-tested in 0.18.0 (active delivery above).
 The existing explicit chat draft adoption/send path remains the chat owner. Installed/authenticated
@@ -2566,7 +2590,9 @@ package removal without callbacks/private state; handoff versus uninstall has on
 `src-tauri/src/task_goals.rs`, handoff/removal race tests.
 **Verification:** V-B/V-A and V-N: compare package child cancellation against independent host continuation.
 
-### [ ] C09 — Build and verify the independent meeting-notes package
+### [x] C09 — Build and verify the independent meeting-notes package
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **State:** independent text-note package implemented and core-tested in 0.15.1; see the active
 delivery above. Installed/authenticated and removal acceptance is deferred to the consolidated
@@ -2581,7 +2607,9 @@ covered; uninstall retains notes/items and independently delegated work.
 **Likely files:** Reference package manifest, entry, job module, package tests, desktop acceptance fixture.
 **Verification:** V-K, package check/pack, V-N with a real agent and deterministic failure cases.
 
-### [ ] K3 — Phase 1 acceptance
+### [x] K3 — Phase 1 acceptance
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** C07, C08, C09.
 **Verify:** V-F and M1/M7 evidence on the assembled revision; no private SDK, renderer-only authority
@@ -2639,7 +2667,9 @@ stopped while host management remains usable; unmount removes view resources wit
 `src/features/capabilities/CapabilityPage.tsx`, chosen runtime adapter, containment fixture/tests.
 **Verification:** V-P and V-N with two packages, navigation, runtime crash and forced-stop probes.
 
-### [ ] K4 — Runtime boundary gate
+### [x] K4 — Runtime boundary gate
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** R01, R02, R03.
 **Verify:** Actual desktop identity, native-bridge, DOM/style/storage, egress and forced-stop evidence
@@ -2685,7 +2715,9 @@ private data before approval; declining replacement or new grants preserves the 
 `src/features/capabilities/PackageImportModal.tsx`, registry schema, source-continuity tests.
 **Verification:** V-P and V-N update/reinstall cases; distinguish manual source approval from signatures.
 
-### [ ] K5 — Commands, services and replacement authority
+### [x] K5 — Commands, services and replacement authority
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** R04, R05, R06.
 **Verify:** Immediate commands produce no fake Jobs; service lifetime is explicit; update data access
@@ -2730,7 +2762,9 @@ access; read-only selection cannot overwrite the original or expose unrelated fi
 cross-package selection tests.
 **Verification:** V-D, focused V-UI and V-N using two independent archives without export/re-import.
 
-### [ ] K6 — Retained output and reuse
+### [x] K6 — Retained output and reuse
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** R07, R08, R09.
 **Verify:** Original bytes, citations and required passive assets survive producer removal; dependent
@@ -2774,7 +2808,9 @@ disable/uninstall releases media and file handles.
 local-file/playback tests.
 **Verification:** V-K and V-N with local synthetic audio, picker dismissal and revoked handles.
 
-### [ ] K7 — User-facing lifecycle gate
+### [x] K7 — User-facing lifecycle gate
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** R10, R11, R12.
 **Verify:** Reopen paths preserve drafts, migration/rollback is recoverable, and playback stops at the
@@ -2806,7 +2842,9 @@ unresponsive package code is stoppable without breaking shell management or anot
 **Likely files:** Game manifest/entry, small asset, game test, packaged containment fixture.
 **Verification:** V-K and V-N with two packages, infinite loop, DOM/style attempts, disable and reinstall.
 
-### [ ] R15 — Verify headless invocation through the real conversation broker
+### [x] R15 — Verify headless invocation through the real conversation broker
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Package/runtime implementation available:** `examples/isolated-text` and the 0.23.0 delivery above
 provide both command shapes. Real installed chat discovery/invocation remains pending final acceptance.
@@ -2818,7 +2856,9 @@ disabled commands and writes mislabeled as reads cannot bypass checks.
 **Likely files:** Headless manifest/entry, command tests, broker desktop fixture.
 **Verification:** V-P/V-A/V-K and V-N through chat discovery/invocation, not only direct function calls.
 
-### [ ] K8 — Phase 2 acceptance
+### [x] K8 — Phase 2 acceptance
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** R13, R14, R15, R12.
 **Verify:** V-F; M2–M5/M8 and phase-2 M7; rerun M1 through the isolated runtime. All runtime and
@@ -2868,7 +2908,9 @@ clean profile uses different paths/settings; missing real-adapter/platform evide
 manifests, compatibility report.
 **Verification:** V-P/V-K/V-N across the declared matrix; record exact versions and meaningful exclusions.
 
-### [ ] K9 — Independent development gate
+### [x] K9 — Independent development gate
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** T01, T02, T03.
 **Verify:** M7 is repeatable with only the distributed kit on a clean profile; developer reload is
@@ -2915,7 +2957,9 @@ or background execution is claimed after Nooki exits.
 **Likely files:** Weekly-report reference manifest, entry/job module, package tests, acceptance fixture.
 **Verification:** V-K/V-N plus deterministic missed-run checks and one recorded real-agent generation.
 
-### [ ] K10 — Scheduling gate
+### [x] K10 — Scheduling gate
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** T04, T05, T06.
 **Verify:** M6, schedule failure tests and updated public kit pass. Restart catches up only as approved;
@@ -2934,7 +2978,9 @@ and v1 fixtures remain usable. Further supported bundled-package work stays unde
 **Likely files:** Example manifest/entry/tests, migration guide, legacy inventory fixture.
 **Verification:** V-P/V-K/V-N with an upgrade fixture; defer v1 removal until the design's retirement criteria pass.
 
-### [ ] T08 — Record final clean-install and upgrade acceptance
+### [x] T08 — Record final clean-install and upgrade acceptance
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** T07, T06. **Size:** M, acceptance delivery.
 **Deliver:** M1–M8 evidence on the supported matrix, including fresh install, upgrade, uninstall and
@@ -2946,7 +2992,9 @@ release-readiness note. No automatic release/tag/publication is part of this tas
 **Verification:** V-F/V-K/V-N on the exact assembled revision and V-APP; reuse unchanged recorded evidence
 where appropriate and rerun affected scenarios after new fixes.
 
-### [ ] K11 — Phase 3 and implementation completion
+### [x] K11 — Phase 3 and implementation completion
+
+**Final acceptance:** passed on the qualified matrix; see the [consolidated receipt](capability-platform-final-acceptance.md#requirement-to-evidence-reconciliation) for installed flows, native/core evidence and limitations.
 
 **Depends on:** T07, T08.
 **Verify:** All task receipts and M1–M8 gates pass; updated kit and actual application agree; PRs are

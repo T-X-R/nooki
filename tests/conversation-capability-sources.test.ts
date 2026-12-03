@@ -50,3 +50,17 @@ test('handoff turns expose retained snapshots and only their additional selected
   const corrupt=structuredClone(offered);(corrupt.checkpoints.sources as any[])[1].reference.handoffId='b'.repeat(64)
   assert.throws(()=>currentConversationSources([corrupt],context))
 })
+
+test('capability-started chats forward only their approved captured snapshot', () => {
+  const capabilityTurnId = 'c'.repeat(64), snapshotId = `chat-${capabilityTurnId}`
+  const offered = task({ id: snapshotId, input: { threadId: 'thread-1', message: 'Review', documentIds: [], snapshotId, capabilityTurnId },
+    checkpoints: { sources: [{ reference: { kind: 'library-document', documentId: 'approved', title: 'Selected notes', snapshotId }, content: 'Approved snapshot' }] } })
+  assert.equal(currentConversationSources([offered], context)[0].content, 'Approved snapshot')
+  for (const patch of [{ capabilityTurnId: 'd'.repeat(64) }, { documentIds: ['unapproved'] }, { handoffId: 'a'.repeat(64) }]) {
+    assert.throws(() => currentConversationSources([{ ...offered, input: { ...(offered.input as object), ...patch } }], context))
+  }
+  assert.throws(() => currentConversationSources([{ ...offered, id: 'another-task' }], context))
+  const wrongSnapshot = structuredClone(offered)
+  ;(wrongSnapshot.checkpoints.sources as any[])[0].reference.snapshotId = 'another-snapshot'
+  assert.throws(() => currentConversationSources([wrongSnapshot], context))
+})

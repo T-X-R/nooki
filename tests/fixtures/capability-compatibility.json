@@ -28,7 +28,7 @@
     {
       "name": "isolated-work",
       "manifest": "examples/isolated-work/manifest.json",
-      "packageVersion": "1.0.0",
+      "packageVersion": "1.0.2",
       "accept": true
     },
     {

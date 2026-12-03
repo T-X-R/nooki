@@ -1,13 +1,13 @@
 # Capability platform consolidated acceptance
 
-Status: in progress. This receipt follows the unchanged [M1–M8 design](capability-platform-design.md#12-acceptance-matrix)
+Status: complete on the qualified macOS/Codex matrix. Final delivery verification is recorded below. This receipt follows the unchanged [M1–M8 design](capability-platform-design.md#12-acceptance-matrix)
 and [implementation checklist](capability-platform-implementation-tasks.md). It does not replace those requirements.
 Development/core delivery is separate from installed and authenticated acceptance.
 
 ## Current assembled baseline
 
-- Application: Nooki 0.44.3, including transient execution observation recovery.
-- Contract: 0.38.0; exported development kit: 0.42.3.
+- Application: Nooki 0.44.4, including reviewed-chat captured-source forwarding.
+- Contract: 0.38.0; exported development kit: 0.42.4.
 - Qualified runtime: macOS 15.6.1 (24G90), arm64, WebKit 20621.3.11.11.3.
 - Primary independent workspace: `/private/tmp/nooki-profile-dTd99F`.
 - Second empty workspace: `/private/tmp/nooki-profile-rNdd4K`.
@@ -38,16 +38,28 @@ component returned a valid structured summary of the synthetic meeting. The seco
 
 ## Observed installed flows
 
-| Scenario | Evidence established | Remaining scope |
+The installed walkthrough used 0.44.1–0.44.3. Final delivery is 0.44.4: its only functional change
+from 0.44.3 is the captured-source bridge described below. Unchanged native/runtime evidence is
+reused explicitly; this is not a claim that every walkthrough was repeated on every patch version.
+
+| Scenario | Evidence established | Evidence boundary |
 | --- | --- | --- |
-| M1: meeting work | Native work package 1.0.2 selected the synthetic meeting, completed an authenticated Codex summary, published notes, created a non-running todo and attached a retained note copy. Host-reviewed handoff saved a chat draft without sending. Explicit delegation started an independent Codex task; after stopping the capability page, the task produced a Markdown draft and entered review. Its delivery preview and retained attachment were read in the UI. The saved chat draft was adopted and sent with synthetic sources; Codex returned three relevant review suggestions. After uninstall, the published note remained readable and the independent task remained in review. | Reconcile focused parent/child cancellation, active delegation removal, and negative-case evidence. |
-| M2: retained presentations | Created and exported A; reopened its exact contents; cancelled navigation preserved unsaved B; save-and-leave retained B separately. Removed the producer, then selected A directly in the independent reader and displayed both slides and embedded image. Missing-editor fallback retained original export; cancelled export reported cancellation. | Reopen from an actual chat result and reconcile the remaining negative cases with supporting core/native evidence below. |
-| M3: local music | Native synthetic WAV selection and service review; playback/pause without a Job; navigation to another capability retained playback; disable stopped the service; uninstall removed the package. Restart showed no playback or file grant and required selection/review again. | The literal chat-navigation variant and final assembled evidence reconciliation. |
-| M4: game and isolation | Saved card state survived navigation and application restart. The deliberate infinite loop was stopped by the Host; the game then accepted another card click. The ordinary fixture completed checks and its red body style remained inside its page while the shell retained its appearance. | Reconcile the existing native boundary evidence; a screenshot alone does not prove every DOM/storage invariant. |
-| M5: headless command | The actual chat broker invoked `count` and returned 19 characters, two lines and four words without creating a Job. The reviewed `collect` command selected two synthetic documents (including a removed producer's retained note), completed one Job with three checkpoints, published Synthetic collected notes and opened its execution record. | Cancellation/removal behavior and negative-case evidence reconciliation. |
-| M6: weekly drafts | Installed the approved weekly package and selected the synthetic meeting. Two manual attempts exposed transient native busy failures; neither is counted as successful generation or cancellation. No schedule has been enabled yet. | Verify the busy correction, then authenticated scheduled generation and installed trigger/restart/revocation lifecycle. |
-| M7: independent development | First profile installed a ZIP generated outside the checkout. A fresh project generated from exported kit 0.42.1 installed public dependencies, checked and packed successfully without checkout dependency links. The second archive's payload matches the approved checkpoint payload. The second clean native/WebKit workspace integrated kit 0.42.1, reviewed/installed that ZIP, retried its first Job to one publication and cancelled a second Job without publishing again. | Reconcile remaining phase-specific requirements and supported combinations; this repeatable checkpoint flow does not establish authenticated integrations. |
-| M8: upgrade and rollback | Reviewed 1.0 → 2.0 checkpoint migration retained old code/task and copied private values. New 2.0 Job deliberately failed, then explicit retry completed on attempt 2 and published once. Approved rollback restored 1.0 and its page; published document and both task histories remained. | Reconcile source-decline, crash/stale-generation and handoff/removal race evidence; do not infer them from successful rollback alone. |
+| M1: meeting work | Work 1.0.2 selected the synthetic meeting, completed authenticated structured Codex notes, published them, created an unstarted todo and attached a retained copy. Reviewed handoff created a draft without sending. Explicit delegation produced a Markdown draft and entered review. A later requested revision was still running when the originating package was uninstalled; it completed into review with three acceptance scenarios. A package-owned weekly Agent child was separately cancelled while active and its native outcome became cancelled. | Real installed flow plus current native parent/attempt, stale-result and durable handoff-order tests. The active-removal case continued an already delegated task; it did not create a second delegation. Viewing did not accept the result. |
+| M2: presentations | Exported A; cancelled navigation preserved unsaved B; save-and-leave retained B. After producer removal, the independent reader selected A without re-import and displayed two slides plus its embedded image. Independent python-pptx/LibreOffice read/render passed. Actual chat invoked creation, returned an artifact card and reopened the correct editor through Host selection. | One initial chat invocation failed before creating a Job; a separately confirmed invocation succeeded. Its cause was not established. Partial transfer, read-only denial, failed save/discard and unavailable-editor variants use scoped native/core/UI evidence below. |
+| M3: music | Selected synthetic audio, played/paused with no Job, navigated to actual chat while playback advanced to 19.18 seconds, and stopped it through Host service controls. Earlier disable/uninstall and restart tests stopped playback and revoked handles; restart did not autoplay. | Actual local WAV playback; no online service or other codec support claim. |
+| M4: game | Packaged card game retained state over navigation/restart. Host stopped the infinite-loop fixture and another package stayed usable. Production native game fixture records unchanged shell DOM/style/storage, denied peer private state, zero native escape calls and 2 ms stop. | The final production receiver test passed HTTP/TCP denial with a working Host control. DNS/UDP and resource claims retain the exact-engine scope and explicit limits from P02; no universal network/RSS guarantee is claimed. |
+| M5: headless command | Actual broker count returned 19 characters, two lines and four words without a Job. Reviewed collect selected two documents and completed one Job with three checkpoints and one publication. After disabling Text tools, four real discovery results contained no count/collect command. | Current broker/schema/authority tests and production command fixture cover rejected writes and checkpoint replay. Cancellation uses the common Job owner exercised in the installed checkpoint/weekly cases; no separate live cancellation of the short collect operation is claimed. |
+| M6: weekly drafts | A reviewed Thursday 12:46 Asia/Shanghai schedule automatically generated one authenticated draft. No Library publication existed until explicit Publish. Restart retained exactly one occurrence. Disable changed the schedule to needs-review; re-enable did not resume it; uninstall removed the trigger. Published report stayed readable. | Native deterministic tests cover missed occurrences, duplicate ticks, timezone/DST and changed/revoked scope. Nooki does not run schedules while exited. |
+| M7: independent development | Each phase's reference archives were built outside the checkout using the exported kit and installed into the independent primary profile. A second clean profile integrated the exported Skill and installed an independently scaffolded/checked/packed checkpoint ZIP; explicit retry completed once and a second Job was cancelled. | Kit-only generation used public npm dependencies, with no checkout links. Second profile remained Agent-disabled. OS support is limited to the qualified Mac combination. |
+| M8: compatibility | Actual legacy format-1 checkpoint 1.0 → isolated format-2 2.0 migration retained old code/task and copied private values. Explicit retry completed once. Separately approved rollback restored legacy 1.0 and private data, preserving published documents and task history. | Current native source-approval, declined/stale replacement, migration failure, both journal recovery sides and handoff/removal ordering tests supply negative cases. These are deterministic faults, not every possible OS crash timing. |
+
+Additional authenticated chat API acceptance installed Chat notes 1.1.0. Cancelling the first review
+left one empty chat and zero submitted turns in the native ledger. Explicit confirmation then sent a
+turn; a second reviewed message read only the selected synthetic snapshot and returned the expected
+three-point summary. The reply was saved to the Library. After uninstall, both the original chat and
+the saved reply were opened and read in the actual Host UI. The first prompt prohibited tools and
+therefore produced a request for source text; it is not counted as a successful summary. One explicit
+retry followed a pre-review `RESOURCE_BUSY` refusal. `chat-receipt.json` records this distinction.
 
 The exported `toolbox-acceptance-a.pptx` is 31,260 bytes, SHA-256
 `6e0efdcb7942406fcae6797349d4f25d7c35e3efc700949ca0310ad586a9b914`.
@@ -103,8 +115,8 @@ now unmounts/mounts synchronously; that regression passes, and installed navigat
 board, execution chat, draft inbox and Library succeeded without waiting for exit frames. This does not claim to fix the separate
 desktop-control `noWindowsAvailable` condition.
 
-Return to the primary workspace for the remaining authenticated and headless scenarios. All original gates remain
-open unless their complete requirements have direct, appropriately scoped evidence.
+The authenticated, scheduled and headless continuations are now recorded in the table above. The
+production boundary qualification below closes the last K4 dependency without repeating those flows.
 
 ## Transient execution observation correction
 
@@ -120,9 +132,89 @@ sections and UUID match the built artifact, allowing for installation signing ch
 raw executable SHA-256: `7427add699c4862a7b375ec467a60d0bbc25d8ff4cb64fd6799bc5f167120dd9`.
 Build/install logs: `/tmp/nooki-job-busy-desktop-{build,install}.log`; identity receipt:
 `/tmp/nooki-job-busy-installed-identity.json`. Kit 0.42.3 was exported successfully. The same primary
-profile was reopened. Actual weekly verification remains pending while the Mac is locked.
+profile was reopened. The initially locked desktop was subsequently unlocked; the successful weekly
+continuation is recorded above.
 
 `headless-command-receipt.json` records the actual broker results above. Weekly failed attempts
 `job-0fb67efc90508c32af869bda4cced3cc43b1dbde56e31e2c4fb2a6a43d3ad489` and
 `job-8a011225b8b6b8adbecb6b48f0fb3530ec1d4f39082b5a341046b2118b0e01ce` remain
 visible as failures. Their records are not rewritten as passes.
+
+## Final regression and 0.44.4 delivery
+
+- `npm test`: 291 platform tests and five capability tests pass. Log:
+  `/tmp/nooki-final-0444-js.log`. Two outdated fixtures were corrected: the work example is 1.0.2,
+  and terminal observation fixtures now include the required revision token.
+- `TMPDIR=/tmp cargo test --offline --no-fail-fast -- --test-threads=1`: all native suites pass.
+  `/tmp/nooki-final-0443-rust-short-tmp.log`. The initial default macOS temporary directory exceeded
+  Unix socket path length in a synthetic Goal test; the short temporary root fixed the environment.
+  The later cancellation-before-turn correction is covered by the affected native execution suite below.
+- The five opt-in tests ran against the actual bundled Codex component on 0.44.4 and all passed:
+  Host questions, structured output validation, direct/parent/revocation cancellation, startup
+  recovery and tool/read/reconnect without resubmission. They use local synthetic Responses,
+  separately from the authenticated walkthroughs. Log: `/tmp/nooki-final-0444-native-component.log`.
+- Existing focused navigation, notes recovery, busy-observation, editor and chat UI receipts are
+  retained; they are synthetic browser tests, not native containment evidence.
+- The final source-forwarding regression failed before the fix and passes afterward. Native-approved
+  chat sources are retained separately from composer document IDs; the broker now recognizes that
+  exact task/snapshot identity. Another turn, snapshot, composer selection or handoff cannot substitute
+  it. Logs: `/tmp/nooki-chat-sources-{red,green}.log`; included in the final full JavaScript pass.
+- `npm run desktop:build` and `npm run desktop:install` passed. Strict deep signing passed; all
+  20 executable sections and UUID match the built artifact. Installed executable SHA-256:
+  `b79453cbb886b45c007285007c6569f2c4085cc5ee6cf52c85eb917f56732476`.
+  Logs: `/tmp/nooki-final-0444-desktop-{build,install}.log`; identity receipt:
+  `/tmp/nooki-final-0444-installed-identity.json`. Kit 0.42.4 exported to
+  `/tmp/nooki-final-0444-kit.zip` with `/tmp/nooki-final-0444-kit.log`. The same test profile
+  restarted successfully; the actual UI displayed 0.44.4, six retained Library documents and its
+  existing chats (`/tmp/nooki-final-0444-profile.log`).
+
+## Qualified boundary and observed limitations
+
+K4's production receiver check passed using the existing `isolated_page_smoke` fixture, the actual
+runtime and a local TCP/HTTP receiver. The unrestricted Host control reached the receiver; package
+fetch, image, WebSocket and preconnect attempts produced zero connections/requests. The same run
+confirmed caller/bridge denial, private-state/DOM/style/WebKit separation, reopen and 3 ms loop stop.
+Commands: `cargo build --offline --example isolated_page_smoke` in `src-tauri`, then
+`node tests/native/isolated-egress.mjs` from the repository root. Logs:
+`/tmp/nooki-final-egress-{build,native}.log`. This complements the unchanged P02 native controls,
+qualified engine and measured receive/storage/run/service budgets; it does not turn application quotas
+into a hard total-RSS limit or claim new DNS packet-capture evidence.
+
+Intermittent admission contention can still return `RESOURCE_BUSY` before review or task dispatch.
+Explicit retries succeeded without duplicate work; automatic replay of unknown effects is prohibited.
+The first PPT chat failure remained generic, so its underlying cause is unverified. Cancelled weekly
+history retained its initial pending-cancellation message even after the native ledger confirmed
+cancellation; that historical text is not a claim of a still-running child.
+
+During final installation, an older failed weekly attempt had left a native process with cancellation
+requested and no turn identity. The installer correctly refused replacement. After checking its exact
+profile, run and PID, that test-only process was terminated; the uncertain receipt was preserved.
+The reproduced defect was fixed in the execution owner: cancellation with no observed turn releases
+its owned process while preserving the uncertain receipt. The actual native regression failed before
+the fix; all five affected execution tests passed afterward, with no submitted request in the new case.
+Logs: `/tmp/nooki-cancel-preturn-{red,green}.log`. Local termination still does not prove a remote
+terminal outcome, and no uncertain request is automatically replayed.
+
+The native component is a development distribution (about 766 MB before packaging), Codex/OpenAI
+with native file login only. Other OS/WebKit combinations, adapters, authentication stores and public
+release qualification remain outside the supported matrix. Legacy format 1 remains trusted-only.
+Scheduling requires a running Host; package removal never erases independently retained user outputs.
+
+## Requirement-to-evidence reconciliation
+
+| Existing gate | Evidence used without duplicating walkthroughs |
+| --- | --- |
+| C06/K2 | Authenticated structured meeting result and native tool read; six native component cases across the final component/execution logs; current ownership, provenance, source/policy, stale/revoked and result-schema tests; Host question UI and ordered subscription tests. Synthetic question/fault fixtures remain distinct from real model calls. |
+| C07–C09/K3 | Installed active weekly child cancellation versus active independent-task continuation after uninstall; native descendant/attempt checks, durable delegation replay and both handoff/removal orderings; exported work ZIP and retained Library/task/chat results. |
+| K4 | Current native bridge/DOM/style/storage/stop observations plus production egress receiver qualification; preserve P02's exact-engine and resource limits rather than claim universal containment. |
+| K5 | Real immediate/long-work broker calls, continuing music lifecycle, source-review tests including declined replacement and changed grants; current native source/installation generation checks. |
+| K6/K7 | Actual retained PPTX cross-package read, embedded image and independent reader; dependency/transfer atomicity and revoked/read-only native checks; actual editor/save/cancel, migration/rollback and music stop/restart. |
+| R15/K8 | Real no-Page count/collect and disabled discovery; invalid schema/read-effect native tests; common Job cancellation/checkpoint tests and native command timeout; M1 repeated in the isolated runtime. |
+| K9 | External kit-generated archives across the phases; second clean profile install/retry/cancel; current compatibility fixtures, exported-kit build tests, profile separation, developer reload and Skill conflict/recovery tests. |
+| K10 | Actual authenticated scheduled draft, single occurrence after restart, reviewed resume boundary and removal; current deterministic clock/missed/duplicate/revoked-scope tests. |
+| T08/K11 | Consolidated matrix, exact final bundle/kit identity, documented limits and existing PR delivery; qualified runtime boundary passed; merge/release remains a human decision. |
+
+Local machine receipts retain exact schedule/Job/Agent/artifact identities and archive hashes:
+`weekly-receipt.json`, `authenticated-work-receipt.json`, `presentation-receipt.json`,
+`headless-command-receipt.json`, `checkpoint-game-music-receipt.json`, `runtime-receipt.json`,
+`chat-receipt.json` and `second-profile-receipt.json`. They contain synthetic test data, not credentials.

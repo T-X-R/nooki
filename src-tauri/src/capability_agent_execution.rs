@@ -90,7 +90,9 @@ impl Executor {
             if error.starts_with("RESOURCE_BUSY") {return Ok(false);}
             run=runs::request_cancellation(root,&run.scope,&run.id)?;
         }
-        let Some((native,outcome))=session.observe().await? else{return Ok(false)};
+        // With no observed turn, cancellation still releases the process we own. Preserve the
+        // pending receipt: stopping a local server does not prove a remote terminal outcome.
+        let Some((native,outcome))=session.observe().await? else{return Ok(run.cancellation_requested)};
         let binding=runs::native_binding(root,&run.scope,&run.id,||Ok(()))?;
         runs::record_native(root,&run.scope,&binding,&native,||Ok(()))?;
         if let Some(outcome)=outcome {
@@ -212,6 +214,32 @@ mod tests {
     use serde_json::json;
     use sha2::{Digest,Sha256};
     use std::{fs,path::PathBuf,sync::atomic::Ordering,time::Duration};
+    #[tokio::test]
+    #[ignore="requires pinned capability Codex; local synthetic Responses only"]
+    async fn cancellation_before_a_native_turn_releases_process_without_inventing_an_outcome() {
+        let binary=PathBuf::from(std::env::var_os("NOOKI_CAPABILITY_NATIVE_BIN").expect("pinned component required"));
+        let component=runs::ComponentIdentity{protocol_revision:2,sha256:format!("{:x}",Sha256::digest(fs::read(&binary).unwrap()))};
+        let root=std::env::temp_dir().join(format!("nooki-cancel-preturn-{}",crate::capability_authority::nonce().unwrap()));
+        let state=PlatformState::load(root.clone()).unwrap();
+        state.install_capability(serde_json::from_value(json!({"id":"example.meeting","name":"Meeting","version":"1.0.0","entrypoints":["page"],"permissions":["agents.run"],"minPlatformVersion":"0.14.0"})).unwrap()).unwrap();
+        let (url,count,server)=crate::capability_codex::tests::responses().await;
+        let host=crate::capability_agent_host::AgentHost{executor:Some(Executor::new(Settings{binary,code_mode_host_sha256:None,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}},Arc::new(|_,_|{})))};
+        let ticket=host.begin(&state,"main",json!({"requestId":"before-turn","capabilityId":"example.meeting","version":"1.0.0","key":"before-turn","proposal":{"instructions":"Synthetic cancelled input","sources":[],"agentId":"codex","outputSchema":null}})).unwrap();
+        let approved=host.approve(&state,"main",json!({"handle":ticket["handle"]})).unwrap();
+        let id=approved["id"].as_str().unwrap();let scope=review::scope(&state,"example.meeting","1.0.0").unwrap();
+        let run=runs::claim_submission(&root,&scope,id,|_|Ok(())).unwrap();
+        let active=host.executor.as_ref().unwrap().session(&root,&run,true).await.unwrap();
+        let gate=active.gate.lock().await;
+        active.session.thread().await.unwrap();
+        runs::request_cancellation(&root,&scope,id).unwrap();
+        let should_release=Executor::maintain(&root,&run,&active.session).await.unwrap();
+        let retained=runs::get(&root,&scope,id,||Ok(())).unwrap();
+        active.session.stop_test_process().await;drop(gate);drop(active);drop(host);server.abort();let _=server.await;
+        fs::remove_dir_all(root).unwrap();
+        assert!(should_release,"Cancelled native thread without a turn must release its owned process");
+        assert!(retained.cancellation_requested && retained.outcome.is_none(),"No remote terminal outcome was observed");
+        assert_eq!(count.load(Ordering::SeqCst),0,"Cancellation must not submit work");
+    }
     #[tokio::test]
     #[ignore="requires pinned capability Codex; only local synthetic Responses are used"]
     async fn reviewed_request_completes_and_cancellation_keeps_the_original_run() {

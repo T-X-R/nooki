@@ -16,7 +16,11 @@ export function currentConversationSources(records: readonly TaskRecord[], conte
   if (!Array.isArray(captured) || captured.length > 50) throw new Error('Conversation sources are not captured yet')
   const documents = captured as SelectedDocument[]
   if (documents.some(document => !document?.reference || document.reference.snapshotId !== input.snapshotId || typeof document.content !== 'string')) throw new Error('Conversation snapshot does not match this turn')
-  if (input.handoffId !== undefined) {
+  if (input.capabilityTurnId !== undefined) {
+    // Native approval retains these sources separately from ordinary composer document IDs.
+    if (!/^[a-f0-9]{64}$/.test(input.capabilityTurnId) || record.id !== `chat-${input.capabilityTurnId}`
+      || input.snapshotId !== record.id || input.documentIds.length || input.handoffId !== undefined) throw new Error('Conversation approval snapshot does not match this turn')
+  } else if (input.handoffId !== undefined) {
     const additional = new Set(input.documentIds), seen = new Set<string>()
     if (!/^[a-f0-9]{64}$/.test(input.handoffId) || additional.size !== input.documentIds.length) throw new Error('Invalid conversation handoff sources')
     for (const document of documents) {
