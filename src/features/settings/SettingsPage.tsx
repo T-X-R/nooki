@@ -29,6 +29,7 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
   const { t } = useTranslation()
   const { theme, setTheme, language, setLanguage } = useWorkbench()
   const [testing, setTesting] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   const desktop = isDesktopHost()
   const listed = listedAgents(agents)
   const sections = visibleSections(desktop)
@@ -36,7 +37,10 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
   const [selected, setSelected] = useState<SettingsSectionId>('general')
   const zh = language === 'zh'
   const current = listed.find(tool => tool.id === capabilityAgent)
-  const note = agentNote(current ?? null, agentStanding(current ?? null, desktop))
+  async function chooseAgent(id: string) {
+    setChoosing(true)
+    try { await onChooseAgent(id) } finally { setChoosing(false) }
+  }
   const archiveLabel = language === 'zh' ? '已归档会话' : 'Archived conversations'
 
   const runTest = async () => {
@@ -55,14 +59,21 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
   // One renderer per section id, so the order stays data and the layout stays markup.
   const body: Partial<Record<SettingsSectionId, ReactNode>> = {
     'agent-access': <div className="settings-stack">
-      <div><h2>{zh ? '默认 Agent' : 'Default agent'}</h2><p>{t('agentAccessIntro')}</p></div>
-      <div className="settings-soft settings-row"><strong>{current?.name || capabilityAgent || '—'}</strong><span>{t(note.key, note.values)}</span></div>
-      {listed.length ? <label className="settings-row"><span><strong>{zh ? '切换 Agent' : 'Switch agent'}</strong><small>{zh ? '可选范围取决于本机工具。' : 'Choose from the tools on this machine.'}</small></span>
-        <select aria-label={t('agentAccess')} value={capabilityAgent} onChange={e => void onChooseAgent(e.target.value)}>
-          {!current && <option value={capabilityAgent} disabled>{capabilityAgent || '—'}</option>}
-          {listed.map(tool => { const state = agentNote(tool, agentStanding(tool, desktop)); return <option key={tool.id} value={tool.id} disabled={!canChoose(tool)}>{tool.name} · {t(state.key, state.values)}</option> })}
-        </select></label> : <p>{t('agentNoAgents')}</p>}
-      {listed.some(canChoose) && <div className="settings-row"><span><strong>{zh ? '连接测试' : 'Connection test'}</strong><small>{zh ? '向当前 Agent 发送一次测试请求。' : 'Send a test request to the current agent.'}</small></span><button className="secondary-button" onClick={runTest} disabled={testing || !desktop}>{t(testing ? 'agentTesting' : 'agentRunTest')}</button></div>}
+      <p>{t('agentAccessIntro')}</p>
+      <fieldset className="local-agent-list" disabled={choosing || testing}>
+        <legend>{zh ? '本机工具' : 'Local tools'}</legend>
+        {!current && capabilityAgent && <label><input type="radio" checked readOnly disabled />{capabilityAgent}<small>{t('agentNotInstalled')}</small></label>}
+        {listed.map(tool => {
+          const note = agentNote(tool, agentStanding(tool, desktop))
+          const selected = tool.id === capabilityAgent
+          return <label key={tool.id}><input type="radio" name="default-agent" checked={selected} disabled={!canChoose(tool)} onChange={() => void chooseAgent(tool.id)} />
+            <span><strong>{tool.name}</strong><small>{t(note.key, note.values)}</small></span>
+            {selected && <span className="agent-default">{zh ? '当前默认' : 'Current default'}</span>}
+          </label>
+        })}
+        {!listed.length && <p>{t('agentNoAgents')}</p>}
+      </fieldset>
+      {current && canChoose(current) && <div className="settings-row"><span><strong>{zh ? '连接测试' : 'Connection test'}</strong><small>{zh ? '向当前 Agent 发送一次测试请求。' : 'Send a test request to the current agent.'}</small></span><button className="secondary-button" onClick={runTest} disabled={testing || choosing || !desktop}>{testing ? t('agentTesting') : (zh ? '测试 ' : 'Test ') + current.name}</button></div>}
     </div>,
     general: <div className="settings-stack">
       <div><h2>{zh ? '主题' : 'Theme'}</h2><div className="appearance-choices">
@@ -71,9 +82,11 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
           <span>{t(value)}{theme === value && <CheckIcon />}</span>
         </button>)}
       </div></div>
-      <label className="settings-row"><span><strong>{zh ? '界面语言' : 'Interface language'}</strong><small>{zh ? '应用菜单与页面使用的语言。' : 'The language used in menus and pages.'}</small></span>
-        <select aria-label={t('language')} value={language} onChange={e => setLanguage(e.target.value === 'en' ? 'en' : 'zh')}><option value="zh">简体中文</option><option value="en">English</option></select>
-      </label>
+      <div className="settings-row"><span><strong>{zh ? '界面语言' : 'Interface language'}</strong><small>{zh ? '应用菜单与页面使用的语言。' : 'The language used in menus and pages.'}</small></span>
+        <div className="settings-language" role="group" aria-label={t('language')}>
+          {(['zh', 'en'] as const).map(value => <button key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{value === 'zh' ? '简体中文' : 'English'}</button>)}
+        </div>
+      </div>
       {desktop && <PetSettings />}
     </div>,
     access: <AccessSettings language={language} installed={installed} />,

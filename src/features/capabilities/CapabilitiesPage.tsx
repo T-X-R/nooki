@@ -1,4 +1,3 @@
-import { ActivityHistory } from './ActivityHistory.tsx'
 import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -117,8 +116,6 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
           {filteredCapabilities.length === 0 && <div className="capability-filter-empty"><span>{t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => setFilter('all')}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
         </div>
       </section>
-
-      <ActivityHistory installed={installed} language={language} />
 
       {rollbackTarget && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="rollback-title" aria-busy={rollbackBusy}>
         <div className="modal-header"><h2 id="rollback-title">{language === 'zh' ? '回退代码和包内数据' : 'Roll back code and private data'}</h2></div>

@@ -52,13 +52,14 @@ export function ConversationNavigation({ language, selectedId, onSelect }: {
       setVisibleCount((count) => count + 5)
     } catch (reason) { setError(String(reason)) } finally { setBusy(false) }
   }
+  const newChatLabel = zh ? '新建对话' : 'New chat'
   const toggleLabel = expanded ? (zh ? '收起会话历史' : 'Collapse history') : (zh ? '展开会话历史' : 'Show history')
   return <aside className={`context-pane conversation-history${expanded ? '' : ' is-collapsed'}`}>
     <header className="context-heading">
       {expanded && <h2>{zh ? '会话' : 'Conversations'}</h2>}
+      {expanded && <button className="icon-button context-new" aria-label={newChatLabel} onClick={() => onSelect(null)}><Pencil2Icon /><span aria-hidden="true">{newChatLabel}</span></button>}
       <button className="icon-button pane-toggle" title={toggleLabel} aria-label={toggleLabel} aria-expanded={expanded} aria-controls="sidebar-conversation-history" onClick={() => { setVisibleCount(5); setExpanded(!expanded) }}><ChevronRightIcon /></button>
     </header>
-    {expanded && <button className="secondary-button context-new" onClick={() => onSelect(null)}><Pencil2Icon />{zh ? '新建对话' : 'New chat'}</button>}
     {expanded && <div className="nav-conversation-history" id="sidebar-conversation-history">
       {visibleSessions.slice(0, visibleCount).map((session) => {
         const task = board.cards.find(card => card.id === session.taskId)

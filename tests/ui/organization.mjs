@@ -49,8 +49,12 @@ try {
       if (command === "desktop_pet_preferences") return { enabled: false };
       if (command === "desktop_pet_navigation" || command === "desktop_pet_appearance") return null;
       if (command.startsWith('plugin:')) return null;
-      if (command === 'capability_agent') return 'codex';
-      if (command === 'agent_tools') return [{ id: 'codex', name: 'Codex', directory: '/tmp/.codex/skills', detected: true, readsPool: false, custom: false, signIn: { state: 'in', method: 'ChatGPT', hint: null }, servesCapabilities: true }];
+      if (command === 'capability_agent') return window.qa.agent || 'codex';
+      if (command === 'set_capability_agent') { window.qa.agent = args.agent; return; }
+      if (command === 'agent_tools') return ['codex', 'claude'].map((id, index) => ({
+        id, name: index ? 'Claude Code' : 'Codex', directory: '/tmp/skills', detected: true,
+        readsPool: false, custom: false, signIn: { state: 'in', method: index ? null : 'ChatGPT', hint: null }, servesCapabilities: true,
+      }));
       if (['list_capabilities', 'library_search_content'].includes(command)) return [];
       if (command === 'tasks_read') return [{ id: 'task-current', capabilityId: 'workbench.conversations', capabilityVersion: '1', job: 'respond', input: { threadId: 'current', message: '整理本周的想法' }, status: 'completed', result: { threadId: 'current', turnId: 'turn' }, stage: null, attempt: 1, checkpoints: {}, error: null, createdAt: '2026-09-09T10:00:00Z', updatedAt: '2026-09-09T10:00:00Z' }];
       if (command === 'tasks_write') return;
@@ -117,6 +121,9 @@ try {
   await page.screenshot({ path: '/private/tmp/nooki-library-dark.png' });
   await page.getByRole('button', { name: '创建会话', exact: true }).click();
   await page.getByRole('button', { name: '整理本周的想法', exact: true }).click();
+  const newChat = page.getByRole('button', { name: '新建对话', exact: true });
+  await newChat.hover();
+  assert.ok(await newChat.locator('span').isVisible());
   // The conversation surface carries one conversation and its composer, and nothing put away.
   assert.equal(await page.locator('.conversation-page .settings-archive-section').count(), 0);
   assert.equal(await page.locator('#sidebar-conversation-history').getByRole('button', { name: '已归档会话', exact: true }).count(), 0);
@@ -140,6 +147,15 @@ try {
     await archive.waitFor();
   };
   await openArchive();
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('heading', { name: 'General', exact: true }).waitFor();
+  await page.getByRole('button', { name: '简体中文', exact: true }).click();
+  await page.getByRole('button', { name: 'Agent 接入', exact: true }).click();
+  const tools = page.getByRole('group', { name: '本机工具', exact: true });
+  await tools.getByRole('radio', { name: /Claude Code/ }).check();
+  await page.getByRole('button', { name: '测试 Claude Code' }).waitFor();
+  assert.equal(await page.evaluate(() => window.qa.agent), 'claude');
   await page.getByRole('button', { name: '授权管理', exact: true }).click();
   for (const [kind, title] of [['任务', 'Weekly task'], ['资料文档', 'Planning notes'], ['生成文件', 'Report.pdf']]) {
     const group = page.getByRole('region', { name: kind, exact: true });
