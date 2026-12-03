@@ -11,6 +11,17 @@ type ExecutionState = {
   execution: { completed: boolean; result: unknown; step?: { id: string; key: string; status: string; value: unknown } | null }
 }
 const delay = () => new Promise(resolve => setTimeout(resolve, 250))
+async function whileBusy<T>(operation: () => Promise<T>, signal: AbortSignal, retries = Infinity): Promise<T> {
+  for (;;) {
+    signal.throwIfAborted()
+    try { return await operation() } catch (error) {
+      // Native lock refusal is transient. Revocation, faults and uncertain outcomes still fail.
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : String(error instanceof Error ? error.message : error).split(':')[0]
+      if (code !== 'RESOURCE_BUSY' || retries-- <= 0) throw error
+      await delay()
+    }
+  }
+}
 // Lives with the Host invocation/task, not a package page component. Navigation does not stop a Job.
 export async function runIsolatedEntry(id: string, version: string, entry: string, input: unknown, context?: TaskContext, cancelSignal: AbortSignal | undefined = context?.signal): Promise<unknown> {
   const lifetime = new AbortController()
@@ -20,13 +31,14 @@ export async function runIsolatedEntry(id: string, version: string, entry: strin
   cancelSignal?.addEventListener('abort', stop, { once: true })
   try {
     cancelSignal?.throwIfAborted()
-    label = await invoke<string>('isolated_execution_open', { id, version, entry, kind: context ? 'job' : 'immediate', input, parent: context?.executionId ?? null, command: context?.commandId ?? null,
-      environment: { language: document.documentElement.lang.startsWith('en') ? 'en' : 'zh', theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' } })
+    // RESOURCE_BUSY from open is returned before runtime creation; never replay other failures.
+    label = await whileBusy(() => invoke<string>('isolated_execution_open', { id, version, entry, kind: context ? 'job' : 'immediate', input, parent: context?.executionId ?? null, command: context?.commandId ?? null,
+      environment: { language: document.documentElement.lang.startsWith('en') ? 'en' : 'zh', theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' } }), signal, 3)
     const owner = label
     cancelSignal?.throwIfAborted()
     for (;;) {
       signal.throwIfAborted()
-      const state = await invoke<ExecutionState>('isolated_page_state', { label })
+      const state = await whileBusy(() => invoke<ExecutionState>('isolated_page_state', { label: owner }), signal)
       if (state.fault) throw new Error(state.fault)
       if (checkpointFailure) throw checkpointFailure
       if (state.execution.completed) return state.execution.result
@@ -46,7 +58,7 @@ export async function runIsolatedEntry(id: string, version: string, entry: strin
           await invoke('isolated_execution_checkpoint', { label: owner, id: step.id, completed: false, value: null })
           for (;;) {
             signal.throwIfAborted()
-            const current = await invoke<ExecutionState>('isolated_page_state', { label: owner })
+            const current = await whileBusy(() => invoke<ExecutionState>('isolated_page_state', { label: owner }), signal)
             if (current.fault) throw new Error(current.fault)
             if (current.execution.step?.id !== step.id) throw new Error('Checkpoint identity changed')
             if (current.execution.step.status === 'committing') return current.execution.step.value

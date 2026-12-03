@@ -6,8 +6,8 @@ Development/core delivery is separate from installed and authenticated acceptanc
 
 ## Current assembled baseline
 
-- Application: Nooki 0.44.2, including the native tool-host and notes-recovery correction.
-- Contract: 0.38.0; exported development kit: 0.42.2.
+- Application: Nooki 0.44.3, including transient execution observation recovery.
+- Contract: 0.38.0; exported development kit: 0.42.3.
 - Qualified runtime: macOS 15.6.1 (24G90), arm64, WebKit 20621.3.11.11.3.
 - Primary independent workspace: `/private/tmp/nooki-profile-dTd99F`.
 - Second empty workspace: `/private/tmp/nooki-profile-rNdd4K`.
@@ -44,8 +44,8 @@ component returned a valid structured summary of the synthetic meeting. The seco
 | M2: retained presentations | Created and exported A; reopened its exact contents; cancelled navigation preserved unsaved B; save-and-leave retained B separately. Removed the producer, then selected A directly in the independent reader and displayed both slides and embedded image. Missing-editor fallback retained original export; cancelled export reported cancellation. | Reopen from an actual chat result and reconcile the remaining negative cases with supporting core/native evidence below. |
 | M3: local music | Native synthetic WAV selection and service review; playback/pause without a Job; navigation to another capability retained playback; disable stopped the service; uninstall removed the package. Restart showed no playback or file grant and required selection/review again. | The literal chat-navigation variant and final assembled evidence reconciliation. |
 | M4: game and isolation | Saved card state survived navigation and application restart. The deliberate infinite loop was stopped by the Host; the game then accepted another card click. The ordinary fixture completed checks and its red body style remained inside its page while the shell retained its appearance. | Reconcile the existing native boundary evidence; a screenshot alone does not prove every DOM/storage invariant. |
-| M5: headless command | Development/core receipts remain in the checklist. | Real conversation-broker invocation, immediate result, observable/cancellable long work and removal behavior. |
-| M6: weekly drafts | Development/core receipts remain in the checklist. | Authenticated scheduled generation and installed trigger/restart/revocation lifecycle. |
+| M5: headless command | The actual chat broker invoked `count` and returned 19 characters, two lines and four words without creating a Job. The reviewed `collect` command selected two synthetic documents (including a removed producer's retained note), completed one Job with three checkpoints, published Synthetic collected notes and opened its execution record. | Cancellation/removal behavior and negative-case evidence reconciliation. |
+| M6: weekly drafts | Installed the approved weekly package and selected the synthetic meeting. Two manual attempts exposed transient native busy failures; neither is counted as successful generation or cancellation. No schedule has been enabled yet. | Verify the busy correction, then authenticated scheduled generation and installed trigger/restart/revocation lifecycle. |
 | M7: independent development | First profile installed a ZIP generated outside the checkout. A fresh project generated from exported kit 0.42.1 installed public dependencies, checked and packed successfully without checkout dependency links. The second archive's payload matches the approved checkpoint payload. The second clean native/WebKit workspace integrated kit 0.42.1, reviewed/installed that ZIP, retried its first Job to one publication and cancelled a second Job without publishing again. | Reconcile remaining phase-specific requirements and supported combinations; this repeatable checkpoint flow does not establish authenticated integrations. |
 | M8: upgrade and rollback | Reviewed 1.0 → 2.0 checkpoint migration retained old code/task and copied private values. New 2.0 Job deliberately failed, then explicit retry completed on attempt 2 and published once. Approved rollback restored 1.0 and its page; published document and both task histories remained. | Reconcile source-decline, crash/stale-generation and handoff/removal race evidence; do not infer them from successful rollback alone. |
 
@@ -105,3 +105,24 @@ desktop-control `noWindowsAvailable` condition.
 
 Return to the primary workspace for the remaining authenticated and headless scenarios. All original gates remain
 open unless their complete requirements have direct, appropriately scoped evidence.
+
+## Transient execution observation correction
+
+Installed weekly attempts exposed `RESOURCE_BUSY` during runtime admission and state observation.
+The Host controller treated that temporary refusal as a terminal task failure and stopped the child.
+The correction keeps read-only state polling alive until cancellation or a non-transient failure;
+runtime opening retries at most three times, only for the native busy refusal returned before
+creation. It does not replay mutations, confirmations or uncertain outcomes. The focused command
+fixture failed before the fix and now passes busy admission, outer/checkpoint polling, retained
+checkpoint retry and cancellation while observation is busy. Logs: `/tmp/nooki-job-busy-{red,green}.log`.
+Version 0.44.3 was rebuilt and reinstalled (768.29 MiB); strict deep signing passed. All 20 Mach-O
+sections and UUID match the built artifact, allowing for installation signing changes. Installed
+raw executable SHA-256: `7427add699c4862a7b375ec467a60d0bbc25d8ff4cb64fd6799bc5f167120dd9`.
+Build/install logs: `/tmp/nooki-job-busy-desktop-{build,install}.log`; identity receipt:
+`/tmp/nooki-job-busy-installed-identity.json`. Kit 0.42.3 was exported successfully. The same primary
+profile was reopened. Actual weekly verification remains pending while the Mac is locked.
+
+`headless-command-receipt.json` records the actual broker results above. Weekly failed attempts
+`job-0fb67efc90508c32af869bda4cced3cc43b1dbde56e31e2c4fb2a6a43d3ad489` and
+`job-8a011225b8b6b8adbecb6b48f0fb3530ec1d4f39082b5a341046b2118b0e01ce` remain
+visible as failures. Their records are not rewritten as passes.

@@ -34,6 +34,16 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Consolidated command/weekly continuation (R15/T08):**
+The installed chat broker completed the immediate count command without a Job and the reviewed
+collect command with one observable completed Job, three checkpoints and two selected synthetic
+sources. The weekly package then exposed a Host-controller bug: temporary native busy refusals
+ended execution and cancelled the child. The focused regression now passes with cancellation-aware
+read polling and bounded pre-creation admission retries; mutations and uncertain outcomes are not
+replayed. Nooki 0.44.3 was rebuilt/reinstalled; strict deep signing and all executable section/UUID
+comparisons passed. Kit 0.42.3 was exported. Actual weekly continuation is pending: the Mac is
+locked and the owner has been asked to unlock it. See the consolidated receipt for exact scope and logs.
+
 **Authenticated tool startup correction — 0.44.2 (C06e/T08):**
 The owner asked the assistant to operate the official login flow. The independent workspace now
 reports ChatGPT login. Its first actual model response exposed a packaging defect: the native server

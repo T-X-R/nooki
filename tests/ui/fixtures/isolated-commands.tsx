@@ -8,11 +8,12 @@ import { CapabilityInvocationCard } from '../../../src/features/conversation/Cap
 import { IsolatedCapabilityPage } from '../../../src/features/capabilities/IsolatedCapabilityPage.tsx'
 import manifest from '../../../examples/isolated-text/manifest.json'
 import '../../../src/app/global.css'
-const qa = { calls: [] as any[], effects: 0, stop: 0, opened: '', saved: [] as any[], failOnce: true }
+const qa = { calls: [] as any[], effects: 0, stop: 0, opened: '', saved: [] as any[], failOnce: true, busyOpen: 0, busyState: 0, busyCheckpoint: 0, busyReads: 0 }
 const runtimes = new Map<string, any>()
 Object.assign(window, { qa, __TAURI_INTERNALS__: { invoke: async (command: string, args: any) => {
   qa.calls.push({ command, args })
   if (command === 'isolated_execution_open') {
+    if (qa.busyOpen-- > 0) throw 'RESOURCE_BUSY: user data is changing'
     const label = crypto.randomUUID(), state: any = { fault: null, execution: { completed: false, result: null, step: null } }
     runtimes.set(label, state)
     const call = async (method: string, input: any) => {
@@ -33,7 +34,7 @@ Object.assign(window, { qa, __TAURI_INTERNALS__: { invoke: async (command: strin
     void executeIsolatedEntry({ run }, { runtime: { ready: async () => {} } }, call).catch(error => { state.fault = error.message })
     return label
   }
-  if (command === 'isolated_page_state') { const state = runtimes.get(args.label); if (!state) throw new Error('Runtime removed'); return structuredClone(state) }
+  if (command === 'isolated_page_state') { const state = runtimes.get(args.label); if (!state) throw new Error('Runtime removed'); if (qa.busyState-- > 0 || (state.execution.step?.status === 'running' && qa.busyCheckpoint-- > 0)) { qa.busyReads++; throw 'RESOURCE_BUSY: authority transaction in progress; retry later' } return structuredClone(state) }
   if (command === 'isolated_execution_checkpoint') { const state = runtimes.get(args.label); state.execution.step.status = args.completed ? 'completed' : 'running'; state.execution.step.value = args.value; return }
   if (command === 'isolated_page_stop') { runtimes.delete(args.label); qa.stop++; return }
   throw new Error(command)
