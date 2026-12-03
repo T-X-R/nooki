@@ -10,10 +10,19 @@ import { TableKit } from '@tiptap/extension-table'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Image from '@tiptap/extension-image'
+import { isRetainedImage } from './retained-image.ts'
 import { FontBoldIcon, FontItalicIcon, StrikethroughIcon, CodeIcon } from '@radix-ui/react-icons'
 import './library-rich-text.css'
 
-const extensions = [StarterKit.configure({ link: { openOnClick: false } }), Markdown, TableKit, TaskList, TaskItem.configure({ nested: true }), Image]
+const RetainedImage = Image.extend({
+  parseHTML() { return [{ tag: 'img[src]', getAttrs: node => /^data:/i.test(node.getAttribute('src') ?? '') && !isRetainedImage(node.getAttribute('src') ?? '') ? false : null }] },
+  renderHTML({ HTMLAttributes }) {
+    const attributes = { ...this.options.HTMLAttributes, ...HTMLAttributes }
+    if (typeof attributes.src === 'string' && /^data:/i.test(attributes.src) && !isRetainedImage(attributes.src)) attributes.src = ''
+    return ['img', attributes]
+  },
+})
+const extensions = [StarterKit.configure({ link: { openOnClick: false } }), Markdown, TableKit, TaskList, TaskItem.configure({ nested: true }), RetainedImage]
 
 export function LibraryRichText({ initial, language, onChange, onSave, onReady, onDocument }: { initial: string; language: 'zh' | 'en'; onChange(content: string): void; onSave(): void; onReady(editor: Editor | null): void; onDocument(reference: DocumentReference): void }) {
   const zh = language === 'zh'

@@ -1,0 +1,10 @@
+:root { font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #24262b; background: #f9f9fa; }
+:root[data-theme="dark"] { color: #edf0f3; background: #1b1c20; }
+body { margin: 0; }
+main { padding: 32px; max-width: 560px; }
+h1 { font-size: 24px; margin: 0 0 12px; }
+p { line-height: 1.6; opacity: .75; }
+output { display: block; margin: 32px 0; font-size: 64px; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: white; background: #526e4c; border: 0; border-radius: 8px; padding: 10px 20px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: wait; }
+[role="alert"] { color: #c34242; }

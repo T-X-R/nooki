@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "id": "example.isolated-counter",
+  "name": "Private counter",
+  "description": "A small independently stoppable page with private persistent state.",
+  "locales": { "zh": { "name": "私有计数器", "description": "可独立停止并保留数据的页面示例。" }, "en": { "name": "Private counter" } },
+  "version": "1.0.0",
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.20.0",
+  "permissions": ["storage"],
+  "requiredServices": ["environment", "storage"],
+  "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css" } } },
+  "assets": {}
+}

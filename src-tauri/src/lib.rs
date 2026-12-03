@@ -1,4 +1,10 @@
 pub mod task_goals;
+pub(crate) mod task_revisions;
+pub(crate) mod task_delegation;
+pub(crate) mod capability_board;
+mod capability_board_access;
+pub mod capability_host;
+pub mod app_profile;
 mod app_update;
 mod desktop_pet;
 pub mod task_worker;
@@ -6,11 +12,33 @@ pub mod codex_conversations;
 mod codex_background;
 pub mod conversation_documents;
 pub mod conversation_host;
+pub mod capability_conversations;
+pub mod capability_schedules;
+pub mod conversation_handoffs;
+pub mod conversation_handoff_selection;
+pub mod conversation_handoff_host;
 pub mod conversation_instructions;
 pub mod conversation_skills;
 pub mod source_snapshots;
 pub mod document_grants;
+pub mod document_selection;
+pub mod task_selection;
+pub mod capability_delegation;
+pub(crate) mod task_attachments;
 pub mod capability_runtime;
+pub mod artifact_store;
+pub mod activity_store;
+mod artifact_access;
+mod passive_assets;
+pub mod capability_authority;
+pub mod capability_agent_runs;
+pub mod capability_agent_review;
+pub(crate) mod capability_codex;
+pub(crate) mod capability_agent_execution;
+mod capability_agent_host;
+mod capability_agent_interactions;
+mod capability_agent_results;
+mod capability_agent_component;
 pub mod codex_session_source;
 pub mod agent_tools;
 pub mod document_library;
@@ -20,8 +48,11 @@ pub mod native_agent_sessions;
 pub mod native_background;
 pub mod user_data;
 pub mod package_installer;
+pub mod package_v2;
+pub mod isolated_runtime;
 pub mod task_execution;
 pub mod developer_integration;
+mod developer_trial;
 pub mod skill_pool;
 pub mod capability_bridge;
 pub mod capability_mcp;
@@ -166,19 +197,23 @@ fn list_capabilities(
 
 #[tauri::command]
 fn set_capability_enabled(
+  app: tauri::AppHandle,
   id: String,
   enabled: bool,
   state: tauri::State<'_, PlatformState>,
 ) -> Result<(), String> {
-  state.set_capability_enabled(&id, enabled)
+  state.set_capability_enabled(&id, enabled)?;
+  isolated_runtime::stop_package(&app,&id)
 }
 
 #[tauri::command]
 fn uninstall_capability(
+  app: tauri::AppHandle,
   id: String,
   state: tauri::State<'_, PlatformState>,
 ) -> Result<(), String> {
-  state.uninstall_capability(&id)
+  state.uninstall_capability(&id)?;
+  isolated_runtime::stop_package(&app,&id)
 }
 
 #[tauri::command]
@@ -284,6 +319,66 @@ fn conversation_publish(document: DocumentPublication, state: tauri::State<'_, P
 #[tauri::command]
 fn library_grant_documents(capability_id: String, ids: Vec<String>, id: String, state: tauri::State<'_, PlatformState>) -> Result<document_grants::DocumentGrant, String> {
   state.grant_documents(&capability_id, ids, &id)
+}
+#[tauri::command]
+fn library_selection_begin(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, document_selection::SelectionError> {
+  document_selection::begin(&state, webview.label(), request)
+}
+#[tauri::command]
+fn library_selection_commit(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<document_grants::DocumentGrant, document_selection::SelectionError> {
+  document_selection::commit(&state, webview.label(), request)
+}
+#[tauri::command]
+fn library_selection_cancel(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<(), document_selection::SelectionError> {
+  document_selection::cancel(&state, webview.label(), request)
+}
+#[tauri::command]
+fn library_document_access(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<Vec<document_grants::DocumentAccess>, document_selection::SelectionError> {
+  document_selection::accesses(&state, webview.label(), request)
+}
+#[tauri::command]
+fn library_revoke_document_access(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<(), document_selection::SelectionError> {
+  document_selection::revoke(&state, webview.label(), request)
+}
+#[tauri::command]
+async fn capability_delegation_begin(webview:tauri::Webview,request:serde_json::Value,state:tauri::State<'_,PlatformState>)->Result<serde_json::Value,capability_host::HostError> {
+  let result=capability_delegation::begin(&state,webview.label(),request).map_err(|e|capability_host::HostError::from_native(&e,false))?;
+  if result["status"]=="committed" {task_worker::request(state.data_dir(),serde_json::json!({"op":"read"})).await.map_err(|e|capability_host::HostError::from_native(&e,true))?;}
+  Ok(result)
+}
+#[tauri::command]
+fn capability_delegation_inspect(webview:tauri::Webview,request:serde_json::Value,state:tauri::State<'_,PlatformState>)->Result<serde_json::Value,capability_host::HostError> {
+  capability_delegation::inspect(&state,webview.label(),request).map_err(|e|capability_host::HostError::from_native(&e,false))
+}
+#[tauri::command]
+async fn capability_delegation_commit(webview:tauri::Webview,request:serde_json::Value,state:tauri::State<'_,PlatformState>)->Result<serde_json::Value,capability_host::HostError> {
+  let receipt=capability_delegation::commit(&state,webview.label(),request).map_err(|e|capability_host::HostError::from_native(&e,true))?;
+  task_worker::request(state.data_dir(),serde_json::json!({"op":"read"})).await.map_err(|e|capability_host::HostError::from_native(&e,true))?;
+  Ok(receipt)
+}
+#[tauri::command]
+fn capability_delegation_cancel(webview:tauri::Webview,request:serde_json::Value,state:tauri::State<'_,PlatformState>)->Result<(),capability_host::HostError> {
+  capability_delegation::cancel(&state,webview.label(),request).map_err(|e|capability_host::HostError::from_native(&e,false))
+}
+#[tauri::command]
+fn board_selection_begin(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, capability_host::HostError> {
+  task_selection::begin(&state, webview.label(), request).map_err(|e| capability_host::HostError::from_native(&e, false))
+}
+#[tauri::command]
+fn board_selection_commit(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, capability_host::HostError> {
+  task_selection::commit(&state, webview.label(), request).map_err(|e| capability_host::HostError::from_native(&e, true))
+}
+#[tauri::command]
+fn board_selection_cancel(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<(), capability_host::HostError> {
+  task_selection::cancel(&state, webview.label(), request).map_err(|e| capability_host::HostError::from_native(&e, false))
+}
+#[tauri::command]
+fn board_task_access(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, capability_host::HostError> {
+  task_selection::accesses(&state, webview.label(), request).map_err(|e| capability_host::HostError::from_native(&e, false))
+}
+#[tauri::command]
+fn board_revoke_task_access(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<(), capability_host::HostError> {
+  task_selection::revoke(&state, webview.label(), request).map_err(|e| capability_host::HostError::from_native(&e, true))
 }
 #[tauri::command]
 fn capability_document_grants(capability_id: String, state: tauri::State<'_, PlatformState>) -> Result<Vec<document_grants::DocumentGrant>, String> {
@@ -452,8 +547,8 @@ fn tasks_read(state: tauri::State<'_, PlatformState>) -> Result<Vec<serde_json::
 }
 
 #[tauri::command]
-fn tasks_write(records: Vec<serde_json::Value>, state: tauri::State<'_, PlatformState>) -> Result<(), String> {
-  state.write_tasks(&records)
+fn tasks_write(agents: tauri::State<'_, capability_agent_host::AgentHost>, records: Vec<serde_json::Value>, admission: Option<isolated_runtime::jobs::Admission>, state: tauri::State<'_, PlatformState>, runtimes: tauri::State<'_, isolated_runtime::Runtimes>) -> Result<(), String> {
+  if let Some(admission)=admission {if admission.label=="schedule-host" {return capability_schedules::write(&state,&agents,&admission.request_id,&records);}if admission.label=="conversation-host" {return capability_conversations::write(&state,&admission.request_id,&records);}isolated_runtime::jobs::write(&state,&runtimes,&admission,&records)} else {state.write_tasks(&records)}
 }
 
 #[tauri::command]
@@ -468,7 +563,32 @@ async fn task_board_choose_directory(window: tauri::WebviewWindow) -> Result<Opt
 
 #[tauri::command]
 async fn task_board_command(request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, String> {
-  task_worker::request(state.data_dir(), request).await
+  task_worker::renderer_request(state.data_dir(), request).await
+}
+
+#[tauri::command]
+async fn capability_board_create(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, capability_host::HostError> {
+  capability_host::board_create(&state, webview.label(), request).await
+}
+
+#[tauri::command]
+fn capability_board_begin(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<String, capability_host::HostError> {
+  capability_host::board_begin(&state, webview.label(), request)
+}
+
+#[tauri::command]
+fn capability_board_release(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<(), capability_host::HostError> {
+  capability_host::board_release(&state, webview.label(), request)
+}
+
+#[tauri::command]
+fn capability_board_attachment_begin(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<String, capability_host::HostError> {
+  capability_host::board_attachment_begin(&state, webview.label(), request)
+}
+
+#[tauri::command]
+async fn capability_board_attach(webview: tauri::Webview, request: serde_json::Value, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, capability_host::HostError> {
+  capability_host::board_attach(&state, webview.label(), request).await
 }
 
 #[tauri::command]
@@ -482,8 +602,19 @@ async fn task_board_write(board: serde_json::Value, state: tauri::State<'_, Plat
 }
 
 #[tauri::command]
-fn task_cancel_invocation(id: String, executions: tauri::State<'_, task_execution::TaskExecutions>) -> Result<(), String> {
-  executions.cancel(&id)
+fn task_prepare_retry(webview:tauri::Webview,id:String,state:tauri::State<'_,PlatformState>)->Result<(),String> {
+  if webview.label()!="main" {return Err("PERMISSION_DENIED: Job retry requires the Host".into());}
+  if capability_agent_runs::cancel_parent(state.data_dir(),&id)? {
+    return Err("Agent cancellation is pending confirmation; observe the existing run before retrying".into());
+  } Ok(())
+}
+
+#[tauri::command]
+fn task_cancel_invocation(webview:tauri::Webview,id:String,state:tauri::State<'_,PlatformState>,executions:tauri::State<'_,task_execution::TaskExecutions>)->Result<serde_json::Value,String> {
+  if webview.label()!="main" {return Err("PERMISSION_DENIED: Job cancellation requires the Host".into());}
+  let pending=capability_agent_runs::cancel_parent(state.data_dir(),&id)?;
+  executions.cancel(&id)?;
+  Ok(serde_json::json!({"pending":pending}))
 }
 
 #[tauri::command]
@@ -497,13 +628,40 @@ fn capability_broker_respond(id: String, response: serde_json::Value, bridge: ta
 }
 
 #[tauri::command]
-fn capability_package_inspect(bytes: Vec<u8>) -> Result<package_installer::PackagePayload, String> {
-  package_installer::inspect_archive(&bytes)
+fn capability_package_inspect(view: tauri::Webview, bytes: Vec<u8>, source_label: String, state: tauri::State<'_, PlatformState>) -> Result<serde_json::Value, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  let mut result = match package_v2::format(&bytes)? {
+    2=>{
+      let mut inspection=serde_json::to_value(package_v2::inspect(&bytes)?).map_err(|e|e.to_string())?;
+      let availability=isolated_runtime::availability();
+      inspection["activationAvailable"]=serde_json::json!(availability.is_ok());
+      inspection["activationReason"]=serde_json::json!(availability.err().unwrap_or_default());
+      Ok(inspection)
+    },
+    _=>serde_json::to_value(package_installer::inspect_archive(&bytes)?).map_err(|e|e.to_string()),
+  }?;
+  result["sourceReview"] = serde_json::to_value(state.package_source_review(&bytes, &source_label)?).map_err(|e| e.to_string())?;
+  Ok(result)
 }
 
 #[tauri::command]
-fn capability_package_install(bytes: Vec<u8>, expected_version: Option<String>, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
-  state.activate_package(package_installer::inspect_archive(&bytes)?, expected_version, false)
+fn capability_package_authorize(view: tauri::Webview, bytes: Vec<u8>, consent: capability_runtime::PackageInstallConsent, state: tauri::State<'_, PlatformState>) -> Result<(), String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  state.validate_package_consent(&bytes, &consent)
+}
+
+#[tauri::command]
+async fn capability_package_install(view: tauri::Webview, app: tauri::AppHandle, bytes: Vec<u8>, expected_version: Option<String>, consent: capability_runtime::PackageInstallConsent, legacy_values: Option<std::collections::BTreeMap<String, serde_json::Value>>) -> Result<InstalledCapability, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  let state = app.state::<PlatformState>();
+  let installed = if package_v2::format(&bytes)? == 2 {
+    isolated_runtime::availability()?;
+    let prepared = state.prepare_archive_update_with_legacy(bytes, expected_version, consent, legacy_values)?;
+    isolated_runtime::migration::run(&app, &prepared).await?;
+    state.finish_archive_update(&prepared)?
+  } else { state.install_reviewed_package(&bytes, expected_version, &consent)? };
+  isolated_runtime::stop_package(&app, &installed.manifest.id).map_err(|error| format!("OUTCOME_UNKNOWN: installation changed; runtime cleanup: {error}"))?;
+  Ok(installed)
 }
 
 #[tauri::command]
@@ -517,8 +675,24 @@ fn capability_package_rollback(id: String, expected_version: String, state: taur
   state.activate_package(package, Some(expected_version), true)
 }
 
+#[tauri::command]
+fn capability_archive_rollback_review(view: tauri::Webview, id: String, state: tauri::State<'_, PlatformState>) -> Result<capability_runtime::update::RollbackReview, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  state.inspect_archive_rollback(&id)
+}
+#[tauri::command]
+fn capability_archive_rollback(view: tauri::Webview, app: tauri::AppHandle, id: String, review: String, state: tauri::State<'_, PlatformState>) -> Result<InstalledCapability, String> {
+  if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
+  let installed = state.rollback_archive(&id, &review)?;
+  isolated_runtime::stop_package(&app, &id).map_err(|error| format!("OUTCOME_UNKNOWN: rollback activated; runtime cleanup: {error}"))?;
+  Ok(installed)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+  let mut context = tauri::generate_context!();
+  app_profile::configure(context.config_mut(), |key| std::env::var_os(key))
+    .expect("invalid desktop test profile");
   tauri::Builder::default()
     .setup(|app| {
       app_update::setup(app)?;
@@ -547,11 +721,55 @@ pub fn run() {
       let platform_state = PlatformState::load(data_dir)
         .map_err(std::io::Error::other)?;
       app.manage(platform_state);
+      app.manage(isolated_runtime::Runtimes::default());
+      app.manage(capability_schedules::Clock::default());
+      let agent_owner=app.path().resource_dir().map_err(|e|e.to_string())
+        .and_then(|resources|capability_agent_component::settings(&resources,&codex_home()));
+      let agent_owner=match agent_owner {
+        Ok(settings)=>Some(capability_agent_execution::Executor::new(settings,std::sync::Arc::new(|_,_|{}))),
+        Err(_)=>{log::info!(target:"workbench::capability_agents","bundled Codex component unavailable");None},
+      };
+      app.manage(capability_agent_host::AgentHost{executor:agent_owner});
+      #[cfg(unix)] {
+        // Capture before the renderer can create new Jobs. Periodic recovery must not cancel
+        // children created during this application lifetime.
+        let recovery_ids=capability_agent_runs::unfinished(app.state::<PlatformState>().data_dir())
+          .map(|runs|runs.into_iter().map(|run|run.id).collect::<Vec<_>>());
+        let owner_app=app.handle().clone();
+        tauri::async_runtime::spawn(async move {
+          let Ok(recovery_ids)=recovery_ids else {
+            log::warn!(target:"workbench::capability_agents","Startup recovery inventory unavailable; retained runs require reconciliation");return;
+          };
+          loop {
+            let agents=owner_app.state::<capability_agent_host::AgentHost>();
+            let Some(executor)=&agents.executor else{break};
+            let state=owner_app.state::<PlatformState>();
+            match executor.recover(state.data_dir(),&recovery_ids).await {
+              Ok(false)=>break,
+              Ok(true)=>(),
+              Err(_)=>log::warn!(target:"workbench::capability_agents","Agent recovery pending; retained submissions are not resent"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+          }
+        });
+      }
       app.manage(task_execution::TaskExecutions::default());
       app.manage(developer_integration::DeveloperIntegration::from_environment().map_err(std::io::Error::other)?);
+      app.manage(developer_trial::DeveloperTrial::default());
       app.manage(skill_pool::SkillPool::from_environment(app.path().app_data_dir()?).map_err(std::io::Error::other)?);
       desktop_pet::initialize(app.handle(), app.path().app_data_dir()?).map_err(std::io::Error::other)?;
+      for window in &app.config().app.windows {
+        if !window.create && window.data_store_identifier.is_some() {
+          app_profile::create_window(app.handle(), window)?;
+        }
+      }
       Ok(())
+    })
+    .on_page_load(|view,payload| {
+      if view.label()=="main" && payload.event()==tauri::webview::PageLoadEvent::Started
+        && view.app_handle().try_state::<isolated_runtime::Runtimes>().is_some() {
+        let _=isolated_runtime::stop_all(view.app_handle());
+      }
     })
     .on_window_event(|window, event| {
       if window.label() == "main" {
@@ -562,11 +780,20 @@ pub fn run() {
         desktop_pet::collapse(window.app_handle());
       }
     })
-    .invoke_handler(tauri::generate_handler![
+    .invoke_handler(|invoke:tauri::ipc::Invoke<tauri::Wry>| {
+      if invoke.message.webview_ref().label().starts_with("capability-") {invoke.resolver.reject("PERMISSION_DENIED: use the isolated Host bridge");return true;}
+      let handler:fn(tauri::ipc::Invoke<tauri::Wry>)->bool=tauri::generate_handler![
+      isolated_runtime::page::capability_page_inspect, isolated_runtime::page::isolated_page_leave, isolated_runtime::page::isolated_navigation_finish,
+      artifact_access::library_artifact_accesses, artifact_access::library_artifact_revoke,
+      isolated_runtime::services::isolated_offer_details, isolated_runtime::services::isolated_offer_targets, isolated_runtime::services::isolated_offer_confirm, isolated_runtime::services::isolated_offer_dismiss, isolated_runtime::library::isolated_library_confirm, isolated_runtime::library::isolated_library_dismiss, isolated_runtime::library::isolated_document_take, isolated_runtime::isolated_page_visible,
+      isolated_runtime::continuing::isolated_services_state, isolated_runtime::continuing::isolated_service_stop, isolated_runtime::continuing::isolated_service_review,
+      isolated_runtime::execution::isolated_execution_open, isolated_runtime::execution::isolated_execution_checkpoint,
+      isolated_runtime::isolated_page_open, isolated_runtime::isolated_page_change, isolated_runtime::isolated_page_state, isolated_runtime::isolated_page_stop,
       app_update::app_update_check, app_update::app_update_install,
       desktop_pet::desktop_pet_preferences, desktop_pet::desktop_pet_set_enabled, desktop_pet::desktop_pet_appearance,
       desktop_pet::desktop_pet_ready, desktop_pet::desktop_pet_snapshot, desktop_pet::desktop_pet_expand, desktop_pet::desktop_pet_save_position,
       desktop_pet::desktop_pet_open_conversation, desktop_pet::desktop_pet_navigation, desktop_pet::desktop_pet_navigation_ack,
+      developer_trial::developer_trial_status, developer_trial::developer_trial_launch, developer_trial::developer_trial_enable_codex,
       developer_integration::developer_integration,
       developer_integration::developer_integration_install,
       developer_integration::developer_kit_export,
@@ -579,21 +806,41 @@ pub fn run() {
       skill_pool::skill_pool_delete,
       skill_pool::skill_pool_add_tool,
       skill_pool::skill_pool_remove_tool,
+      capability_agent_host::capability_agent_available, capability_agent_host::capability_agent_begin,
+      capability_agent_host::capability_agent_approve, capability_agent_host::capability_agent_dismiss,
+      capability_agent_host::capability_agent_start, capability_agent_host::capability_agent_get,
+      capability_agent_host::capability_agent_cancel,
+      capability_agent_host::capability_agent_questions, capability_agent_host::capability_agent_answer,
+      conversation_handoff_host::conversation_handoff_begin, conversation_handoff_host::conversation_handoff_cancel,
+      conversation_handoff_host::conversation_handoff_targets, conversation_handoff_host::conversation_handoff_commit,
+      conversation_handoff_host::conversation_handoff_drafts, conversation_handoff_host::conversation_handoff_read,
+      conversation_handoff_host::conversation_handoff_sources,
+      capability_schedules::capability_schedule_pending, capability_schedules::capability_schedule_list, capability_schedules::capability_schedule_control, capability_schedules::capability_schedule_failed,
+      capability_conversations::capability_conversation_pending, capability_conversations::capability_conversation_dispatch_failed, capability_conversations::capability_conversation_sources, capability_conversations::capability_conversation_result,
       conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
       library_capture_sources, library_read_snapshot,
       library_management::library_organization, library_management::library_change,
       library_management::library_history,
+      artifact_store::library_artifacts_list, artifact_store::library_artifact_export,
+      activity_store::activity_list, activity_store::activity_import, activity_store::activity_write,
       user_data::user_data_export, user_data::user_data_restore, user_data::user_data_restored_id, user_data::library_export_markdown, user_data::conversation_export_document,
       tasks_read,
       tasks_write,
+      isolated_runtime::jobs::isolated_jobs_pending, isolated_runtime::jobs::isolated_jobs_complete, isolated_runtime::jobs::isolated_jobs_admit,
       task_board_read, task_board_write, task_board_command, task_board_choose_directory,
-      task_cancel_invocation,
+      capability_board_create,
+      capability_board_begin, capability_board_release,
+      capability_board_attachment_begin, capability_board_attach,
+      task_cancel_invocation, task_prepare_retry,
       capability_broker_ready,
       capability_broker_respond,
       capability_package_inspect,
       capability_package_install,
+      capability_package_authorize,
       capability_package_read,
       capability_package_rollback,
+      capability_archive_rollback_review,
+      capability_archive_rollback,
       agent_tools,
       capability_agent,
       set_capability_agent,
@@ -607,14 +854,22 @@ pub fn run() {
       capability_codex_sessions_read_daily_files,
       capability_documents_publish,
       library_grant_documents,
+      capability_delegation_begin, capability_delegation_inspect, capability_delegation_commit, capability_delegation_cancel,
+      board_selection_begin, board_selection_commit, board_selection_cancel,
+      board_task_access, board_revoke_task_access,
+      library_selection_begin,
+      library_selection_commit,
+      library_selection_cancel,
+      library_document_access,
+      library_revoke_document_access,
       capability_document_grants,
       capability_read_selected_document,
       library_read_source,
       library_search_content,
       library_list_documents,
       library_read_document,
-    ])
-    .build(tauri::generate_context!())
+    ]; handler(invoke) })
+    .build(context)
     .expect("error while building tauri application")
     .run(|app, event| {
       #[cfg(target_os = "macos")]

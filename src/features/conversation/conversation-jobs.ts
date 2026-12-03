@@ -14,7 +14,8 @@ export const respond: TaskJob = {
     const input = value as ConversationInput
     return step('codex-turn', async (): Promise<ConversationResult> => {
       signal.throwIfAborted()
-      return invoke('conversation_reconnect', { threadId: input.threadId, requestId: executionId.split(':')[0], executionId })
+      const result = await invoke<ConversationResult>('conversation_reconnect', { threadId: input.threadId, requestId: executionId.split(':')[0], executionId })
+      return input.capabilityTurnId ? invoke('capability_conversation_result', { threadId: result.threadId, turnId: result.turnId }) : result
     })
   },
   async run(value, { step, executionId, signal }) {
@@ -22,7 +23,14 @@ export const respond: TaskJob = {
     if (!input.threadId || !input.message.trim() || !Array.isArray(input.documentIds) || input.documentIds.length > 50) throw new Error('Invalid conversation input')
     if (attachmentDocumentIds(input.folders ?? []).some(id => !input.documentIds.includes(id))) throw new Error('Folder sources are incomplete')
     validateAttachments(input.uploads ?? [], input.documentIds.length)
+    if (input.handoffId !== undefined && (!/^[a-f0-9]{64}$/.test(input.handoffId) || input.boardTask)) throw new Error('Invalid conversation handoff input')
     const documents = await step('sources', async (): Promise<SelectedDocument[]> => {
+      if (input.capabilityTurnId !== undefined) return invoke('capability_conversation_sources', { id: input.capabilityTurnId })
+      if (input.handoffId !== undefined) {
+        signal.throwIfAborted()
+        if (!window.__TAURI_INTERNALS__) throw new Error('Conversation handoff requires desktop Nooki')
+        return invoke('conversation_handoff_sources', { request: { draftId: input.handoffId, snapshotId: input.snapshotId, documentIds: input.documentIds } })
+      }
       if (window.__TAURI_INTERNALS__) return invoke('library_capture_sources', { id: input.snapshotId, ids: input.documentIds })
       const key = `workbench-source-snapshot:${input.snapshotId}`
       const saved = localStorage.getItem(key)
@@ -30,13 +38,15 @@ export const respond: TaskJob = {
       const sources = await Promise.all(input.documentIds.map(async (id) => { const doc = await readLibraryDocument(id); return { reference: { kind: 'library-document' as const, documentId: id, title: doc.title, snapshotId: input.snapshotId, revision: doc.updatedAt }, documentDate: doc.documentDate, content: doc.content } }))
       localStorage.setItem(key, JSON.stringify(sources)); return sources
     })
+    validateAttachments(input.uploads ?? [], documents.length)
     // Board sessions cannot read files with tools, so their captured source text travels inline.
     const context = libraryContext(documents, !input.boardTask) + folderAttachmentContext(input.folders ?? [])
     if (new TextEncoder().encode(context + input.message).length > 100_000) throw new Error('引用资料过长，请减少资料后重新发送 / Message and references exceed 100 KB')
     return step('codex-turn', async (): Promise<ConversationResult> => {
       signal.throwIfAborted()
       if (!window.__TAURI_INTERNALS__) throw new Error('请在桌面 App 中连接 agent / Desktop Nooki and an installed agent are required')
-      return invoke('conversation_run', { request: { threadId: input.threadId, message: input.message, context, snapshotId: input.snapshotId, uploads: input.uploads ?? [], skills: input.skills ?? [], taskBoard: !!input.boardTask, requestId: executionId.split(':')[0], executionId } })
+      const result = await invoke<ConversationResult>('conversation_run', { request: { threadId: input.threadId, message: input.message, context, snapshotId: input.snapshotId, uploads: input.uploads ?? [], skills: input.skills ?? [], taskBoard: !!input.boardTask, requestId: executionId.split(':')[0], executionId } })
+      return input.capabilityTurnId ? invoke('capability_conversation_result', { threadId: result.threadId, turnId: result.turnId }) : result
     })
   },
 }
@@ -74,7 +84,7 @@ export const saveAnswer: TaskJob = {
     const reference = published ?? publicationReference(CONVERSATION_OWNER, publication)
     if (input.destination) await step('placement', async () => { await changeLibrary({ kind: 'move-documents', ids: [reference.documentId], folderId }) })
     if (input.threadId) await step('origin', async () => { await changeLibrary({ kind: 'origin', id: reference.documentId, origin: { threadId: input.threadId!, messageId: input.sourceMessageId ?? input.messageId } }) })
-    await step('activity', async () => { signal.throwIfAborted(); activityStore.write(CONVERSATION_OWNER, { type: 'conversation.saved', title: input.title, key: reference.documentId, target: reference }, executionId.split(':')[0]) })
+    await step('activity', async () => { signal.throwIfAborted(); await activityStore.write(CONVERSATION_OWNER, { type: 'conversation.saved', title: input.title, key: reference.documentId, target: reference }, executionId.split(':')[0]) })
     return reference
   },
 }

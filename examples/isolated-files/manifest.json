@@ -1,0 +1,8 @@
+{
+  "formatVersion": 2, "id": "example.isolated-files", "name": "Sound files", "version": "1.0.0",
+  "description": "Generate and retain an original WAV in the Host Library.",
+  "locales": { "zh": { "name": "声音文件", "description": "生成原创音调，保存到资料库并导出。" } },
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.26.0",
+  "permissions": ["storage", "artifacts.publish"], "requiredServices": ["environment", "storage", "artifacts"], "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css" } } }, "assets": {}
+}

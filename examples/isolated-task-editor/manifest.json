@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "id": "example.task-editor",
+  "name": "Task notes",
+  "description": "Create task drafts and edit your own or explicitly selected task notes.",
+  "locales": { "zh": { "name": "任务便签", "description": "创建任务草稿，查看与编辑本包创建或你授权的任务。" }, "en": { "name": "Task notes" } },
+  "version": "1.0.0",
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.36.0",
+  "permissions": ["storage", "board.create", "board.read", "board.update"],
+  "requiredServices": ["environment", "storage", "board"],
+  "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css" } } },
+  "assets": {}
+}

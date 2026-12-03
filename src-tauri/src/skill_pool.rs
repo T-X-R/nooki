@@ -642,7 +642,7 @@ impl SkillPool {
     if let Some(media) = media_type(&extension) {
       if size_bytes <= IMAGE_LIMIT {
         file.kind = "image".into();
-        file.content = format!("data:{media};base64,{}", base64(&fs::read(&target).map_err(|e| e.to_string())?));
+        file.content = format!("data:{media};base64,{}", crate::passive_assets::base64(&fs::read(&target).map_err(|e| e.to_string())?));
       }
       return Ok(file);
     }
@@ -655,17 +655,6 @@ impl SkillPool {
 }
 
 /// Data URLs keep image previews inside the interface without exposing the filesystem to it.
-fn base64(bytes: &[u8]) -> String {
-  const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
-  for chunk in bytes.chunks(3) {
-    let block = chunk.iter().enumerate().fold(0u32, |value, (index, byte)| value | (u32::from(*byte) << (16 - index * 8)));
-    for index in 0..4 {
-      if index <= chunk.len() { encoded.push(ALPHABET[(block >> (18 - index * 6) & 0x3f) as usize] as char); } else { encoded.push('='); }
-    }
-  }
-  encoded
-}
 
 fn media_type(extension: &str) -> Option<&'static str> {
   Some(match extension {

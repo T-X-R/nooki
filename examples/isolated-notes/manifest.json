@@ -1,0 +1,40 @@
+{
+  "formatVersion": 2,
+  "id": "example.isolated-notes",
+  "name": "Library notes",
+  "description": "Select a Library document, edit a copy and publish your notes.",
+  "locales": {
+    "zh": {
+      "name": "资料笔记",
+      "description": "选择资料、编辑副本并保存到资料库。"
+    },
+    "en": {
+      "name": "Library notes"
+    }
+  },
+  "version": "1.1.0",
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.34.0",
+  "permissions": [
+    "documents.read-selected",
+    "documents.publish",
+    "activity.read"
+  ],
+  "requiredServices": [
+    "environment",
+    "library",
+    "documents",
+    "activity"
+  ],
+  "optionalServices": [],
+  "entries": {
+    "pages": {
+      "main": {
+        "entry": "main.js",
+        "styles": "style.css"
+      }
+    }
+  },
+  "assets": {}
+}

@@ -1,12 +1,17 @@
 [package]
 name = "app"
-version = "0.3.2"
+version = "0.44.4"
 description = "Nooki, a local-first space for ideas, documents, and capabilities"
 authors = ["you"]
 license = ""
 repository = "https://github.com/T-X-R/nooki"
 edition = "2021"
 rust-version = "1.90"
+
+[features]
+# Compatibility feature names for retained disposable probes.
+runtime-probe-embedded = ["tauri/unstable"]
+runtime-probe-receive = ["runtime-probe-embedded"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -19,24 +24,37 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 chrono = "0.4.45"
+chrono-tz = "=0.10.4"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 libc = "0.2"
-tauri = { version = "2.12.5", features = ["macos-private-api"] }
+tauri = { version = "2.12.5", features = ["macos-private-api", "unstable"] }
 tauri-plugin-log = "2"
 toml = "0.9.12"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 rfd = "0.17.2"
 semver = "1"
 sha2 = "0.10"
+getrandom = "=0.3.4"
 tokio = { version = "1", features = ["process", "time", "macros", "io-util", "sync", "net"] }
 tokio-util = "0.7"
 futures-util = { version = "0.3", features = ["sink"] }
 tokio-tungstenite = { version = "=0.28.0", default-features = false, features = ["handshake"] }
+jsonschema = { version = "=0.63.2", default-features = false }
 
 [dev-dependencies]
 png = "0.17.16"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-plugin-updater = "2.14.1"
+
+# Pinned native WebKit boundary dependencies, also reused by the disposable probe.
+objc2 = "=0.6.4"
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "WKPreferences", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKURLSchemeHandler", "WKURLSchemeTask", "WKWebView", "WKUserContentController"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSDictionary", "NSURL", "NSURLRequest", "NSURLResponse", "NSStream"] }
+percent-encoding = "=2.3.2"
+
+# Capability component admission hashes a large native executable; keep debug UI/tests responsive.
+[profile.dev.package.sha2]
+opt-level = 3

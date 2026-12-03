@@ -1,5 +1,6 @@
 import { build } from 'vite'
 import react from '@vitejs/plugin-react'
+import { packFormat2 } from './package-format2.mjs'
 import { mkdtemp, readFile, writeFile, mkdir, copyFile, rm, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -10,6 +11,8 @@ if (!process.argv[2]) throw new Error('Usage: npm run capability:pack -- <capabi
 const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'))
 if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(manifest.id) || !/^\d+\.\d+\.\d+$/.test(manifest.version)) throw new Error('Invalid package identity or version')
 const output = resolve(process.argv[3] ?? 'dist/capabilities')
+if (manifest.formatVersion === 2) { await packFormat2(directory, output, manifest); process.exit(0) }
+if (manifest.formatVersion !== undefined && manifest.formatVersion !== 1) throw new Error('Unsupported archive format')
 const temporary = await mkdtemp(join(tmpdir(), 'workbench-package-'))
 try {
   const entry = join(temporary, 'index.ts')

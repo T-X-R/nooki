@@ -1,0 +1,7 @@
+{
+  "formatVersion": 2, "id": "example.runtime-fixture", "name": "Runtime test fixture", "version": "1.0.0",
+  "description": "Synthetic isolation checks and a deliberately unresponsive page. Use only in a test profile.",
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.20.0",
+  "permissions": ["storage"], "requiredServices": ["storage"], "optionalServices": [],
+  "entries": { "pages": { "main": { "entry": "main.js" }, "loop": { "entry": "loop.js" } } }, "assets": {}
+}

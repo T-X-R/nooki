@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><link rel="stylesheet" href="/examples/isolated-chat/style.css"></head><body><div id="root"></div><div id="review"></div><script type="module">
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { createIsolatedHost } from '/packages/capability-contract/src/isolated-host.mjs'
+import { mount } from '/examples/isolated-chat/main.js'
+import { ConversationContinueDialog } from '/src/features/conversation/ConversationContinueDialog.tsx'
+import { conversationReview } from '/src/platform/conversation-review.ts'
+import '/src/app/global.css'
+createRoot(document.getElementById('review')).render(React.createElement(ConversationContinueDialog, { language: 'en' }))
+window.chatModules = { mount, conversationReview, createIsolatedHost }
+</script></body></html>

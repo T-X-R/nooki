@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "checkpoint-demo-legacy",
+      "manifest": "examples/checkpoint-demo/legacy/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "meeting-notes",
+      "manifest": "examples/meeting-notes/manifest.json",
+      "packageVersion": "1.3.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-counter",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-notes",
+      "manifest": "examples/isolated-notes/manifest.json",
+      "packageVersion": "1.1.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-work",
+      "manifest": "examples/isolated-work/manifest.json",
+      "packageVersion": "1.0.2",
+      "accept": true
+    },
+    {
+      "name": "isolated-chat",
+      "manifest": "examples/isolated-chat/manifest.json",
+      "packageVersion": "1.1.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-job-notes",
+      "manifest": "examples/isolated-job-notes/manifest.json",
+      "packageVersion": "1.1.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-task-editor",
+      "manifest": "examples/isolated-task-editor/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-music",
+      "manifest": "examples/isolated-music/manifest.json",
+      "packageVersion": "1.1.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-game",
+      "manifest": "examples/isolated-game/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-presentation",
+      "manifest": "examples/isolated-presentation/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-files",
+      "manifest": "examples/isolated-files/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-file-reader",
+      "manifest": "examples/isolated-file-reader/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-report",
+      "manifest": "examples/isolated-report/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-editor",
+      "manifest": "examples/isolated-editor/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-text",
+      "manifest": "examples/isolated-text/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "isolated-weekly-report",
+      "manifest": "examples/isolated-weekly-report/manifest.json",
+      "packageVersion": "1.0.0",
+      "accept": true
+    },
+    {
+      "name": "checkpoint-demo",
+      "manifest": "examples/checkpoint-demo/manifest.json",
+      "packageVersion": "2.0.0",
+      "accept": true
+    },
+    {
+      "name": "future-host-api",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "hostApi": "2.0.0"
+      },
+      "accept": false
+    },
+    {
+      "name": "unknown-required-service",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "requiredServices": [
+          "future.service"
+        ]
+      },
+      "accept": false
+    },
+    {
+      "name": "unknown-permission",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "permissions": [
+          "filesystem.all"
+        ]
+      },
+      "accept": false
+    },
+    {
+      "name": "format-before-minimum",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "minPlatformVersion": "0.18.0"
+      },
+      "accept": false
+    },
+    {
+      "name": "jobs-before-minimum",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "minPlatformVersion": "0.36.0",
+        "requiredServices": [
+          "jobs"
+        ]
+      },
+      "accept": false
+    },
+    {
+      "name": "invalid-data-version",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "dataVersion": 0
+      },
+      "accept": false
+    },
+    {
+      "name": "reserved-identity",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "id": "workbench.foreign"
+      },
+      "accept": false
+    },
+    {
+      "name": "unknown-format",
+      "manifest": "examples/isolated-counter/manifest.json",
+      "packageVersion": "1.0.0",
+      "override": {
+        "formatVersion": 3
+      },
+      "accept": false
+    },
+    {
+      "name": "legacy-migration-before-minimum",
+      "manifest": "examples/checkpoint-demo/manifest.json",
+      "packageVersion": "2.0.0",
+      "override": {
+        "minPlatformVersion": "0.42.0"
+      },
+      "accept": false
+    }
+  ]
+}

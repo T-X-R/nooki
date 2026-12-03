@@ -14,6 +14,8 @@ pub struct PackagePayload {
 }
 
 pub fn inspect_archive(bytes: &[u8]) -> Result<PackagePayload, String> {
+  let _inspection=crate::package_v2::INSPECTION.lock().map_err(|_|"RESOURCE_UNAVAILABLE: archive inspector unavailable")?;
+  if crate::package_v2::format(bytes)? != 1 {return Err("UNSUPPORTED_SERVICE: format 2 requires the isolated runtime; legacy activation is forbidden".into());}
   if bytes.len() > MAX_ARCHIVE_BYTES { return Err("能力包不能超过 12 MB".into()); }
   let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| "能力包不是有效的 ZIP")?;
   if !(2..=3).contains(&archive.len()) { return Err("能力包只能包含 manifest.json、entry.js 和可选的 style.css".into()); }

@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><link rel="stylesheet" href="/examples/isolated-job-notes/style.css"></head><body><div id="root"></div><script type="module">
+import { mount } from '/examples/isolated-job-notes/main.js'
+import { run } from '/examples/isolated-job-notes/collect.js'
+import { run as assemble } from '/examples/isolated-job-notes/assemble.js'
+import { createTaskRunner } from '/src/platform/task-runner.ts'
+window.jobModules = { mount, run, assemble, createTaskRunner }
+</script></body></html>

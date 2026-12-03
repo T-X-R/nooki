@@ -1,0 +1,159 @@
+{
+  "formatVersion": 2,
+  "id": "example.isolated-music",
+  "name": "Local music",
+  "locales": {
+    "zh": {
+      "name": "\u672c\u5730\u97f3\u4e50",
+      "description": "\u9009\u62e9\u672c\u5730\u97f3\u9891\uff0c\u5373\u65f6\u6682\u505c\u6216\u7eed\u64ad\uff0c\u79bb\u5f00\u9875\u9762\u540e\u7ee7\u7eed\u64ad\u653e\u3002"
+    }
+  },
+  "description": "Select local audio, pause or resume immediately, and keep listening beyond the page.",
+  "version": "1.1.0",
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.31.0",
+  "permissions": [
+    "storage",
+    "services.run",
+    "media.play-local"
+  ],
+  "requiredServices": [
+    "environment",
+    "storage",
+    "services",
+    "media"
+  ],
+  "optionalServices": [],
+  "entries": {
+    "pages": {
+      "main": {
+        "entry": "main.js",
+        "styles": "style.css"
+      }
+    },
+    "services": {
+      "playback": {
+        "entry": "playback.js",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "volume": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "handle": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "volume",
+            "handle"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "title",
+            "position",
+            "duration",
+            "playing"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "position": {
+              "type": "number"
+            },
+            "duration": {
+              "type": "number"
+            },
+            "playing": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "controlSchema": {
+          "type": "object",
+          "required": [
+            "playing"
+          ],
+          "properties": {
+            "playing": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "commands": {
+      "play": {
+        "entry": "play.js",
+        "execution": "immediate",
+        "title": "Play or resume local audio",
+        "description": "Play the file selected in the music page, or resume the current service.",
+        "effect": "external",
+        "confirmation": "when-needed",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "volume": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object"
+        }
+      },
+      "stop": {
+        "entry": "stop.js",
+        "execution": "immediate",
+        "title": "Stop playback",
+        "description": "Stop the music service without creating a Job.",
+        "effect": "write",
+        "confirmation": "never",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "stopped"
+          ]
+        }
+      },
+      "pause": {
+        "entry": "pause.js",
+        "execution": "immediate",
+        "title": "Pause playback",
+        "description": "Pause the current local audio immediately, without AI or a Job.",
+        "effect": "write",
+        "confirmation": "never",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "paused"
+          ]
+        }
+      }
+    }
+  },
+  "assets": {}
+}

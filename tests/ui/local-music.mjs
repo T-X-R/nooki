@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const browser = await chromium.launch({ headless: true, channel: 'chrome' })
+try {
+  const page = await browser.newPage(), errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(`${process.env.UI_BASE_URL || 'http://127.0.0.1:5173'}/tests/ui/fixtures/local-music.html`)
+  await page.getByRole('button', { name: 'Choose audio file' }).click()
+  await page.getByText('No file selected', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Play', exact: true }).isDisabled(), true)
+  await page.evaluate(() => { window.qa.selection = 'selected' })
+  await page.getByRole('button', { name: 'Choose audio file' }).click()
+  await page.getByText('My local track.wav', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => window.qa.starts.length), 0)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Playing' }).waitFor()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Paused' }).waitFor()
+  await page.getByRole('button', { name: 'Resume', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Playing' }).waitFor()
+  assert.equal(await page.evaluate(() => window.qa.starts.length), 1)
+  assert.deepEqual(await page.evaluate(() => window.qa.controls.map(call => call.input)), [{ playing: false }, { playing: true }])
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Stopped' }).waitFor()
+  assert.equal(await page.evaluate(() => window.qa.stopped), 1)
+  assert.deepEqual(errors, [])
+  console.log('Local music page passed: picker dismissal, explicit play, acknowledged pause/resume without duplicate start, and stop (synthetic Host).')
+} finally { await browser.close() }

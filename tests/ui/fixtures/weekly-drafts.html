@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><link rel="stylesheet" href="/examples/isolated-weekly-report/style.css"></head><body><div id="root"></div><div id="review"></div><script type="module">
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { mount } from '/examples/isolated-weekly-report/main.js'
+import { run } from '/examples/isolated-weekly-report/draft.js'
+import { createTaskRunner } from '/src/platform/task-runner.ts'
+import { ScheduleDialog } from '/src/features/tasks/ScheduleDialog.tsx'
+import { scheduleReview } from '/src/platform/schedule-review.ts'
+import '/src/app/global.css'
+createRoot(document.getElementById('review')).render(React.createElement(ScheduleDialog, { language: 'en' }))
+window.weeklyModules = { mount, run, createTaskRunner, scheduleReview }
+</script></body></html>

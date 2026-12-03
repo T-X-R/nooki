@@ -1,4 +1,5 @@
 import Ajv, { type ErrorObject } from 'ajv'
+import Ajv2020 from 'ajv/dist/2020.js'
 import type {
   CapabilityCommand,
   CapabilityCommandConfirmation,
@@ -24,6 +25,7 @@ export type BrokerCommandSummary = Readonly<{
   effect: CapabilityCommandEffect
   confirmation: CapabilityCommandConfirmation
   acceptsConversationSources?: boolean
+  execution?: 'immediate' | 'job'
 }>
 
 export type BrokerCommandDescription = BrokerCommandSummary & Readonly<{
@@ -55,7 +57,8 @@ export type BrokerInvocationUpdate = BrokerConfirmationProposal & Readonly<{
 }>
 
 export type BrokerExecution = Readonly<{
-  taskId: string
+  taskId?: string
+  kind?: 'immediate' | 'job'
   status: TaskStatus
   result: unknown
   error?: string | null
@@ -64,6 +67,7 @@ export type BrokerExecution = Readonly<{
 export type CapabilityBrokerDependencies = Readonly<{
   listCapabilities(): readonly BrokerCatalogEntry[]
   execute(capabilityId: string, job: string, input: unknown, onStarted: (taskId: string) => void): Promise<BrokerExecution>
+  executeArchive?(capabilityId: string, version: string, archiveSha256: string, commandId: string, invocationId: string, input: unknown, onStarted: (taskId: string) => void, onFinished: (result: BrokerExecution) => void): Promise<BrokerExecution>
   conversationSources?(context: BrokerInvocationContext): readonly ConversationCapabilitySource[]
   confirm(proposal: BrokerConfirmationProposal): Promise<boolean>
   onInvocation?(update: BrokerInvocationUpdate): void
@@ -91,15 +95,19 @@ export type CapabilityBrokerResponse =
   | Readonly<{ ok: true; action: 'search'; commands: readonly BrokerCommandSummary[] }>
   | Readonly<{ ok: true; action: 'describe'; command: BrokerCommandDescription }>
   | Readonly<{ ok: true; action: 'invoke'; invocationId: string; taskId: string; status: 'completed'; result: unknown }>
+  | Readonly<{ ok: true; action: 'invoke'; kind: 'immediate'; invocationId: string; status: 'completed'; result: unknown }>
+  | Readonly<{ ok: true; action: 'invoke'; kind: 'job'; invocationId: string; taskId: string; status: 'running' }>
   | Readonly<{ ok: false; error: Readonly<{ code: CapabilityBrokerErrorCode; message: string }> }>
 
 const ajv = new Ajv({ allErrors: true, strict: false })
+const archiveAjv = new Ajv2020({ allErrors: true, strict: false })
+type ExecutableCommand = Omit<CapabilityCommand, 'job'> & { job?: string; execution?: 'immediate' | 'job' }
 
 function failure(code: CapabilityBrokerErrorCode, message: string): CapabilityBrokerResponse {
   return { ok: false, error: { code, message } }
 }
 
-function commandCopy(module: CapabilityModule, commandId: string, command: CapabilityCommand, language: CapabilityLanguage = 'en'): BrokerCommandDescription {
+function commandCopy(module: CapabilityModule, commandId: string, command: ExecutableCommand, language: CapabilityLanguage = 'en'): BrokerCommandDescription {
   const capabilityTranslation = module.manifest.locales?.[language]
   const commandTranslation = command.locales?.[language]
   return {
@@ -111,6 +119,7 @@ function commandCopy(module: CapabilityModule, commandId: string, command: Capab
     effect: command.effect,
     confirmation: command.confirmation,
     ...(command.acceptsConversationSources && { acceptsConversationSources: true }),
+    ...(command.execution && { execution: command.execution }),
     inputSchema: command.inputSchema,
     outputSchema: command.outputSchema,
   }
@@ -118,9 +127,11 @@ function commandCopy(module: CapabilityModule, commandId: string, command: Capab
 
 function enabledCommands(entries: readonly BrokerCatalogEntry[], language?: CapabilityLanguage) {
   return entries.flatMap(({ module, installed }) => {
-    if (!installed.enabled || !module.manifest.entrypoints.includes('command') || !module.commands) return []
-    return Object.entries(module.commands).map(([commandId, command]) => ({
+    const commands: Record<string, ExecutableCommand> | undefined = installed.archive?.manifest.entries.commands ?? module.commands
+    if (!installed.enabled || !module.manifest.entrypoints.includes('command') || !commands) return []
+    return Object.entries(commands).map(([commandId, command]) => ({
       module,
+      installed,
       command,
       description: commandCopy(module, commandId, command, language),
     })).filter(({ command }) => !command.acceptsConversationSources || module.manifest.permissions.includes('documents.read-selected') && command.inputSchema.type === 'object')
@@ -155,7 +166,7 @@ export function capabilityInvocationSignature(request: Extract<CapabilityBrokerR
   })
 }
 
-function needsConfirmation(command: CapabilityCommand) {
+function needsConfirmation(command: ExecutableCommand) {
   return command.confirmation === 'always' || ['write', 'external'].includes(command.effect)
 }
 
@@ -172,8 +183,9 @@ export function createCapabilityBroker(dependencies: CapabilityBrokerDependencie
     if (!selected) return failure('COMMAND_NOT_AVAILABLE', 'Capability command is not installed, enabled, or available')
 
     if (selected.command.acceptsConversationSources && request.input && typeof request.input === 'object' && Object.hasOwn(request.input, 'conversationSources')) return failure('INVALID_INPUT', 'conversationSources is reserved for Nooki')
+    const validator = selected.installed.archive ? archiveAjv : ajv
     let validate
-    try { validate = ajv.compile(selected.command.inputSchema) }
+    try { validate = validator.compile(selected.command.inputSchema) }
     catch { return failure('INVALID_INPUT', 'Capability command has an invalid input schema') }
     if (!validate(request.input)) return failure('INVALID_INPUT', validationMessage(validate.errors))
 
@@ -196,48 +208,63 @@ export function createCapabilityBroker(dependencies: CapabilityBrokerDependencie
       }
     }
 
+    const finish = (execution: BrokerExecution): CapabilityBrokerResponse => {
+      if (execution.status === 'completed') {
+        if (selected.command.outputSchema) {
+          let validateOutput
+          try { validateOutput = validator.compile(selected.command.outputSchema) }
+          catch {
+            dependencies.onInvocation?.({ ...proposal, status: 'failed', taskId: execution.taskId, error: 'Capability command has an invalid output schema' })
+            return failure('INVALID_OUTPUT', 'Capability command has an invalid output schema')
+          }
+          if (!validateOutput(execution.result)) {
+            dependencies.onInvocation?.({ ...proposal, status: 'failed', taskId: execution.taskId, error: 'Capability command returned an invalid result' })
+            return failure('INVALID_OUTPUT', 'Capability command returned an invalid result')
+          }
+        }
+        dependencies.onInvocation?.({ ...proposal, status: 'completed', taskId: execution.taskId, result: execution.result })
+        return execution.kind === 'immediate'
+          ? { ok: true, action: 'invoke', kind: 'immediate', invocationId: request.invocationId, status: 'completed', result: execution.result }
+          : { ok: true, action: 'invoke', invocationId: request.invocationId, taskId: execution.taskId!, status: 'completed', result: execution.result }
+      }
+      if (execution.status === 'cancelled') {
+        dependencies.onInvocation?.({ ...proposal, status: 'cancelled', taskId: execution.taskId, error: execution.error || undefined })
+        return failure('EXECUTION_CANCELLED', execution.error || 'Capability command was cancelled')
+      }
+      if (execution.status === 'interrupted') {
+        dependencies.onInvocation?.({ ...proposal, status: 'interrupted', taskId: execution.taskId, error: execution.error || undefined })
+        return failure('EXECUTION_INTERRUPTED', execution.error || 'Capability command was interrupted')
+      }
+      dependencies.onInvocation?.({ ...proposal, status: 'failed', taskId: execution.taskId, error: execution.error || 'Capability command failed' })
+      return failure('EXECUTION_FAILED', execution.error || 'Capability command failed')
+    }
     let execution: BrokerExecution
     let started = false
     try {
       const input = selected.command.acceptsConversationSources ? { ...(request.input as Record<string, unknown>), conversationSources: sources } : request.input
-      execution = await dependencies.execute(request.capabilityId, selected.command.job, input, (taskId) => {
-        started = true
-        dependencies.onInvocation?.({ ...proposal, status: 'running', taskId })
-      })
-    }
-    catch (error) {
+      const onStarted = (taskId: string) => { started = true; dependencies.onInvocation?.({ ...proposal, status: 'running', taskId }) }
+      // Persist intent before dispatch. A lost reply/reload is interrupted, never silently replayed.
+      if (selected.installed.archive) dependencies.onInvocation?.({ ...proposal, status: 'running' })
+      if (selected.installed.archive) {
+        if (!dependencies.executeArchive) throw new Error('Isolated command execution is unavailable')
+        execution = await dependencies.executeArchive(request.capabilityId, selected.installed.manifest.version, selected.installed.archive.archiveSha256, request.commandId, request.invocationId, input, onStarted, finish)
+      } else {
+        execution = await dependencies.execute(request.capabilityId, selected.command.job!, input, onStarted)
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        dependencies.onInvocation?.({ ...proposal, status: 'cancelled', error: 'Command stopped; completed effects may remain' })
+        return failure('EXECUTION_CANCELLED', 'Command stopped; completed effects may remain')
+      }
       const message = error instanceof Error && error.message ? error.message : 'Capability command failed'
       dependencies.onInvocation?.({ ...proposal, status: 'failed', error: message })
       return failure('EXECUTION_FAILED', message)
     }
+    if (execution.kind === 'job' && execution.status === 'running' && execution.taskId) {
+      return { ok: true, action: 'invoke', kind: 'job', invocationId: request.invocationId, taskId: execution.taskId, status: 'running' }
+    }
     if (!started) dependencies.onInvocation?.({ ...proposal, status: 'running', taskId: execution.taskId })
-
-    if (execution.status === 'completed') {
-      if (selected.command.outputSchema) {
-        let validateOutput
-        try { validateOutput = ajv.compile(selected.command.outputSchema) }
-        catch {
-          dependencies.onInvocation?.({ ...proposal, status: 'failed', taskId: execution.taskId, error: 'Capability command has an invalid output schema' })
-          return failure('INVALID_OUTPUT', 'Capability command has an invalid output schema')
-        }
-        if (!validateOutput(execution.result)) {
-          dependencies.onInvocation?.({ ...proposal, status: 'failed', taskId: execution.taskId, error: 'Capability command returned an invalid result' })
-          return failure('INVALID_OUTPUT', 'Capability command returned an invalid result')
-        }
-      }
-      dependencies.onInvocation?.({ ...proposal, status: 'completed', taskId: execution.taskId, result: execution.result })
-      return { ok: true, action: 'invoke', invocationId: request.invocationId, taskId: execution.taskId, status: 'completed', result: execution.result }
-    }
-    if (execution.status === 'cancelled') {
-      dependencies.onInvocation?.({ ...proposal, status: 'cancelled', taskId: execution.taskId, error: execution.error || undefined })
-      return failure('EXECUTION_CANCELLED', execution.error || 'Capability command was cancelled')
-    }
-    if (execution.status === 'interrupted') {
-      dependencies.onInvocation?.({ ...proposal, status: 'interrupted', taskId: execution.taskId, error: execution.error || undefined })
-      return failure('EXECUTION_INTERRUPTED', execution.error || 'Capability command was interrupted')
-    }
-    dependencies.onInvocation?.({ ...proposal, status: 'failed', taskId: execution.taskId, error: execution.error || 'Capability command failed' })
-    return failure('EXECUTION_FAILED', execution.error || 'Capability command failed')
+    return finish(execution)
   }
 
   return {

@@ -1,0 +1,155 @@
+{
+  "formatVersion": 2,
+  "id": "example.isolated-presentation",
+  "name": "Presentations",
+  "version": "1.0.0",
+  "description": "Edit a two-slide presentation and save a standalone PPTX.",
+  "locales": {
+    "zh": {
+      "name": "演示文稿",
+      "description": "编辑两页演示文稿，保存和导出独立 PPTX。"
+    }
+  },
+  "hostApi": "1.0.0",
+  "dataVersion": 1,
+  "minPlatformVersion": "0.29.0",
+  "permissions": [
+    "storage",
+    "artifacts.publish",
+    "artifacts.read-selected"
+  ],
+  "requiredServices": [
+    "environment",
+    "storage",
+    "artifacts",
+    "page",
+    "navigation"
+  ],
+  "optionalServices": [],
+  "entries": {
+    "pages": {
+      "main": {
+        "entry": "main.js",
+        "styles": "style.css",
+        "parametersSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "resourceKinds": [
+          "artifact"
+        ]
+      }
+    },
+    "jobs": {
+      "create": {
+        "entry": "create.js",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "subtitle": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "heading": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "point1": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "point2": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "point3": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "required": [
+            "title",
+            "subtitle",
+            "heading",
+            "point1",
+            "point2",
+            "point3"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "reference",
+            "reopen"
+          ]
+        }
+      }
+    },
+    "commands": {
+      "create": {
+        "entry": "create.js",
+        "execution": "job",
+        "job": "create",
+        "title": "Create presentation",
+        "description": "Create a two-slide PPTX from six text fields; return a retained file and editor target.",
+        "effect": "write",
+        "confirmation": "when-needed",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "subtitle": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "heading": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "point1": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "point2": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "point3": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "required": [
+            "title",
+            "subtitle",
+            "heading",
+            "point1",
+            "point2",
+            "point3"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "reference",
+            "reopen"
+          ]
+        }
+      }
+    }
+  },
+  "assets": {
+    "assets/template.pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "assets/fflate-license.txt": "text/plain",
+    "assets/python-pptx-license.txt": "text/plain"
+  }
+}

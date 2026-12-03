@@ -1,3 +1,5 @@
+import { ScheduleList } from './ScheduleList.tsx'
+import { PageTargetButton } from '../capabilities/PageTargetButton.tsx'
 import { ChevronRightIcon } from '@radix-ui/react-icons'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { InstalledCapability, TaskRecord } from '../../../packages/capability-contract/src/index.ts'
@@ -50,15 +52,20 @@ export function TaskPage({ language, installed, selectedId, onOpenCapability, on
   const renderRecord = (record: TaskRecord, nested = false) => {
     const capability = installed.find((item) => item.manifest.id === record.capabilityId)
     const platform = record.ownerKind === 'platform' && record.capabilityId === CONVERSATION_OWNER
-    const canRetry = platform || capability?.enabled && capability.manifest.version === record.capabilityVersion
+    const parent = record.parentExecutionId && records.find(item => `${item.id}:${item.attempt}` === record.parentExecutionId)
+    const parentActive = !record.parentExecutionId || parent && parent.status === 'running'
+    const canRetry = !record.scheduleId && parentActive && (platform || capability?.enabled && capability.manifest.version === record.capabilityVersion)
     return <article className={`capability-card ${nested ? 'task-group-entry' : ''} ${selectedId === record.id ? 'task-selected' : ''}`} id={`task-${record.id}`} key={record.id}>
       <div className="capability-card-copy">
         <div className="capability-card-title"><h3>{platform ? (record.job === 'respond' ? (zh ? '生成回复' : 'Generate reply') : record.job === 'save-answer' ? (zh ? '保存资料' : 'Save to Library') : record.job) : record.capabilityId === LEGACY_REVIEW ? (zh ? '以前的每周回顾' : 'Previous Weekly Review') : capability?.manifest.locales?.[language]?.name ?? capability?.manifest.name ?? record.capabilityId}</h3><span className={`task-status task-status-${record.status}`}>{statuses[record.status]}</span></div>
         {nested && <p className="task-entry-subject">{taskInputText(record, 'message') || taskInputText(record, 'title')}</p>}
+        {record.parentExecutionId && <p>{zh ? '随父任务停止' : 'Stops with its parent Job'} · <a href={`#task-${record.parentExecutionId.slice(0, record.parentExecutionId.lastIndexOf(':'))}`}>{zh ? '查看父任务' : 'View parent Job'}</a></p>}
         <p>{new Date(record.createdAt).toLocaleString(zh ? 'zh-CN' : 'en-US')} · {zh ? `已保存 ${Object.keys(record.checkpoints).length} 个步骤 · 第 ${record.attempt} 次执行` : `${Object.keys(record.checkpoints).length} saved steps · Attempt ${record.attempt}`}</p>
         <details className="task-details" open={selectedId === record.id}><summary><ChevronRightIcon aria-hidden="true" />{zh ? '任务详情' : 'Task details'}</summary><dl><div><dt>{zh ? '任务类型' : 'Job'}</dt><dd>{record.job}</dd></div><div><dt>{zh ? '当前步骤' : 'Current step'}</dt><dd>{record.stage ?? '—'}</dd></div><div><dt>{zh ? '任务编号' : 'Task ID'}</dt><dd>{record.id}</dd></div><div><dt>{zh ? '已保存步骤' : 'Saved steps'}</dt><dd>{Object.keys(record.checkpoints).join(' → ') || '—'}</dd></div></dl></details>
+        {record.status === 'completed' && <PageTargetButton result={record.result} zh={zh} />}
+        {record.status === 'completed' && record.result !== null && <details className="task-details"><summary>{zh ? '查看结果' : 'View result'}</summary><pre>{JSON.stringify(record.result, null, 2)}</pre></details>}
         {record.error && <p role="alert">{record.error}</p>}
-        {!canRetry && ['failed', 'cancelled', 'interrupted'].includes(record.status) && <small>{zh ? '需要启用原版本能力才能继续；更新后请启动新任务。' : 'Enable the original capability version to resume; start a new task after an update.'}</small>}
+        {!canRetry && ['failed', 'cancelled', 'interrupted'].includes(record.status) && <small>{!parentActive ? (zh ? '请重试父任务，由新的执行轮次继续处理子任务。' : 'Retry the parent Job to continue its dependent work in a new attempt.') : zh ? '需要启用原版本能力才能继续；更新后请启动新任务。' : 'Enable the original capability version to resume; start a new task after an update.'}</small>}
       </div>
       <div className="capability-card-actions">
         {capability?.enabled && onOpenCapability && <button className="quiet-button" onClick={() => onOpenCapability(record.capabilityId)}>{zh ? '打开能力' : 'Open capability'}</button>}
@@ -70,6 +77,7 @@ export function TaskPage({ language, installed, selectedId, onOpenCapability, on
   return <div className="content-column">
     <div className="page-header-row"><div><h1 className="task-intro-title"><span>{zh ? '从开始到结果，' : 'From start to outcome, '}</span><span>{zh ? '都有记录。' : 'every step is recorded.'}</span></h1><p>{zh ? '查看执行进度与结果，处理失败或中断的任务。' : 'Review progress and results, and resume failed or interrupted tasks.'}</p></div></div>
     {error && <p role="alert">{error}</p>}
+    <ScheduleList language={language} onOpenCapability={onOpenCapability} />
     {!records.length && <div className="surface activity-empty">{zh ? '暂无任务。开始一段对话，或运行一个能力。' : 'No tasks yet. Start a conversation or run a capability.'}</div>}
 
     <div className="capability-cards">{groups.map((group) => {
