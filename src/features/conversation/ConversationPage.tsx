@@ -9,7 +9,7 @@ import { ConversationTaskCard } from './ConversationTaskCard.tsx'
 import { observeDelivery } from '../desktop-pet/delivery-receipts.ts'
 import { attachmentDocumentIds, type FolderAttachment, type LibrarySelection } from './library-folder-attachments.ts'
 import { FolderIcon } from '../library/LibraryDirectory.tsx'
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ArrowUpIcon, Pencil1Icon, LockClosedIcon, LightningBoltIcon, Component1Icon, CheckIcon, ChevronDownIcon, Cross2Icon, FileTextIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, Share1Icon, StopIcon, UploadIcon } from '@radix-ui/react-icons'
 import Markdown from 'react-markdown'
@@ -114,6 +114,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [preparing, setPreparing] = useState<{ threadId: string | null; message: string; documentIds: string[]; folders: FolderAttachment[]; uploads: ConversationAttachment[] } | null>(null)
+  const editFormId = useId()
   const [editing, setEditing] = useState<{ itemId: string; text: string } | null>(null)
   const [saving, setSaving] = useState<SaveAnswerInput | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -352,14 +353,21 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
     if (item.type === 'userMessage') {
       const body = item.content?.filter(part => part.type === 'text').map(part => part.text).join('\n') ?? ''
       const editLabel = zh ? '编辑消息' : 'Edit message'
-      return <div key={item.id} className="conversation-user-row"><article className="conversation-user">{((tasks.find(record => record.id === item.clientId)?.input as ConversationInput | undefined)?.folders ?? []).map(folder => <span className="conversation-folder-source" key={folder.id}><FolderIcon />{folder.name}<small>{attachmentDocumentIds([folder]).length} {zh ? '篇资料' : 'documents'}</small></span>)}{!!attachments(item).length && <div className="conversation-message-sources">{attachments(item).map((doc) => <button key={doc.reference.documentId} onClick={() => onDocument(doc.reference)}><FileTextIcon />{doc.reference.title}</button>)}</div>}{!!uploadAttachments(item).length && <div className="conversation-message-sources">{uploadAttachments(item).map((file) => <span key={file.id}><FileTextIcon />{file.name}</span>)}</div>}<div className="conversation-message-body">{body}</div></article>
-        {editing?.itemId === item.id ? <form className="conversation-edit" onSubmit={event => { event.preventDefault(); sendEdit(turn, item) }} onKeyDown={event => {
-          if (event.key === 'Escape' && !busy) setEditing(null)
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.requestSubmit() }
-        }}>
-          <textarea autoFocus aria-label={editLabel} value={editing.text} disabled={busy} onChange={event => setEditing({ itemId: item.id, text: event.target.value })} />
-          <div><button type="button" className="quiet-button" disabled={busy} onClick={() => setEditing(null)}>{zh ? '取消' : 'Cancel'}</button>
-            <button type="submit" className="primary-button" disabled={busy || !editing.text.trim()}>{zh ? '发送到新分支' : 'Send to new branch'}</button></div>
+      const edit = editing?.itemId === item.id ? editing : null
+      return <div key={item.id} className="conversation-user-row" onKeyDown={event => {
+        if (edit && !busy && event.key === 'Escape' && !event.nativeEvent.isComposing) setEditing(null)
+      }}>
+        <article className="conversation-user">
+          {((tasks.find(record => record.id === item.clientId)?.input as ConversationInput | undefined)?.folders ?? []).map(folder => <span className="conversation-folder-source" key={folder.id}><FolderIcon />{folder.name}<small>{attachmentDocumentIds([folder]).length} {zh ? '篇资料' : 'documents'}</small></span>)}{!!attachments(item).length && <div className="conversation-message-sources">{attachments(item).map((doc) => <button key={doc.reference.documentId} onClick={() => onDocument(doc.reference)}><FileTextIcon />{doc.reference.title}</button>)}</div>}{!!uploadAttachments(item).length && <div className="conversation-message-sources">{uploadAttachments(item).map((file) => <span key={file.id}><FileTextIcon />{file.name}</span>)}</div>}
+          {edit ? <div className="conversation-message-editor" data-text={edit.text}>
+            <textarea form={editFormId} autoFocus aria-label={editLabel} value={edit.text} disabled={busy} onChange={event => setEditing({ itemId: item.id, text: event.target.value })} onKeyDown={event => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
+            }} />
+          </div> : <div className="conversation-message-body">{body}</div>}
+        </article>
+        {edit ? <form id={editFormId} className="conversation-edit-actions" onSubmit={event => { event.preventDefault(); sendEdit(turn, item) }}>
+          <button type="button" className="quiet-button" disabled={busy} onClick={() => setEditing(null)}>{zh ? '取消' : 'Cancel'}</button>
+          <button type="submit" className="primary-button" disabled={busy || !edit.text.trim()}>{zh ? '发送到新分支' : 'Send to new branch'}</button>
         </form> : body && <div className="conversation-message-actions">
           {!boardTask && turn.items.find(entry => entry.type === 'userMessage')?.id === item.id && <button type="button" className="icon-button" aria-label={editLabel} title={editLabel} disabled={busy} onClick={() => setEditing({ itemId: item.id, text: body })}><Pencil1Icon /></button>}
           <CopyButton text={body} zh={zh} label={zh ? '复制消息' : 'Copy message'} />
