@@ -1,9 +1,9 @@
 //! Opt-in development profiles. This is storage isolation, not a package sandbox.
 use std::{ffi::OsString, fs, path::PathBuf};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder, utils::config::{AppDirectoriesOverride, Config, WindowConfig}};
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Profile { format: String, version: u32, store_id: [u8; 16], #[serde(default)] codex_enabled: bool }
 
@@ -26,24 +26,6 @@ fn profile(env: impl Fn(&str) -> Option<OsString>) -> Result<Option<(PathBuf, Pr
 
 pub fn codex_enabled() -> Result<bool, String> {
     Ok(profile(|key| std::env::var_os(key))?.is_some_and(|(_, profile)| profile.codex_enabled))
-}
-
-pub fn enable_codex(data: &std::path::Path) -> Result<(), String> {
-    let (root, mut profile) = profile(|key| std::env::var_os(key))?.ok_or("INVALID_INPUT: use an independent test workspace")?;
-    if data.canonicalize().map_err(|e| e.to_string())? != root.join("data") {
-        return Err("PERMISSION_DENIED: test workspace does not own this data directory".into());
-    }
-    profile.codex_enabled = true;
-    let pending = root.join("profile.pending");
-    fs::write(&pending, serde_json::to_vec(&profile).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    fs::rename(pending, root.join("profile.json")).map_err(|e| e.to_string())
-}
-
-pub fn codex_login_command() -> Result<Option<String>, String> {
-    let Some((root, _)) = profile(|key| std::env::var_os(key))? else { return Ok(None); };
-    let quote = |path: PathBuf| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
-    let codex_home = quote(root.join("home/.codex"));
-    Ok(Some(format!("mkdir -p {codex_home} && env HOME={} CODEX_HOME={codex_home} codex -c 'cli_auth_credentials_store=\"file\"' login", quote(root.join("home")))))
 }
 
 pub fn configure(config: &mut Config, env: impl Fn(&str) -> Option<OsString>) -> Result<(), String> {

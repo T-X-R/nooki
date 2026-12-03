@@ -13,5 +13,4 @@ Saved tasks belong to the Host and survive package removal. No Agent, network or
 
 Scaffold from the distributed kit, copy this example's manifest/main/style files (exported as
 `assets/isolated-task-editor`), and run `node scripts/check.mjs` followed by
-`node scripts/package-capability.mjs . dist`. Inspect and install in Developer center's independent
-test workspace. Approve private storage, task creation, scoped read and draft update permissions.
+`node scripts/package-capability.mjs . dist`. Select Explore → Import capability to review and install the ZIP. Approve private storage, task creation, scoped read and draft update permissions.
