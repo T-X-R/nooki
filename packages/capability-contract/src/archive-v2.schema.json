@@ -162,6 +162,24 @@
           }
         }
       }
+    },
+    "legacyMigration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fromVersion",
+        "entry"
+      ],
+      "properties": {
+        "fromVersion": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "entry": {
+          "$ref": "#/$defs/js"
+        }
+      }
     }
   },
   "$defs": {

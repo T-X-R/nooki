@@ -278,3 +278,14 @@ Save the cursor with the run ID; render each delivery as a complete snapshot. `r
 fresh state replaces unavailable intermediate history. Reads reconnect automatically after transient
 errors; they never start/retry execution. Await cursor persistence in the listener, unsubscribe on
 page disposal, and keep new execution an explicit action. See Chat notes 1.1 for the complete flow.
+
+### Convert an installed legacy package
+
+Use `--template isolated-checkpoint` for a complete migration/retry example. On Nooki 0.43+, a
+format-2 manifest may declare `legacyMigration: { fromVersion, entry }` for one exact installed
+external v1 version with the same package ID. Increase the package version and declare `storage`.
+Migration receives a staged copy and `fromVersion: 0`; preserve unknown private values and historical
+references. It has only storage access. Source/replacement consent is required before the old data
+is copied. The original browser data and old code remain for recovery; old task attempts do not
+resume under new code. Never declare arbitrary old versions compatible without defining their data
+conversion. Read the contract's legacy conversion section before implementing it.

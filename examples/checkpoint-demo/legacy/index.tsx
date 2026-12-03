@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import type { CapabilityModule, CapabilityPageProps } from '../../packages/capability-contract/src'
+import type { CapabilityModule, CapabilityPageProps } from '../../../packages/capability-contract/src'
 import manifest from './manifest.json'
 
 function Page({ host }: CapabilityPageProps) {

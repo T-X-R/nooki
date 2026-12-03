@@ -24,6 +24,43 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Legacy conversion and checkpoint workflow — 0.43.0 development/core tests (T07):**
+An installed external v1 package can now upgrade to a same-ID format-2 package with an explicit
+`legacyMigration` declaration for its exact source version. Host source/replacement/permission review
+precedes copying only that package's browser-private JSON. The existing storage-only migration runtime
+works on staging; the existing journal activates code/data together. Failed migration preserves the
+old installation. Successful migration retains the original payload and browser data for reviewed
+rollback. Unknown native data schemas and unsupported legacy versions are refused. Historical tasks
+and Library documents remain; old attempts cannot resume under replacement code.
+
+Checkpoint demo 2.0 is an independent isolated page/Job using only the public SDK. It retains pending
+requests, lists historical runs, supports cancellation and explicit retry, and reuses a completed
+preparation checkpoint before publishing once. Its original v1 source remains in `legacy/`. The
+exported kit adds `isolated-checkpoint` as its eighth isolated template. The
+[legacy inventory and migration guide](capability-legacy-migration.md) explicitly retains the meeting
+notes reference, hidden weekly-review package and legacy starter without claiming their conversion.
+
+Core evidence: ten focused JavaScript/kit tests passed, including scoped JSON copy, the actual migration
+module/TaskRunner and independent export/check/pack. Three native update tests passed for staging,
+code/data activation, rollback and journal recovery; the legacy test was rerun after adding refusal of
+unknown native values. TypeScript compilation passed. The actual checkpoint page/Job/runner passed
+uncertain-start/reopen, completed-checkpoint retry, one publication and cancellation with synthetic
+Host storage. The actual installer UI passed consent/cancel, scoped legacy copy and incompatibility
+blocking with synthetic IPC. Logs: `/tmp/nooki-legacy-{kit,native,native-final,ui,review-ui}.log`.
+Contract 0.38.0 / kit 0.41.0 target Nooki 0.43.0.
+
+T07 development/core delivery is complete. Installed v1-to-v2 migration, authenticated Codex and the
+broader compatibility/restart/restore/removal matrix remain in the consolidated T03/K9/T08 acceptance;
+these checks are not prerequisites for continuing unrelated feature development.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep signature verification passed for
+installed Nooki 0.43.0 (700.95 MiB; native release compilation 49.07s). Installed executable SHA-256:
+`56aa4907b86ac683ca0da647ec0c78d8613763ecfc6b048c2ebef32289051802`. Built and installed executable code matches after accounting for
+installation signing (normalized code SHA-256 `10d86a1d8724abd0270b1daeb23792f82c512db4288aaea2f913f78e7f0a5fa1`).
+Logs: `/tmp/nooki-legacy-desktop-{build,install}.log` and `/tmp/nooki-legacy-installed-identity.log`.
+Portable kit: `dist/workbench-capability-dev.zip`. Local upgrade fixtures:
+`docs/local/checkpoint-demo/com.example.checkpoint-demo-{1.0.0,2.0.0}.capability.zip`.
+
 **Independent development kit — 0.42.0 development/core tests (T01):**
 New projects now default to a format-2 page. The exported creator lists seven isolated workflow
 templates: private page, Library notes, Codex work, chat replies, dependent/background Jobs, weekly
@@ -2740,14 +2777,16 @@ or background execution is claimed after Nooki exits.
 **Verify:** M6, schedule failure tests and updated public kit pass. Restart catches up only as approved;
 package removal leaves no executable trigger. Scheduling does not widen existing input grants.
 
-### [ ] T07 — Migrate the supported first-party example without deleting legacy data
+### [x] T07 — Migrate the supported first-party example without deleting legacy data
+
+**Development/core tests complete:** see 0.43.0 above. Installed upgrade acceptance stays in T08.
 
 **Depends on:** T03, T06. **Size:** M.
 **Deliver:** Move one supported first-party example (start with `examples/checkpoint-demo`) to the
 released public path and publish the legacy package inventory/migration guide. Inventory the hidden
 weekly-review package explicitly; do not resurrect or delete it merely to satisfy a sample checklist.
 **Acceptance:** Migrated example needs no internal imports or special privileges; historical references
-and v1 fixtures remain usable; any further supported bundled packages get separate suffixed tasks.
+and v1 fixtures remain usable. Further supported bundled-package work stays under the existing task IDs.
 **Likely files:** Example manifest/entry/tests, migration guide, legacy inventory fixture.
 **Verification:** V-P/V-K/V-N with an upgrade fixture; defer v1 removal until the design's retirement criteria pass.
 

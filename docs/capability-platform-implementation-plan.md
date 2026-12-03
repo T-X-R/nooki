@@ -16,7 +16,7 @@ its authority boundaries. This section supersedes the original sequencing, task-
 verification-gate timing below. Existing task IDs remain the completion record; no new preparation
 phase or suffixed qualification checkpoints are added.
 
-Reconfirmed for continued implementation: keep the full toolbox and Codex scope, complete development
+Reconfirmed on 2026-12-03 for continued implementation: keep the full toolbox and Codex scope, complete development
 and directly related core tests first, and run the remaining broad acceptance once against the assembled
 feature set. A feature can be marked development/core complete while its final acceptance stays pending.
 
@@ -32,8 +32,8 @@ feature set. A feature can be marked development/core complete while its final a
 | **6 — consolidated acceptance** | Run the complete assembled toolbox through the remaining desktop, lifecycle, compatibility, fault and upgrade scenarios; fix failures and record final acceptance. | Pending K2–K11 verification, C06e/C09 and reference-package acceptance, T08 |
 
 Steps 1–4 and scheduled weekly reports have development/core evidence in the checklist; their
-remaining installed/authenticated acceptance stays pending. Current development focuses on remaining
-supported compatibility and legacy migration. Ordered snapshot subscription/reconnection (0.41.0)
+remaining installed/authenticated acceptance stays pending. Remaining work focuses on compatibility/conformance delivery and consolidated acceptance.
+Legacy conversion and the public checkpoint example (0.43.0) now have development/core evidence. Ordered snapshot subscription/reconnection (0.41.0)
 and independent kit consistency/scaffolding (0.42.0) also have development/core evidence. Reuse the existing journal, Codex transport, selected snapshots, Library publication
 and document views when connecting the isolated runtime. Internal commits are allowed; an
 adapter-only commit or standalone probe is not a completed

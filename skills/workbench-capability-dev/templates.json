@@ -8,6 +8,7 @@
     "isolated-job-notes": "Background and dependent Jobs",
     "isolated-weekly-report": "Approved weekly draft schedules",
     "isolated-text": "Page-free immediate and background commands",
-    "legacy": "Trusted legacy React package for existing integrations"
+    "legacy": "Trusted legacy React package for existing integrations",
+    "isolated-checkpoint": "Legacy migration, checkpoints, cancellation and explicit retry"
   }
 }

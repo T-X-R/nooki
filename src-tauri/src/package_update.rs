@@ -75,7 +75,7 @@ fn copy_values(data: &Values, path: &Path) -> Result<(), String> {
 pub struct Prepared {
     pub root: PathBuf, pub id: String, pub migration: Option<String>, pub from: Option<u64>, pub to: u64,
     pub bytes: Vec<u8>, pub expected: Option<String>, pub consent: PackageInstallConsent,
-    registry: CapabilityRegistry, restored: Option<String>, original: Values,
+    registry: CapabilityRegistry, restored: Option<String>, original: Values, legacy: bool,
 }
 impl Drop for Prepared { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.root); } }
 
@@ -83,6 +83,7 @@ impl Drop for Prepared { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.r
 pub(super) struct Rollback {
     installed: InstalledCapability, source: Option<ApprovedSource>, snapshot: String,
     activated: BTreeMap<String, String>, restored: Option<String>,
+    #[serde(default)] legacy_payload_digest: Option<String>,
 }
 #[derive(Serialize, Deserialize)]
 struct Journal { id: String, before: CapabilityRegistry, after: CapabilityRegistry }
@@ -114,6 +115,9 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
 
 impl PlatformState {
     pub fn prepare_archive_update(&self, bytes: Vec<u8>, expected: Option<String>, consent: PackageInstallConsent) -> Result<Prepared, String> {
+        self.prepare_archive_update_with_legacy(bytes,expected,consent,None)
+    }
+    pub fn prepare_archive_update_with_legacy(&self, bytes: Vec<u8>, expected: Option<String>, consent: PackageInstallConsent, legacy_values: Option<BTreeMap<String, serde_json::Value>>) -> Result<Prepared, String> {
         let _data = crate::task_worker::data_lock(&self.data_dir)?.ok_or("RESOURCE_BUSY: user data is changing")?;
         crate::user_data::ensure_restore_complete(&self.data_dir)?;
         let registry = self.registry.read().map_err(|_| "RESOURCE_UNAVAILABLE: registry")?;
@@ -123,14 +127,22 @@ impl PlatformState {
         let id = inspection.manifest["id"].as_str().unwrap().to_owned();
         let old = registry.capabilities.iter().find(|item| item.manifest.id == id);
         if old.map(|item| &item.manifest.version) != expected.as_ref() { return Err("CONFLICT: installation changed".into()); }
-        let from = data_version(&self.data_dir,&id)?.or(old.and_then(|item| item.archive.as_ref()).and_then(|a| a["manifest"]["dataVersion"].as_u64()).or(registry.sources.get(&id).and_then(|s| s.data_version)));
+        let legacy = old.is_some_and(|item| item.archive.is_none());
+        if legacy != legacy_values.is_some() {return Err("INVALID_INPUT: legacy migration needs the Host storage snapshot".into());}
+        let from = if legacy {Some(0)} else {data_version(&self.data_dir,&id)?.or(old.and_then(|item| item.archive.as_ref()).and_then(|a| a["manifest"]["dataVersion"].as_u64()).or(registry.sources.get(&id).and_then(|s| s.data_version)))};
         let to = source.data_version.ok_or("INVALID_INPUT: archive data version")?;
-        let migration = from.filter(|from| *from != to).map(|from| inspection.manifest["migrations"][from.to_string()]["entry"].as_str().map(str::to_owned).ok_or("INCOMPATIBLE_VERSION: no migration from retained data version")).transpose()?;
+        let migration = if legacy {Some(inspection.manifest["legacyMigration"]["entry"].as_str().ok_or("INCOMPATIBLE_VERSION: legacy migration is not declared")?.to_owned())} else {
+            from.filter(|from| *from != to).map(|from| inspection.manifest["migrations"][from.to_string()]["entry"].as_str().map(str::to_owned).ok_or("INCOMPATIBLE_VERSION: no migration from retained data version")).transpose()?
+        };
         // Source approval precedes the first read of retained private values.
         let original = values(&store(&self.data_dir, &id))?;
         let root = self.data_dir.join("capability-update-stage").join(crate::capability_authority::nonce()?);
-        let prepared = Prepared { root, id, migration, from, to, bytes, expected, consent, registry: registry.clone(), restored: crate::user_data::restored_id(&self.data_dir)?, original };
+        let prepared = Prepared { root, id, migration, from, to, bytes, expected, consent, registry: registry.clone(), restored: crate::user_data::restored_id(&self.data_dir)?, original, legacy };
         copy_values(&prepared.original, &store(&prepared.root, &prepared.id))?;
+        if let Some(values)=legacy_values {
+            if values.len()>256 {return Err("RESOURCE_LIMIT: legacy snapshot exceeds 256 values".into());}
+            for (key,value) in values {crate::isolated_runtime::storage::write(&prepared.root,&prepared.id,&key,&serde_json::to_vec(&value).map_err(|e|e.to_string())?)?;}
+        }
         Ok(prepared)
     }
     pub fn finish_archive_update(&self, prepared: &Prepared) -> Result<InstalledCapability, String> {
@@ -154,11 +166,11 @@ impl PlatformState {
         } }
         if total > 64 * 1024 * 1024 || count > 1024 || stores > 16 { return Err("RESOURCE_LIMIT: migrated private data exceeds profile quota".into()); }
         let snapshot = crate::capability_authority::nonce()?;
-        if let Some(previous) = registry.capabilities.iter().find(|item| item.manifest.id == id && item.archive.as_ref().and_then(|a|a["manifest"]["dataVersion"].as_u64()) == prepared.from) {
+        if let Some(previous) = registry.capabilities.iter().find(|item| item.manifest.id == id && (prepared.legacy && item.archive.is_none() || item.archive.as_ref().and_then(|a|a["manifest"]["dataVersion"].as_u64()) == prepared.from)) {
             let mut original = prepared.original.clone();
-            if let Some(version) = prepared.from { original.insert(SCHEMA.into(),serde_json::to_vec(&serde_json::json!({"dataVersion":version})).unwrap()); }
+            if let Some(version) = prepared.from.filter(|_| !prepared.legacy) { original.insert(SCHEMA.into(),serde_json::to_vec(&serde_json::json!({"dataVersion":version})).unwrap()); }
             copy_values(&original, &self.data_dir.join("capability-rollback").join(id).join(&snapshot))?;
-            next.rollbacks.insert(id.into(), Rollback { installed: previous.clone(), source: registry.sources.get(id).cloned(), snapshot, activated: migrated.iter().filter(|(key,_)|key.as_str()!=SCHEMA).map(|(key, value)| (key.clone(), digest(value))).collect(), restored: prepared.restored.clone() });
+            next.rollbacks.insert(id.into(), Rollback { installed: previous.clone(), source: registry.sources.get(id).cloned(), snapshot, activated: migrated.iter().filter(|(key,_)|key.as_str()!=SCHEMA).map(|(key, value)| (key.clone(), digest(value))).collect(), restored: prepared.restored.clone(), legacy_payload_digest: if prepared.legacy {Some(digest(&fs::read(self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(id).join(format!("{}.json",previous.manifest.version))).map_err(|_|"INCOMPATIBLE_VERSION: original legacy code is missing")?))} else {None} });
         } else { next.rollbacks.remove(id); if let Some(item) = next.capabilities.iter_mut().find(|item|item.manifest.id==id) { item.previous_package_version = None; } }
         next.generations.insert(id.into(), crate::capability_authority::nonce()?);
         let result = self.commit_pair(registry, next, id, &migrated);
@@ -230,9 +242,16 @@ impl PlatformState {
         let rollback = registry.rollbacks.get(id).unwrap().clone();
         let mut installed = rollback.installed; installed.previous_package_version = None;
         installed.enabled = registry.capabilities.iter().find(|item| item.manifest.id == id).unwrap().enabled;
-        let bytes = fs::read(self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(id).join(format!("{}.capability.zip", installed.manifest.version))).map_err(|_| "INCOMPATIBLE_VERSION: previous package is missing")?;
-        if installed.archive.as_ref().and_then(|a| a["archiveSha256"].as_str()) != Some(digest(&bytes).as_str()) { return Err("INCOMPATIBLE_VERSION: previous package digest differs".into()); }
-        crate::package_v2::inspect(&bytes)?;
+        if installed.archive.is_none() {
+            let bytes=fs::read(self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(id).join(format!("{}.json",installed.manifest.version))).map_err(|_|"INCOMPATIBLE_VERSION: original legacy code is missing")?;
+            if rollback.legacy_payload_digest.as_deref()!=Some(digest(&bytes).as_str()) {return Err("INCOMPATIBLE_VERSION: original legacy code changed".into());}
+            let package:crate::package_installer::PackagePayload=serde_json::from_slice(&bytes).map_err(|_|"INCOMPATIBLE_VERSION: invalid legacy payload")?;
+            if package.manifest!=installed.manifest {return Err("INCOMPATIBLE_VERSION: legacy manifest changed".into());}
+        } else {
+            let bytes = fs::read(self.data_dir.join(INSTALLED_CAPABILITIES_DIR).join(id).join(format!("{}.capability.zip", installed.manifest.version))).map_err(|_| "INCOMPATIBLE_VERSION: previous package is missing")?;
+            if installed.archive.as_ref().and_then(|a| a["archiveSha256"].as_str()) != Some(digest(&bytes).as_str()) { return Err("INCOMPATIBLE_VERSION: previous package digest differs".into()); }
+            crate::package_v2::inspect(&bytes)?;
+        }
         let mut next = registry.clone(); next.capabilities.retain(|item| item.manifest.id != id); next.capabilities.push(installed.clone());
         next.rollbacks.remove(id); next.generations.insert(id.into(), crate::capability_authority::nonce()?);
         if let Some(source) = rollback.source { next.sources.insert(id.into(), source); } else { next.sources.remove(id); }
@@ -246,7 +265,7 @@ impl PlatformState {
 mod tests {
     use super::*;
     use crate::isolated_runtime::storage;
-    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    pub(super) static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     fn archive(version: &str, data: u64) -> Vec<u8> {
         let manifest = serde_json::json!({"formatVersion":2,"id":"example.migrate","name":"Migration","version":version,"hostApi":"1.0.0","dataVersion":data,"minPlatformVersion":"0.30.0","permissions":["storage"],"requiredServices":["storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"}}},"migrations":if data==2{serde_json::json!({"1":{"entry":"migrate.js"}})}else{serde_json::json!({})},"assets":{}});
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -317,5 +336,57 @@ mod tests {
             assert_eq!(recovered.registry.read().unwrap().generations.get("example.migrate")==Some(&"new-generation".into()),committed);
             recover(&root).unwrap(); fs::remove_dir_all(root).unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod legacy_tests {
+    use super::*;
+    use serde_json::{json,Value};
+    #[test]
+    fn explicit_legacy_upgrade_stages_data_and_rolls_back_without_deleting_history() {
+        let _serial=super::tests::SERIAL.lock().unwrap();
+        let root=std::env::temp_dir().join(format!("nooki-legacy-upgrade-{}",crate::capability_authority::nonce().unwrap()));
+        let state=PlatformState::load(root.clone()).unwrap();
+        let manifest:CapabilityManifest=serde_json::from_str(include_str!("../../examples/checkpoint-demo/legacy/manifest.json")).unwrap();
+        state.activate_package(crate::package_installer::PackagePayload{manifest:manifest.clone(),entry:"trusted legacy fixture".into(),styles:String::new()},None,false).unwrap();
+        let history=json!({"id":"historical-task","capabilityId":manifest.id,"capabilityVersion":"1.0.0","status":"failed"});
+        state.write_tasks(&[history.clone()]).unwrap();
+        let mut zip=zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name,text) in [("manifest.json",include_str!("../../examples/checkpoint-demo/manifest.json")),("main.js",include_str!("../../examples/checkpoint-demo/main.js")),("style.css",include_str!("../../examples/checkpoint-demo/style.css")),("demo.js",include_str!("../../examples/checkpoint-demo/demo.js")),("migrate.js",include_str!("../../examples/checkpoint-demo/migrate.js"))] {
+            zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(text.as_bytes()).unwrap();
+        }
+        let bytes=zip.finish().unwrap().into_inner();
+        let native_store=store(&root,&manifest.id);
+        fs::create_dir_all(&native_store).unwrap();
+        fs::write(native_store.join("unknown.json"),b"true").unwrap();
+        let incompatible=state.package_source_review(&bytes,"checkpoint.zip").unwrap();
+        assert!(!incompatible.legacy_migration);assert!(incompatible.compatibility_error.is_some());
+        fs::remove_file(native_store.join("unknown.json")).unwrap();
+        let review=state.package_source_review(&bytes,"checkpoint.zip").unwrap();assert!(review.legacy_migration);assert!(review.compatibility_error.is_none());
+        let consent=PackageInstallConsent{review_id:review.id,source_label:"checkpoint.zip".into(),grant_permissions:true,allow_replacement:true};
+        let data=BTreeMap::from([("old-failure-key".into(),Value::Bool(true)),("note".into(),json!({"text":"Keep this"}))]);
+        let mut denied=consent.clone();denied.allow_replacement=false;
+        assert!(state.prepare_archive_update_with_legacy(bytes.clone(),Some("1.0.0".into()),denied,Some(data.clone())).is_err());
+        assert!(!root.join("capability-update-stage").exists());
+        assert!(state.prepare_archive_update(bytes.clone(),Some("1.0.0".into()),consent.clone()).is_err());
+        {
+            let prepared=state.prepare_archive_update_with_legacy(bytes.clone(),Some("1.0.0".into()),consent.clone(),Some(data.clone())).unwrap();
+            assert_eq!(prepared.from,Some(0));assert_eq!(prepared.migration.as_deref(),Some("migrate.js"));
+            assert!(crate::isolated_runtime::storage::read(&root,&manifest.id,"note").unwrap().is_none());
+            assert_eq!(serde_json::from_slice::<Value>(&crate::isolated_runtime::storage::read(&prepared.root,&manifest.id,"note").unwrap().unwrap()).unwrap(),data["note"]);
+            // An interrupted/failed migration drops staging without replacing the old code or data.
+        }
+        assert!(state.package_payload(&manifest.id,false).is_ok());
+        let prepared=state.prepare_archive_update_with_legacy(bytes,Some("1.0.0".into()),consent,Some(data)).unwrap();
+        crate::isolated_runtime::storage::write(&prepared.root,&manifest.id,"checkpoint-migration",br#"{"from":"legacy-1.0.0","dataVersion":1}"#).unwrap();
+        let installed=state.finish_archive_update(&prepared).unwrap();assert!(installed.archive.is_some());
+        assert_eq!(state.read_tasks().unwrap(),vec![history.clone()]);
+        assert_eq!(crate::isolated_runtime::storage::read(&root,&manifest.id,"old-failure-key").unwrap().unwrap(),b"true");
+        let rollback=state.inspect_archive_rollback(&manifest.id).unwrap();
+        let restored=state.rollback_archive(&manifest.id,&rollback.id).unwrap();assert!(restored.archive.is_none());assert_eq!(restored.manifest.version,"1.0.0");
+        assert!(state.package_payload(&manifest.id,false).is_ok());assert_eq!(state.read_tasks().unwrap(),vec![history]);
+        assert!(crate::isolated_runtime::storage::read(&root,&manifest.id,"checkpoint-migration").unwrap().is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,13 +1,13 @@
 {
-  "id": "com.example.checkpoint-demo",
-  "version": "1.0.0",
-  "name": "检查点示例",
-  "description": "验证独立安装、任务取消和发布重试，不调用 AI。",
-  "locales": {
-    "zh": { "name": "检查点示例", "description": "验证独立安装、任务取消和发布重试，不调用 AI。" },
-    "en": { "name": "Checkpoint demo", "description": "Test independent installation, cancellation and retry without AI." }
+  "formatVersion": 2, "id": "com.example.checkpoint-demo", "version": "2.0.0",
+  "name": "Checkpoint demo", "description": "Retain progress, retry explicitly and publish without AI.",
+  "locales": { "zh": { "name": "检查点示例", "description": "保留进度、明确重试并发布文档，不调用 AI。" } },
+  "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.43.0",
+  "permissions": ["storage", "documents.publish"], "requiredServices": ["environment", "storage", "jobs", "documents"], "optionalServices": [],
+  "legacyMigration": { "fromVersion": "1.0.0", "entry": "migrate.js" },
+  "entries": {
+    "pages": { "main": { "entry": "main.js", "styles": "style.css" } },
+    "jobs": { "demo": { "entry": "demo.js", "inputSchema": { "type": "object", "additionalProperties": false, "required": ["key", "date"], "properties": { "key": { "type": "string", "minLength": 1, "maxLength": 128 }, "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" } } } } }
   },
-  "entrypoints": ["page", "job"],
-  "permissions": ["storage", "documents.publish"],
-  "minPlatformVersion": "0.2.0"
+  "assets": {}
 }

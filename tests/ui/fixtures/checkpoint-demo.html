@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><link rel="stylesheet" href="/examples/checkpoint-demo/style.css"></head><body><div id="root"></div><script type="module">
+import { mount } from '/examples/checkpoint-demo/main.js'
+import { run } from '/examples/checkpoint-demo/demo.js'
+import { createTaskRunner } from '/src/platform/task-runner.ts'
+window.checkpointModules = { mount, run, createTaskRunner }
+</script></body></html>

@@ -409,6 +409,8 @@ export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'descri
   hostApi: string
   dataVersion: number
   migrations?: Record<string, { entry: string }>
+  /** Explicit conversion from an installed external v1 package. Migration receives fromVersion: 0. */
+  legacyMigration?: { fromVersion: string; entry: string }
   requiredServices: string[]
   optionalServices: string[]
   entries: {

@@ -651,12 +651,12 @@ fn capability_package_authorize(view: tauri::Webview, bytes: Vec<u8>, consent: c
 }
 
 #[tauri::command]
-async fn capability_package_install(view: tauri::Webview, app: tauri::AppHandle, bytes: Vec<u8>, expected_version: Option<String>, consent: capability_runtime::PackageInstallConsent) -> Result<InstalledCapability, String> {
+async fn capability_package_install(view: tauri::Webview, app: tauri::AppHandle, bytes: Vec<u8>, expected_version: Option<String>, consent: capability_runtime::PackageInstallConsent, legacy_values: Option<std::collections::BTreeMap<String, serde_json::Value>>) -> Result<InstalledCapability, String> {
   if view.label() != "main" { return Err("PERMISSION_DENIED: Host installer only".into()); }
   let state = app.state::<PlatformState>();
   let installed = if package_v2::format(&bytes)? == 2 {
     isolated_runtime::availability()?;
-    let prepared = state.prepare_archive_update(bytes, expected_version, consent)?;
+    let prepared = state.prepare_archive_update_with_legacy(bytes, expected_version, consent, legacy_values)?;
     isolated_runtime::migration::run(&app, &prepared).await?;
     state.finish_archive_update(&prepared)?
   } else { state.install_reviewed_package(&bytes, expected_version, &consent)? };

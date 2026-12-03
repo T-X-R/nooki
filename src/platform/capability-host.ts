@@ -17,7 +17,7 @@ import { listDocumentGrants, readSelectedDocument } from './document-grants.ts'
 import { publicationReference } from '../../packages/capability-contract/src/references.ts'
 import { publishCapabilityDocument } from './document-library.ts'
 import { capabilityTasks } from './tasks.ts'
-import { getRuntimeInstalledCapability } from './capability-runtime.ts'
+import { getRuntimeInstalledCapability, isLegacyCapabilityTransitioning } from './capability-runtime.ts'
 import { createBoardClient } from './capability-board-host.ts'
 import { createLibraryClient } from './capability-library-host.ts'
 import { captureLibraryFocus } from './library-focus.ts'
@@ -128,6 +128,7 @@ export function createCapabilityHost(capabilityId: string, permissions?: Capabil
   const version = getRuntimeInstalledCapability(capabilityId)?.manifest.version
   let closed = false
   const assertActive = () => {
+    if (isLegacyCapabilityTransitioning(capabilityId)) throw Object.assign(new Error('Capability migration in progress'), { code: 'RESOURCE_BUSY' })
     if (closed) throw Object.assign(new Error('This Host invocation has ended'), { code: 'CANCELLED' })
     execution?.signal.throwIfAborted()
     const installed = getRuntimeInstalledCapability(capabilityId)

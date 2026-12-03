@@ -18,6 +18,7 @@ export function validateArchiveManifest(manifest){
  if(!numeric(manifest.version)||!minimum||compare(minimum,numeric(compatibility.minimum))<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
  if(Object.values(manifest.entries.services??{}).some(entry=>entry.controlSchema)&&compare(minimum,[0,31,0])<0)throw new Error('Service controls require Nooki 0.31.0')
  if(Object.values(manifest.entries.jobs??{}).some(entry=>entry.controlSchema))throw new Error('Only continuing services accept controlSchema')
+ if(manifest.legacyMigration&&(compare(minimum,[0,43,0])<0||!manifest.permissions.includes('storage')))throw new Error('Legacy migration requires Nooki 0.43.0 and storage permission')
  if(manifest.migrations){
   if(compare(minimum,[0,30,0])<0||!manifest.permissions.includes('storage'))throw new Error('Migrations require Nooki 0.30.0 and storage permission')
   for(const from of Object.keys(manifest.migrations))if(Number(from)>2147483647||Number(from)===manifest.dataVersion)throw new Error('Invalid migration source version')
@@ -51,6 +52,7 @@ export async function archiveFiles(directory,manifest){
  validateArchiveManifest(manifest)
  const declared=new Map([['manifest.json','application/json']])
  for(const entry of Object.values(manifest.entries).flatMap(group=>Object.values(group))){declared.set(entry.entry,'text/javascript');if(entry.styles)declared.set(entry.styles,'text/css')}
+ if(manifest.legacyMigration)declared.set(manifest.legacyMigration.entry,'text/javascript')
  for(const migration of Object.values(manifest.migrations??{}))declared.set(migration.entry,'text/javascript')
  for(const [path,type] of Object.entries(manifest.assets)){
   if(!path.startsWith('assets/')||media[path.split('.').at(-1)]!==type||declared.has(path))throw new Error('Invalid passive asset declaration')

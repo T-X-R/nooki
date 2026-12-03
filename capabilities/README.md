@@ -1,6 +1,6 @@
 # Capability packages
 
-Each child directory is an independently distributable Capability Package. A package in this catalog is discoverable and installable; it is not necessarily installed or enabled.
+This directory retains the legacy catalog. `weekly-review` is intentionally hidden; retaining its source does not re-enable it or authorize deleting historical data. New independent format-2 examples live under `examples/` and are distributed through the public developer kit. See [the legacy inventory and migration guide](../docs/capability-legacy-migration.md). The remaining format-1 conventions below apply to legacy maintenance.
 
 A package must contain at least:
 

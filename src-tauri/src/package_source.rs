@@ -22,6 +22,7 @@ pub struct PackageSourceReview {
   pub retained_data: bool,
   pub compatibility_error: Option<String>,
   pub migration_from: Option<u64>,
+  pub legacy_migration: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -66,15 +67,18 @@ impl PlatformState {
       let manifest = crate::package_v2::inspect(bytes)?.manifest;
       old_data.filter(|from| manifest["migrations"][from.to_string()]["entry"].is_string())
     } else { None };
-    let compatibility_error = if retained_data && old_format.is_some_and(|format| format != source.format_version) {
+    let legacy_native_empty = !private || std::fs::read_dir(self.data_dir.join("capability-private").join(id)).map_err(|e| e.to_string())?.next().is_none();
+    let legacy_migration = source.format_version == 2 && old_format == Some(1) && old_data.is_none() && legacy_native_empty
+      && installed.is_some_and(|old| old.package_version.is_some() && crate::package_v2::inspect(bytes).ok().is_some_and(|new| new.manifest["legacyMigration"]["fromVersion"] == old.manifest.version));
+    let compatibility_error = if retained_data && !legacy_migration && old_format.is_some_and(|format| format != source.format_version) {
       Some("INCOMPATIBLE_VERSION: changing package format requires private-data migration".into())
-    } else if retained_data && source.format_version == 2 && old_data != source.data_version && migration_from.is_none() {
+    } else if retained_data && !legacy_migration && source.format_version == 2 && old_data != source.data_version && migration_from.is_none() {
       Some("INCOMPATIBLE_VERSION: retained data requires a compatible dataVersion or a private-data migration".into())
     } else { None };
     let requires_replacement = !same_payload && (retained_data || source.format_version == 1);
     let mut review = PackageSourceReview { id: String::new(), source, previous_source: previous,
       expected_version: installed.map(|item| item.manifest.version.clone()),
-      requires_replacement, retained_data, compatibility_error, migration_from };
+      requires_replacement, retained_data, compatibility_error, migration_from, legacy_migration };
     let basis = serde_json::json!({"package":id,"review":review,"installed":installed,"generation":registry.generations.get(id),"restore":crate::user_data::restored_id(&self.data_dir)?});
     review.id = digest(&serde_json::to_vec(&basis).map_err(|e| e.to_string())?);
     Ok(review)

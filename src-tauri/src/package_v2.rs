@@ -60,6 +60,7 @@ pub fn validate(value:&Value)->Result<(),String> {
     let minimum=semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid minimum platform version")?;
     if value["entries"]["services"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) && minimum<semver::Version::new(0,31,0) {return Err("INCOMPATIBLE_VERSION: service controls require Nooki 0.31.0".into());}
     if value["entries"]["jobs"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) {return Err("INVALID_INPUT: only continuing services accept controlSchema".into());}
+    if value.get("legacyMigration").is_some() && (minimum<semver::Version::new(0,43,0)||!value["permissions"].as_array().unwrap().iter().any(|p|p=="storage")){return Err("INCOMPATIBLE_VERSION: legacy migration requires Nooki 0.43.0 and storage permission".into());}
     if let Some(migrations) = value["migrations"].as_object() {
         if minimum < semver::Version::new(0,30,0) || !value["permissions"].as_array().unwrap().iter().any(|p|p=="storage") { return Err("INCOMPATIBLE_VERSION: migrations require Nooki 0.30.0 and storage permission".into()); }
         for from in migrations.keys() { if from.parse::<u64>().ok().is_none_or(|from|from>2147483647 || Some(from)==value["dataVersion"].as_u64()) { return Err("INVALID_INPUT: migration source version".into()); } }
@@ -143,6 +144,7 @@ pub fn inspect(bytes:&[u8])->Result<Inspection,String> {
         declared.insert(entry["entry"].as_str().unwrap().into(),"text/javascript".into());
         if let Some(path)=entry["styles"].as_str() {declared.insert(path.into(),"text/css".into());}
     }
+    if let Some(entry)=value["legacyMigration"]["entry"].as_str(){declared.insert(entry.into(),"text/javascript".into());}
     for migration in value["migrations"].as_object().into_iter().flat_map(|m|m.values()) {
         declared.insert(migration["entry"].as_str().unwrap().into(),"text/javascript".into());
     }

@@ -11,6 +11,28 @@ Agent bindings, immediate commands, checkpointed Jobs and explicitly approved co
 on the qualified macOS runtime. Document grant listing and package-scoped activity are available since 0.34.0;
 broader installed and lifecycle acceptance is deferred to the final consolidated pass.
 
+### Reviewed legacy conversion (Nooki 0.43.0+)
+
+A format-2 package can declare `legacyMigration: { fromVersion: '1.0.0', entry: 'migrate.js' }` for
+an installed external v1 package with the same ID and exact old version. Require `storage` and
+`minPlatformVersion: '0.43.0'` or later, and increase the package version. This is distinct from
+numeric data-version `migrations`. Unknown versions, bundled-only packages and uninstalled legacy
+stores are not silently adopted. Fresh installs skip the legacy migration.
+
+The Host review explains the conversion and requires source/replacement/permission approval. Only
+then does the Host stop the old package, copy its browser-private JSON into staging and invoke
+`migrate({ storage, fromVersion: 0, toVersion })` in the existing storage-only migration runtime.
+Zero identifies legacy input; active format-2 data versions remain positive. The original browser
+values stay intact. Invalid JSON or isolated storage limits reject the copy before activation.
+Migration failure preserves the old code/data; successful conversion retains a digest-checked old
+payload for reviewed rollback. New isolated edits are not merged back into the legacy browser store.
+
+Old tasks and published documents retain their IDs and original versions. Existing attempts are not
+restarted or rebound to new code. A package migration has no special access to shared documents,
+other stores or Agent execution. [Checkpoint demo 2.0](../../examples/checkpoint-demo/README.md)
+demonstrates explicit retry and publication after a same-ID legacy upgrade. The migration inventory
+and recovery guide are in `docs/capability-legacy-migration.md`; v1 has no retirement date.
+
 ### Create an independent project (kit 0.40.0+, Nooki 0.42.0)
 
 From the exported Skill directory:

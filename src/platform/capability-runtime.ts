@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { snapshotLegacyStorage } from './legacy-capability-storage.ts'
 import { taskRunner } from './tasks.ts'
 import { invalidateBoardClients } from './capability-board-host.ts'
 import { invalidateLibraryClients } from './capability-library-host.ts'
@@ -34,6 +35,8 @@ const externalModules = new Map<string, CapabilityModule>()
 const runtimeInstalled = new Map<string, InstalledCapability>()
 const loadErrors = new Map<string, string>()
 
+const legacyTransitions = new Set<string>()
+export function isLegacyCapabilityTransitioning(id: string) { return legacyTransitions.has(id) }
 export function getRuntimeInstalledCapability(id: string) { return runtimeInstalled.get(id) }
 export function getCapabilityLoadError(id: string) { return loadErrors.get(id) }
 
@@ -209,8 +212,14 @@ export async function installCapabilityArchive(candidate: Awaited<ReturnType<typ
   if (isIsolatedArchive(payload)) {
     if (!payload.activationAvailable) throw new Error(payload.activationReason)
     await taskRunner.withCapabilityStopped(payload.manifest.id, async () => {
-      await invoke<InstalledCapability>('capability_package_install', { bytes, expectedVersion, consent })
-      await invalidateCapabilityClients(payload.manifest.id)
+      const id = payload.manifest.id
+      if (review.legacyMigration) legacyTransitions.add(id)
+      try {
+        if (review.legacyMigration) await invalidateCapabilityClients(id)
+        const legacyValues = review.legacyMigration ? snapshotLegacyStorage(window.localStorage, id) : undefined
+        await invoke<InstalledCapability>('capability_package_install', { bytes, expectedVersion, consent, legacyValues })
+        await invalidateCapabilityClients(id)
+      } finally { legacyTransitions.delete(id) }
     })
     await getInstalledCapabilityPackagesWithState()
     return
