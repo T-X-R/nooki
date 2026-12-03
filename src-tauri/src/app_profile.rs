@@ -42,7 +42,8 @@ pub fn enable_codex(data: &std::path::Path) -> Result<(), String> {
 pub fn codex_login_command() -> Result<Option<String>, String> {
     let Some((root, _)) = profile(|key| std::env::var_os(key))? else { return Ok(None); };
     let quote = |path: PathBuf| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
-    Ok(Some(format!("env HOME={} CODEX_HOME={} codex -c 'cli_auth_credentials_store=\"file\"' login", quote(root.join("home")), quote(root.join("home/.codex")))))
+    let codex_home = quote(root.join("home/.codex"));
+    Ok(Some(format!("mkdir -p {codex_home} && env HOME={} CODEX_HOME={codex_home} codex -c 'cli_auth_credentials_store=\"file\"' login", quote(root.join("home")))))
 }
 
 pub fn configure(config: &mut Config, env: impl Fn(&str) -> Option<OsString>) -> Result<(), String> {

@@ -24,6 +24,42 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Fresh-workspace login correction — 0.44.1 (T02/T08):**
+Installed acceptance found that Codex 0.170.0 rejects a nonexistent `CODEX_HOME` before login.
+The copied command now creates only the empty independent directory before invoking Codex; opt-in
+and merely viewing status still create no account files. A subprocess regression executes the actual
+shell-quoted command against a stub CLI with an apostrophe in the profile path, verifies the separate
+HOME/CODEX_HOME and login arguments, and leaves the new directory empty. It failed before the fix;
+all four native profile tests pass afterward (`/tmp/nooki-login-directory-{red,green}.log`).
+No authenticated call is inferred: ordinary Codex reports ChatGPT login, whereas the independent
+acceptance directory reports `Not logged in`. The owner must authenticate that separate workspace.
+
+The installed 0.44.0 window is responding again. Its checkpoint 2.0 page created a new Job, displayed
+the deliberate first failure, and completed explicit retry on attempt 2 with both checkpoints retained.
+The Library contains one published `Checkpoint demo`. After separate owner approval, native rollback
+restored version 1.0 and its page; the published document remains readable and both historical tasks
+remain. The game ZIP was reviewed/installed; the first revealed card survived navigation and reopening.
+The work package was reviewed/installed and selected the synthetic document through the Host picker.
+These are partial consolidated receipts, not completion of M1–M8 or T08. No new checkpoint tasks are added.
+
+Music 1.1 was installed with the approved three permissions. Native selection of synthetic WAV audio
+and Host service review led to playback; pause reported 5.2/8.0 seconds and created no Job. After the
+0.44.1 restart, the service count was zero, playback stopped and the file had to be selected again.
+A reviewed 120-second synthetic clip continued across game navigation (1.7 → 11.2 seconds, still
+playing). Disabling the package changed the service count from one to zero; uninstall removed its
+catalog entry while other packages remained. This records the observed M3 flow on the qualified Mac;
+it does not close unrelated K7/K8 criteria. Local evidence is in the existing acceptance directory,
+including `checkpoint-game-music-receipt.json` and `progress.json`.
+
+Desktop build/install passed for 0.44.1 (700.99 MiB, native release compilation 1m 10s); strict deep
+signature verification passed. Installed SHA-256:
+`33f9adb87b9d6ae9ce72f1834d16030b274aa98172c7a6bf798d9d6e2a2a2c47`;
+built/installed normalized code SHA-256:
+`da0b24969f1c3419b16c43e807ed966f34963b018fc2d14ba6a6dfd06b70bd95`.
+Logs: `/tmp/nooki-login-directory-desktop-{build,install}.log` and
+`/tmp/nooki-login-directory-installed-identity.log`. Kit 0.42.1 was exported after building; the same
+profile reopened and its installed UI displays the corrected command. Contract 0.38.0 is unchanged.
+
 **Real Codex in independent test workspaces — 0.44.0 development/core fix (T02/T08):**
 The assembled acceptance run confirmed that baseline test profiles rejected every ordinary Agent
 launcher, preventing real chat/delegation testing even after separate login. Developer center now
@@ -47,9 +83,9 @@ installed Codex execution remain part of T08, not inferred from these checks.
 **Consolidated installed acceptance in progress:** the 0.43.0 test profile completed native developer
 Skill integration, reviewed checkpoint 1.0.0 installation, a failed legacy Job, and reviewed 2.0.0
 migration. Native files retain the old Job/code, copied private value, migration marker and rollback
-record. The new page's visible execution/rollback and remaining M1–M8 flows are not yet accepted;
-desktop coordinate control reported `noWindowsAvailable` while the test process stayed live. No
-navigation defect is concluded from that interaction failure. The owner approved all twelve archived
+record. At that point desktop coordinate control reported `noWindowsAvailable` while the test process
+stayed live; interaction subsequently recovered and the page/retry/rollback receipts are recorded above.
+No navigation defect was concluded from that interaction failure. The owner approved all twelve archived
 acceptance packages and their synthetic-data/Codex/chat/delegation/schedule scope. Local inventory,
 authorization and progress: `/tmp/nooki-final-acceptance-17__b279/`.
 

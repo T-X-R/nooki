@@ -208,6 +208,8 @@ installing an update: Reload uses the installed bytes, not files in your project
 On Nooki 0.44.0+, real Codex testing is an explicit choice inside that test workspace's Trial and
 diagnostics panel. It is disabled by default. After consent, copy the displayed isolated login command
 and sign in through Codex; it targets only this workspace's home and uses Codex-owned file login.
+Nooki 0.44.1+ creates the empty Codex directory in that command before invoking the CLI. An existing
+ordinary Codex login does not authenticate this independent workspace.
 Refresh status after login, then retry chat. The choice persists for that workspace and allows only
 Codex; no ordinary account, history or documents are imported. Calls can use account quota. Package
 permissions, selected inputs and Host reviews still apply. Enabling access is not proof of a successful

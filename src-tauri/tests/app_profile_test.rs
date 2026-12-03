@@ -36,6 +36,18 @@ fn explicit_profile_opt_in_allows_only_codex_and_keeps_login_separate() {
         assert!(command.contains("'\\''"), "Quote apostrophes in the workspace path");
         assert!(command.contains("cli_auth_credentials_store=\"file\""));
         assert!(!root.join("home/.codex").exists(), "Opt-in must not create or copy login data");
+        // Execute the copied command against a stub CLI: a fresh CODEX_HOME must exist
+        // before Codex loads configuration, without touching the user's account.
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let stub = bin.join("codex");
+        fs::write(&stub, "#!/bin/sh\n[ -d \"$CODEX_HOME\" ] || exit 71\n[ \"$HOME/.codex\" = \"$CODEX_HOME\" ] || exit 72\n[ \"$1\" = '-c' ] && [ \"$2\" = 'cli_auth_credentials_store=\"file\"' ] && [ \"$3\" = login ]\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+        let status = std::process::Command::new("/bin/sh").args(["-c", &command])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display())).status().unwrap();
+        assert!(status.success(), "Copied login command must initialize the empty isolated home");
+        assert!(fs::read_dir(root.join("home/.codex")).unwrap().next().is_none());
         let marker: serde_json::Value = serde_json::from_slice(&fs::read(root.join("profile.json")).unwrap()).unwrap();
         assert_eq!(marker["storeId"], serde_json::json!(vec![1; 16]));
         assert_eq!(marker["codexEnabled"], true);
