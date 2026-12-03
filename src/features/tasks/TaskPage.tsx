@@ -4,7 +4,7 @@ import { ChevronRightIcon } from '@radix-ui/react-icons'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { InstalledCapability, TaskRecord } from '../../../packages/capability-contract/src/index.ts'
 import { taskRunner } from '../../platform/tasks.ts'
-import { CONVERSATION_OWNER, LEGACY_REVIEW } from '../conversation/conversation-model.ts'
+import { CONVERSATION_OWNER } from '../conversation/conversation-model.ts'
 import { conversationClient } from '../conversation/conversation-client.ts'
 import { groupTasks, taskInputText } from './task-groups.ts'
 
@@ -57,7 +57,7 @@ export function TaskPage({ language, installed, selectedId, onOpenCapability, on
     const canRetry = !record.scheduleId && parentActive && (platform || capability?.enabled && capability.manifest.version === record.capabilityVersion)
     return <article className={`capability-card ${nested ? 'task-group-entry' : ''} ${selectedId === record.id ? 'task-selected' : ''}`} id={`task-${record.id}`} key={record.id}>
       <div className="capability-card-copy">
-        <div className="capability-card-title"><h3>{platform ? (record.job === 'respond' ? (zh ? '生成回复' : 'Generate reply') : record.job === 'save-answer' ? (zh ? '保存资料' : 'Save to Library') : record.job) : record.capabilityId === LEGACY_REVIEW ? (zh ? '以前的每周回顾' : 'Previous Weekly Review') : capability?.manifest.locales?.[language]?.name ?? capability?.manifest.name ?? record.capabilityId}</h3><span className={`task-status task-status-${record.status}`}>{statuses[record.status]}</span></div>
+        <div className="capability-card-title"><h3>{platform ? (record.job === 'respond' ? (zh ? '生成回复' : 'Generate reply') : record.job === 'save-answer' ? (zh ? '保存资料' : 'Save to Library') : record.job) : capability?.manifest.locales?.[language]?.name ?? capability?.manifest.name ?? record.capabilityId}</h3><span className={`task-status task-status-${record.status}`}>{statuses[record.status]}</span></div>
         {nested && <p className="task-entry-subject">{taskInputText(record, 'message') || taskInputText(record, 'title')}</p>}
         {record.parentExecutionId && <p>{zh ? '随父任务停止' : 'Stops with its parent Job'} · <a href={`#task-${record.parentExecutionId.slice(0, record.parentExecutionId.lastIndexOf(':'))}`}>{zh ? '查看父任务' : 'View parent Job'}</a></p>}
         <p>{new Date(record.createdAt).toLocaleString(zh ? 'zh-CN' : 'en-US')} · {zh ? `已保存 ${Object.keys(record.checkpoints).length} 个步骤 · 第 ${record.attempt} 次执行` : `${Object.keys(record.checkpoints).length} saved steps · Attempt ${record.attempt}`}</p>

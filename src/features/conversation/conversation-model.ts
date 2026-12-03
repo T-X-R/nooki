@@ -6,7 +6,6 @@ import { referenceHref } from '../../../packages/capability-contract/src/referen
 import type { ConversationAttachment, ConversationArtifact } from './conversation-documents.ts'
 
 export const CONVERSATION_OWNER = 'workbench.conversations'
-export const LEGACY_REVIEW = 'com.personal.weekly-review'
 export type AsyncQuestion = { title: string; options?: string[] | null }
 export type ConversationItem = { id: string; type: string; clientId?: string; text?: string; phase?: string; delivery?: string | null; questions?: AsyncQuestion[] | null; summary?: string[]; content?: { type: string; text?: string }[]; command?: string; aggregatedOutput?: string; status?: string; tool?: string; server?: string; changes?: unknown[]; error?: unknown; result?: unknown }
 export type ConversationTurn = { id: string; items: ConversationItem[]; status: string; error?: { message: string }; startedAt?: number | null; completedAt?: number | null; durationMs?: number | null }

@@ -15,7 +15,7 @@ import type { DocumentReference, SelectedDocument, TaskRecord } from '../../../p
 import { parseReferenceHref } from '../../../packages/capability-contract/src/references.ts'
 import { taskRunner } from '../../platform/tasks.ts'
 import { conversationClient } from './conversation-client.ts'
-import { CONVERSATION_OWNER, LEGACY_REVIEW, conversationRuntimeName, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
+import { CONVERSATION_OWNER, conversationRuntimeName, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
 import { listLibraryDocuments, searchLibraryContent, type LibraryDocumentMetadata } from '../../platform/document-library.ts'
 import './conversation.css'
 import { createGreetingRotation, type conversationGreetings } from './conversation-greetings.ts'
@@ -85,7 +85,6 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
   const [busy, setBusy] = useState(false)
   const [preparing, setPreparing] = useState<{ threadId: string | null; message: string; documentIds: string[]; folders: FolderAttachment[]; uploads: ConversationAttachment[] } | null>(null)
   const [saving, setSaving] = useState<SaveAnswerInput | null>(null)
-  const [showLegacy, setShowLegacy] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
   const deliveredTurn = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -96,7 +95,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
     if (thread?.task && deliveryTurnId && deliveredTurn.current && (!targetId || targetId === selected)) {
       return observeDelivery(thread.task.id, deliveryTurnId, deliveredTurn.current)
     }
-  }, [thread, deliveryTurnId, selected, targetId, showLegacy])
+  }, [thread, deliveryTurnId, selected, targetId])
   const boardTask = thread?.task ?? board.cards.find(card => card.threadId === selected)
   const goalTask = boardTask?.engine === 'goals' ? boardTask : undefined
   const taskInputDisabled = goalTask ? !!goalTask.archived || !!goalTask.restored : !!boardTask && !['question', 'review'].includes(boardTask.status)
@@ -109,11 +108,10 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
     ? (thread?.turns.some((turn) => turn.items.some((item) => item.type === 'userMessage' && item.clientId === running.id)) ? null : running.input as ConversationInput)
     : preparing?.threadId === selected ? preparing : null
   const loading = !!selected && !thread && !error && !historyError && !pending
-  const legacy = tasks.filter((t) => t.capabilityId === LEGACY_REVIEW && t.job === 'generate' && t.status === 'completed')
   const act = async (action: () => Promise<unknown>) => { setBusy(true); setError(null); try { await action() } catch (e) { setError(String(e)) } finally { setBusy(false) } }
   const select = (id: string | null) => {
     drafts.set(selected ?? 'new', { text, ids, folders, uploads, handoff }); currentSession = id; setSelected(id); setMention(null)
-    const draft = drafts.get(id ?? 'new'); setText(draft?.text ?? ''); setIds(draft?.ids ?? []); setFolders(draft?.folders ?? []); setUploads(draft?.uploads ?? []); setHandoff(draft?.handoff); setOffer(null); setPicker(false); setShowLegacy(false); setError(null); setHistoryError(null); follow.current = true
+    const draft = drafts.get(id ?? 'new'); setText(draft?.text ?? ''); setIds(draft?.ids ?? []); setFolders(draft?.folders ?? []); setUploads(draft?.uploads ?? []); setHandoff(draft?.handoff); setOffer(null); setPicker(false); setError(null); setHistoryError(null); follow.current = true
   }
   useEffect(() => {
     let current = true
@@ -258,7 +256,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
   const renderQuestion = (turn: ConversationTurn, item: ConversationItem) => isAsyncQuestion(item) ? <ConversationQuestion key={item.id} threadId={thread!.id} turnId={turn.id} item={item} active={turn.status === 'inProgress'} reply={asyncQuestionReply(thread!.turns, item.id)} zh={zh} /> : <aside className="conversation-question" key={item.id}><strong>{zh ? '执行中的消息' : 'Message during the task'}</strong><ConversationMarkdown text={item.text ?? ''} onDocument={onDocument} zh={zh} /></aside>
   const taskHint = (task: TaskRecord) => task.status === 'interrupted' ? (zh ? '会话连接已断开，可重新连接以核对执行状态。' : 'The connection was lost. Reconnect to check the execution state.') : task.status === 'cancelled' ? (zh ? '已请求停止，可重新连接核对状态，或发送新消息继续。' : 'Stop requested. Reconnect to check its state, or send a message to continue.') : task.error
   const showInitialPlaceholder = conversationTasks.filter((task) => task.job === 'respond').length <= 1 && waitingForInitialResponse(thread?.turns ?? [], !!thread?.nextCursor)
-  const empty = !goalTask && !showLegacy && !loading && !pending && !thread?.turns.length && !running
+  const empty = !goalTask && !loading && !pending && !thread?.turns.length && !running
   return <div className="conversation-page">
     <header className="conversation-toolbar">
       {selected && <span className="conversation-thread-title">{thread?.name || thread?.preview}</span>}
@@ -270,15 +268,14 @@ export function ConversationPage({ onSelected, language, selectedAgent, incoming
         if (id !== selected) select(id)
         setOffer(draft)
       }} />
-      {!!legacy.length && <button className="quiet-button" onClick={() => setShowLegacy(!showLegacy)}>{zh ? '以前的回顾草稿' : 'Previous review drafts'}</button>}
       {selected && <button className="icon-button" aria-label={zh ? '刷新对话' : 'Refresh conversation'} onClick={() => void act(() => conversationClient.read(selected))}><ReloadIcon /></button>}
     </header>
     <div className="conversation-layout">
       <section className={`conversation-main ${empty ? 'is-empty' : ''}`} aria-label={zh ? '当前对话' : 'Current conversation'}>
 
         <div className="conversation-messages" ref={scroll} onWheel={(event) => { if (event.deltaY < 0) follow.current = false }} onKeyDown={(event) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey)) follow.current = false }} onClickCapture={(event) => { if ((event.target as HTMLElement).closest('summary')) follow.current = false }} onScroll={() => { const el = scroll.current!; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 2 }}>
-          {!showLegacy && goalTask && <ConversationTaskCard task={goalTask} zh={zh} onOpen={onTask} />}
-          {showLegacy ? <div className="conversation-legacy">{legacy.map((task) => { const draft = task.result as { id: string; title: string; content: string }; return <article key={task.id}><h3>{draft.title}</h3><div className="conversation-markdown"><ConversationMarkdown text={draft.content} onDocument={onDocument} zh={zh} /></div><button className="quiet-button" onClick={() => save(draft.id, draft.content, draft.title)}>{zh ? '保存到资料库' : 'Save to Library'}</button></article> })}</div> : loading ? <div className="conversation-state" role="status"><ReloadIcon className="spin" />{zh ? '正在读取对话…' : 'Loading conversation…'}</div> : empty ? <div className="conversation-empty"><img src={agentCat} alt="" /><h2>{greeting?.[language]}</h2><p>{zh ? '带上一个问题，或几份资料，慢慢理出头绪。' : 'Bring a question or a few documents, and work through them at your own pace.'}</p></div> : <>
+          {goalTask && <ConversationTaskCard task={goalTask} zh={zh} onOpen={onTask} />}
+          {loading ? <div className="conversation-state" role="status"><ReloadIcon className="spin" />{zh ? '正在读取对话…' : 'Loading conversation…'}</div> : empty ? <div className="conversation-empty"><img src={agentCat} alt="" /><h2>{greeting?.[language]}</h2><p>{zh ? '带上一个问题，或几份资料，慢慢理出头绪。' : 'Bring a question or a few documents, and work through them at your own pace.'}</p></div> : <>
             {thread?.nextCursor && <button className="quiet-button" disabled={busy} onClick={() => void act(() => conversationClient.read(selected!, thread.nextCursor))}>{zh ? '加载更早消息' : 'Load earlier messages'}</button>}
             {thread?.turns.map((turn) => <div className="conversation-turn" key={turn.id} ref={turn.id === deliveryTurnId && turn.status === 'completed' ? deliveredTurn : undefined}>{turn.items.filter((item) => item.type === 'userMessage' && !questionReplyIds.has(item.id)).map((item) => renderItem(turn, item))}
               {turn.items.some(isProcessHistory) && <TurnProcess turn={turn} zh={zh}>{turn.items.filter(isProcessHistory).map((item) => isProcessMessage(item) ? renderQuestion(turn, item) : renderItem(turn, item))}</TurnProcess>}

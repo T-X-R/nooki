@@ -10,7 +10,7 @@ import type { InstalledCapability } from '../../platform/capability-host.ts'
 import { grantSelectedDocuments, readSourceReference } from '../../platform/document-grants.ts'
 import { changeLibrary, listLibraryDocuments, readLibraryDocument, searchLibraryContent, type LibraryDocument, type LibraryDocumentMetadata, type Organization } from '../../platform/document-library.ts'
 import { folderOptions, uniqueFolderName, validateFolder } from '../../platform/library-folders.ts'
-import { CONVERSATION_OWNER, LEGACY_REVIEW } from '../conversation/conversation-model.ts'
+import { CONVERSATION_OWNER } from '../conversation/conversation-model.ts'
 import { capabilityCopy, CapabilityIcon } from '../capabilities/capability-presentation.tsx'
 import { useWorkbench } from '../../platform/preferences.ts'
 import { exportMarkdown } from '../../platform/user-data.ts'
@@ -67,7 +67,7 @@ export function LibraryPage({ openFiles, organization, organizationError, instal
   const [recipient, setRecipient] = useState('')
   const [grantBusy, setGrantBusy] = useState(false)
   const [grantError, setGrantError] = useState<string | null>(null)
-  const recipients = installed.filter(cap => cap.manifest.id !== LEGACY_REVIEW && cap.enabled && cap.manifest.permissions.includes('documents.read-selected'))
+  const recipients = installed.filter(cap => cap.enabled && cap.manifest.permissions.includes('documents.read-selected'))
   const origins = organization.origins
   const installedNames = useMemo(() => new Map<string, string>(installed.map((cap): [string, string] => [cap.manifest.id, capabilityCopy(cap, language).name]).concat([[CONVERSATION_OWNER, zh ? '对话' : 'Conversations']])), [installed, language, zh])
   const destinations = folderOptions(folders, rootName)

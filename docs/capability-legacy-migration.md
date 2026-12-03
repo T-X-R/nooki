@@ -12,12 +12,8 @@ acceptance fixtures or third-party installations. Inspect a user's installed reg
 | --- | --- | --- |
 | `com.example.checkpoint-demo` | v1 / 1.0.0 | Original fixture retained in `examples/checkpoint-demo/legacy`; 2.0.0 uses the public isolated SDK and the reviewed upgrade below |
 | `example.meeting-notes` | v1 / 1.3.0 | Retained trusted reference for prior Agent/handoff behavior; isolated Codex work and chat templates provide the new development path; no automatic data conversion claimed |
-| `com.personal.weekly-review` | v1 / 0.1.0 | Hidden legacy catalog entry; preserve its source, historical tasks and documents; do not re-enable or delete it as part of migration |
+| `com.personal.weekly-review` | v1 / 0.1.0 | Retired built-in package. Startup removes its obsolete bundled registration. Previously saved tasks and documents remain in user data. |
 | Developer legacy starter | v1 / 1.0.0 template | Still available through explicit `--template legacy`; new projects default to an isolated template |
-
-The existing weekly-review exclusions remain in `src/platform/capability-runtime.ts` and
-`src/features/conversation/conversation-model.ts`. They are legacy compatibility behavior, not a pattern
-for new packages. Other Host/runtime business routing must remain package-independent.
 
 ## Reviewed same-ID upgrade (Nooki 0.43+)
 

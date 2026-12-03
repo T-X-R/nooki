@@ -17,7 +17,7 @@ import { emptyOrganization, type Organization } from '../platform/library-store.
 import { taskRunner } from '../platform/tasks.ts'
 import { observeIsolatedJobs } from '../platform/isolated-jobs.ts'
 import i18n from '../shared/i18n.ts'
-import { CONVERSATION_OWNER, LEGACY_REVIEW } from '../features/conversation/conversation-model.ts'
+import { CONVERSATION_OWNER } from '../features/conversation/conversation-model.ts'
 import { ConversationPage } from '../features/conversation/ConversationPage.tsx'
 import { TaskBoardPage } from '../features/task-board/TaskBoardPage.tsx'
 import { taskBoardAgent } from '../features/task-board/task-board-agent.ts'
@@ -179,7 +179,7 @@ function App() {
   }
 
   const openCapability = (id: string) => {
-    if (id === LEGACY_REVIEW || id === CONVERSATION_OWNER) { navigate('conversations'); return }
+    if (id === CONVERSATION_OWNER) { navigate('conversations'); return }
     void leaveCurrentPage().then(ok => { if (ok) { setPageTarget(undefined); setPageReview(undefined); setReturnRoute(undefined); setActiveCapabilityId(id); setView('capability'); setCommandOpen(false) } })
   }
 
@@ -243,7 +243,7 @@ function App() {
               {view === 'tasks' && <TaskPage selectedId={executionTarget} onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} language={language} installed={installedCapabilities} onOpenCapability={openCapability} />}
               {view === 'skills' && <SkillPoolPage language={language} />}
               {view === 'library' && <LibraryPage openFiles={returnToFiles} organization={organization} organizationError={organizationError} onAddToConversation={(ids) => { setConversationDocuments(ids); navigate('conversations') }} installed={installedCapabilities} target={documentTarget} onOpenCapability={openCapability} onDocument={openDocument} />}
-              {view === 'capabilities' && <CapabilitiesPage installed={installedCapabilities.filter((cap) => cap.manifest.id !== LEGACY_REVIEW)} onRefresh={refreshCapabilities} onOpenCapability={openCapability} onNotice={showNotice} />}
+              {view === 'capabilities' && <CapabilitiesPage installed={installedCapabilities} onRefresh={refreshCapabilities} onOpenCapability={openCapability} onNotice={showNotice} />}
               {view === 'capability' && activeCapabilityId && getCapabilityModule(activeCapabilityId) && <CapabilityErrorBoundary key={`${activeCapabilityId}:${getCapabilityModule(activeCapabilityId)!.manifest.version}:${pageTarget ? pageTargetKey(pageTarget) : "default"}`} onBack={() => navigate('capabilities')} language={language}><CapabilityPage module={getCapabilityModule(activeCapabilityId)!} target={pageTarget} review={pageReview} onOpened={pageOpened} onReturn={returnRoute ? returnToSource : undefined} /></CapabilityErrorBoundary>}
               {view === 'settings' && <SettingsPage onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} installed={installedCapabilities} onNotice={showNotice} agents={agents} capabilityAgent={capabilityAgent} onChooseAgent={chooseAgent} onRefreshAgents={refreshAgents} updates={updates} />}
               </div>
