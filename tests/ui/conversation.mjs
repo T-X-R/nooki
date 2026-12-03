@@ -68,6 +68,13 @@ await page.addInitScript((installed)=>{
   if(command==='skill_pool_list')return [{name:'test-skill',title:'Test skill',description:'test'}];
   if(command==='conversation_list' && args.cursor)return {data:[{id:'earliest',preview:'更早创建但最近更新',createdAt:0,updatedAt:9999999999,turns:[]}],nextCursor:null};
   if(command==='conversation_list')return {data:[...(current ? [{...current,turns:[]}] : []),{...old,turns:[]},...(window.qa.additional || [])],nextCursor:window.qa.more ? 'older-page' : null};
+  if(command==='conversation_answer_approval'){
+   const {threadId,requestId,requestToken,decision}=args;
+   if(threadId!==old.id || !old.approvals?.some(request=>request.id===requestId && request.requestToken===requestToken)) throw new Error('Unknown approval request');
+   (window.qa.approvalReplies??=[]).push({threadId,requestId,decision});
+   old.approvals=old.approvals.filter(request=>request.id!==requestId);
+   return;
+  }
   if(command==='conversation_read'){await new Promise(r=>setTimeout(r,window.qa.readDelay));return structuredClone(args.id==='old'?old:current??{id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]})}
   if(command==='conversation_create'){await new Promise(r=>setTimeout(r,700));if(window.qa.failCreate){window.qa.failCreate=false;throw new Error('模拟创建失败')}return {id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]}}
   if(command==='conversation_run')return new Promise(resolve=>{
@@ -242,8 +249,15 @@ await composer.press('Shift+Enter');
 assert.equal(await composer.inputValue(), 'nooki\n', 'Shift+Enter still inserts a newline');
 const add = page.getByRole('button',{name:'添加到消息',exact:true});
 await add.click();
-await page.getByRole('menuitem',{name:'调用技能'}).click();
-await page.getByRole('option',{name:/test-skill/}).click();
+const additions=page.getByRole('menu',{name:'添加到消息',exact:true});
+await additions.getByRole('menuitem',{name:'引用资料',exact:true}).waitFor();
+assert.equal(await additions.getByRole('menuitem',{name:'上传附件',exact:true}).isVisible(),true);
+const addMenuBounds=await additions.boundingBox(), addButtonBounds=await add.boundingBox();
+assert.ok(addMenuBounds.y+addMenuBounds.height<=addButtonBounds.y,'Add opens above the bottom-left trigger');
+await additions.getByRole('menuitem',{name:/每日总结/}).click();
+assert.match(await composer.inputValue(),/qa\.commands/);
+await add.click();
+await additions.getByRole('menuitem',{name:/test-skill/i}).click();
 assert.match(await composer.inputValue(), /\$test-skill/);
 await add.click();
 await page.getByRole('menuitem',{name:'引用资料',exact:true}).click();
@@ -253,13 +267,37 @@ await add.click();
 await page.getByRole('menuitem',{name:'引用资料',exact:true}).click();
 await page.locator('.conversation-picker-list').getByRole('checkbox').first().check();
 await page.getByRole('button',{name:'关闭资料选择'}).click();
-await page.getByRole('button',{name:/文件权限/}).click();
-await page.getByRole('option',{name:'只读文件'}).click();
+const permission=page.getByRole('button',{name:/会话权限/});
+await permission.click();
+const permissionMenu=page.getByRole('listbox',{name:'会话权限'});
+for(const label of ['请求批准','帮我批准','完全权限']) {
+ const option=permissionMenu.getByRole('option',{name:new RegExp(label)});
+ await option.waitFor();
+ const title=option.getByText(label,{exact:true});
+ const lineCount=await title.evaluate(el=>{
+   const range=document.createRange(); range.selectNodeContents(el);
+   return new Set([...range.getClientRects()].map(r=>r.top)).size;
+ });
+ assert.equal(lineCount,1,label+' fits without wrapping');
+}
+await permissionMenu.getByRole('option',{name:/帮我批准/}).click();
 assert.equal(await page.evaluate(()=>window.qa.modelReads||0),0, 'Opening a chat does not query the model catalog');
 await page.getByLabel('模型、思考程度与速度').click();
-await page.getByLabel('思考程度',{exact:true}).selectOption('high');
-await page.getByLabel('速度',{exact:true}).selectOption('priority');
-await composer.click();
+const modelPanel=page.locator('.composer-model-panel');
+assert.equal(await modelPanel.getByRole('combobox').count(),0, 'Model preferences use the same styled surface');
+const model=modelPanel.getByRole('radio',{name:'Local model',exact:true});
+await model.waitFor();
+assert.equal(await model.isChecked(),true);
+const high=modelPanel.getByRole('radio',{name:/^(high|高)$/i});
+await modelPanel.getByText('high',{exact:true}).click();
+assert.equal(await high.isChecked(),true);
+const fast=modelPanel.getByRole('radio',{name:'Fast',exact:true});
+await modelPanel.getByRole('radio',{name:'标准',exact:true}).focus();
+await page.keyboard.press('ArrowRight');
+assert.equal(await fast.isChecked(),true);
+await page.keyboard.press('Escape');
+await modelPanel.waitFor({state:'hidden'});
+assert.equal(await page.getByLabel('模型、思考程度与速度').evaluate(el=>el===document.activeElement),true);
 await page.locator('.conversation-composer input[type="file"]').setInputFiles({name:'附件.txt',mimeType:'text/plain',buffer:Buffer.from('测试附件')});
 await page.getByText('附件.txt',{exact:true}).waitFor();
 await page.getByRole('textbox',{name:'消息',exact:true}).fill('马上显示的新会话');
@@ -283,7 +321,7 @@ assert.equal(await newSession.count(),1);
 const user=page.locator('.conversation-user').filter({hasText:'马上显示的新会话'});
 assert.equal(await user.count(),1);
 assert.equal(await page.getByText('正在生成…',{exact:true}).isVisible(),true, 'First turn has a placeholder before output');
-assert.deepEqual(await page.evaluate(()=>window.qa.options), {readOnly:true,model:'local-model',effort:'high',speed:'priority'});
+assert.deepEqual(await page.evaluate(()=>window.qa.options), {approvalMode:'assisted',model:'local-model',effort:'high',speed:'priority'});
 await page.evaluate(()=>window.qa.startTurn()); await page.waitForTimeout(100);
 assert.equal(await user.count(),1, 'Native user event must replace the pending message');
 assert.deepEqual(await attachmentOrder(user),['conversation-message-sources','conversation-message-sources','conversation-message-body'],'Retained attachments appear above the message text');
@@ -379,6 +417,33 @@ assert.equal(await composer.inputValue(), '', 'A follow-up message clears as soo
 await page.locator('.conversation-user').filter({hasText:'第二轮继续修改'}).waitFor();
 assert.equal(await page.getByText('正在生成…',{exact:true}).count(),0, 'Follow-up turns need no generation placeholder');
 assert.equal(await page.getByText('正在准备对话…',{exact:true}).count(),0);
+// Opening a running chat restores its outstanding native approvals.
+await page.evaluate(()=>{
+ const thread=window.qa.old;
+ window.qa.readDelay=0;
+ thread.turns.push({id:'approval-turn',status:'inProgress',items:[]});
+ thread.approvals=[{id:12,requestToken:'token-12',method:'item/commandExecution/requestApproval',params:{
+   threadId:thread.id,turnId:'approval-turn',itemId:'tool-12',command:'echo approval-demo',reason:'Verify the local approval flow',
+ }}];
+});
+await page.getByRole('button',{name:'历史测试会话',exact:true}).click();
+const approve=page.getByRole('button',{name:'允许此次操作',exact:true});
+const reject=page.getByRole('button',{name:'拒绝',exact:true});
+await approve.waitFor();
+assert.equal(await page.getByText('echo approval-demo',{exact:true}).isVisible(),true);
+await approve.click();
+await approve.waitFor({state:'hidden'});
+await page.evaluate(()=>{
+ window.qa.old.approvals=[{id:13,requestToken:'token-13',method:'item/commandExecution/requestApproval',params:{
+   threadId:'old',turnId:'approval-turn',itemId:'tool-13',command:'echo second-demo',reason:'Another request',
+ }}];
+ window.dispatchEvent(new Event('focus'));
+});
+await reject.click();
+await reject.waitFor({state:'hidden'});
+assert.deepEqual(await page.evaluate(()=>window.qa.approvalReplies),[
+ {threadId:'old',requestId:12,decision:'accept'},{threadId:'old',requestId:13,decision:'decline'},
+]);
 assert.deepEqual(errors,[]);
 console.log('PASS: loading feedback, public summaries, capability confirmation, live scrolling, process scrolling, immediate session listing, message reconciliation and nested folder saving and per-turn process disclosure');
 

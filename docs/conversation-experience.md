@@ -23,3 +23,11 @@ Preserve each text segment before a tool call, retain the tool's ID through comp
 ## Choosing an agent
 
 New conversations inherit the app's configured default. The composer can override that choice for one new thread using an installed, supported adapter. The host validates the choice. Existing sessions show their bound agent. Codex model, effort, speed and permission controls apply to Codex turns. Verify a Claude override leaves the next new chat on the original default.
+
+## Composer and permissions
+
+The add menu lists Library documents, local attachments, usable skills and enabled command capabilities. Selecting a skill or capability adds it to the draft. The model panel loads the installed Codex catalog on demand and groups its supported reasoning and speed choices.
+
+Ordinary Codex chats default to **Ask for approval**. Codex can edit its workspace and sends requests for extra access to the chat. **Approve for me** keeps the workspace sandbox and routes escalation to the Codex automatic reviewer. **Full access** runs with the local account’s filesystem and network access. Each submitted or queued turn captures its selected mode. Starting another chat resets the choice, and existing read-only preferences remain restrictive until the user chooses a mode.
+
+Pending command, file and permission requests belong to the native connection and thread. Opening the conversation shows outstanding requests. Allowing a permissions request grants only the requested scope for that turn.

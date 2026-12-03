@@ -9,9 +9,11 @@ export const CONVERSATION_OWNER = 'workbench.conversations'
 export type AsyncQuestion = { title: string; options?: string[] | null }
 export type ConversationItem = { id: string; type: string; clientId?: string; text?: string; phase?: string; delivery?: string | null; questions?: AsyncQuestion[] | null; summary?: string[]; content?: { type: string; text?: string }[]; command?: string; aggregatedOutput?: string; status?: string; tool?: string; server?: string; changes?: unknown[]; error?: unknown; result?: unknown }
 export type ConversationTurn = { id: string; items: ConversationItem[]; status: string; error?: { message: string }; startedAt?: number | null; completedAt?: number | null; durationMs?: number | null }
-export type Conversation = { id: string; taskId?: string; task?: BoardCard & { deliveryTurnId?: string }; agent?: string; archived?: boolean; name?: string; preview: string; createdAt: number; updatedAt: number; model?: string; capabilityTools?: 'available' | 'new-conversation-required'; status?: { type: string }; turns: ConversationTurn[]; nextCursor?: string | null }
-export type ConversationEvent = { method: string; params?: { threadId?: string; turnId?: string; turn?: ConversationTurn; item?: ConversationItem; itemId?: string; delta?: string; summaryIndex?: number; message?: string } }
-export type ConversationOptions = { readOnly?: boolean; model?: string; effort?: string; speed?: string }
+export type ApprovalMode = 'ask' | 'assisted' | 'full'
+export type ApprovalRequests = (NonNullable<BoardCard['requests']>[number] & { requestToken: string })[]
+export type Conversation = { id: string; approvals?: ApprovalRequests; taskId?: string; task?: BoardCard & { deliveryTurnId?: string }; agent?: string; archived?: boolean; name?: string; preview: string; createdAt: number; updatedAt: number; model?: string; capabilityTools?: 'available' | 'new-conversation-required'; status?: { type: string }; turns: ConversationTurn[]; nextCursor?: string | null }
+export type ConversationEvent = { method: string; params?: { approvals?: ApprovalRequests; threadId?: string; turnId?: string; turn?: ConversationTurn; item?: ConversationItem; itemId?: string; delta?: string; summaryIndex?: number; message?: string } }
+export type ConversationOptions = { approvalMode?: ApprovalMode; readOnly?: boolean; model?: string; effort?: string; speed?: string }
 export type ConversationInput = { options?: ConversationOptions; boardTask?: { runId: string; title: string }; threadId: string; message: string; documentIds: string[]; snapshotId: string; handoffId?: string; capabilityTurnId?: string; folders?: FolderAttachment[]; uploads?: ConversationAttachment[]; skills?: string[] }
 export type ConversationResult = { threadId: string; turnId: string; artifacts?: ConversationArtifact[] }
 export type SaveAnswerInput = { threadId?: string; messageId: string; sourceMessageId?: string; sourceArtifactId?: string; title: string; content: string; date: string; language: 'zh' | 'en'; targetDocumentId?: string; expectedRevision?: string; destination?: { folderId?: string } | { topicId?: string; section: LibrarySection } }
@@ -76,6 +78,7 @@ export function retainPublicSummary(previous: ConversationItem | undefined, item
 export function applyConversationEvent(thread: Conversation, event: ConversationEvent): Conversation {
   const p = event.params
   if (!p || p.threadId !== thread.id) return thread
+  if (event.method === 'workbench/approvals' && p.approvals) return { ...thread, approvals: p.approvals }
   const turnId = p.turn?.id ?? p.turnId
   if (!turnId) return thread
   let turns = [...thread.turns]

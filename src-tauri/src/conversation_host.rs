@@ -185,6 +185,9 @@ impl ConversationHost {
         }
         self.codex.read(id, cursor).await
     }
+    pub async fn answer_approval(&self, thread_id: &str, request_id: &Value, request_token: &str, decision: &str) -> Result<(), String> {
+        self.codex.answer_approval(thread_id, request_id, request_token, decision).await
+    }
     pub async fn answer_question(&self, thread_id: &str, turn_id: &str, item_id: &str, answers: &[String]) -> Result<(), String> {
         if self.owns(thread_id)? { return Err("This agent does not support async questions".into()); }
         self.codex.answer_question(thread_id, turn_id, item_id, answers).await
@@ -268,11 +271,16 @@ impl ConversationHost {
     }
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all="lowercase")]
+pub enum ConversationApprovalMode { Ask, Assisted, Full }
+
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase", deny_unknown_fields)]
 pub struct TurnOptions {
     #[serde(default)]
     pub read_only: bool,
+    pub approval_mode: Option<ConversationApprovalMode>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub speed: Option<String>,

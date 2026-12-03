@@ -4,14 +4,14 @@ import type { AgentTool } from '../../platform/agent-tools.ts'
 import { ConversationModelControls } from './ConversationModelControls.tsx'
 import { ConversationHandoffs, HandoffOffer, type HandoffDraft } from './ConversationHandoffs.tsx'
 import { taskBoard, goalCommand } from '../task-board/task-board.ts'
-import { ConversationGoalRequests } from './ConversationGoalRequests.tsx'
+import { ConversationGoalRequests, ConversationRequests } from './ConversationGoalRequests.tsx'
 import { ConversationTaskCard } from './ConversationTaskCard.tsx'
 import { observeDelivery } from '../desktop-pet/delivery-receipts.ts'
 import { attachmentDocumentIds, type FolderAttachment, type LibrarySelection } from './library-folder-attachments.ts'
 import { FolderIcon } from '../library/LibraryDirectory.tsx'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, Cross2Icon, FileTextIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, Share1Icon, StopIcon, UploadIcon } from '@radix-ui/react-icons'
+import { ArrowUpIcon, LockClosedIcon, LightningBoltIcon, Component1Icon, CheckIcon, ChevronDownIcon, Cross2Icon, FileTextIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, Share1Icon, StopIcon, UploadIcon } from '@radix-ui/react-icons'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { DocumentReference, SelectedDocument, TaskRecord } from '../../../packages/capability-contract/src/index.ts'
@@ -19,7 +19,7 @@ import { parseReferenceHref } from '../../../packages/capability-contract/src/re
 import { taskRunner } from '../../platform/tasks.ts'
 import { conversationQueue } from './conversation-queue.ts'
 import { conversationClient } from './conversation-client.ts'
-import { CONVERSATION_OWNER, type ConversationOptions, conversationAgentName, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
+import { CONVERSATION_OWNER, type ApprovalMode, type ConversationOptions, conversationAgentName, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
 import { listLibraryDocuments, searchLibraryContent, type LibraryDocumentMetadata } from '../../platform/document-library.ts'
 import './conversation.css'
 import { createGreetingRotation, type conversationGreetings } from './conversation-greetings.ts'
@@ -77,7 +77,7 @@ function TurnProcess({ turn, zh, children }: { turn: ConversationTurn; zh: boole
   </details>
 }
 
-export function ConversationPage({ onSelected, language, selectedAgent, agents, incomingSelection, onConsumed, targetId, onTargetConsumed, onDocument, onTask, incomingHandoffId, onHandoffConsumed }: { onSelected(id: string | null): void; language: 'zh' | 'en'; selectedAgent: string; agents: AgentTool[]; incomingSelection: LibrarySelection; onConsumed(): void; targetId: string | null; onTargetConsumed(): void; onDocument(ref: DocumentReference): void; onTask(id: string): void; incomingHandoffId?: string | null; onHandoffConsumed?(): void }) {
+export function ConversationPage({ onSelected, language, selectedAgent, agents, capabilities = [], incomingSelection, onConsumed, targetId, onTargetConsumed, onDocument, onTask, incomingHandoffId, onHandoffConsumed }: { onSelected(id: string | null): void; language: 'zh' | 'en'; selectedAgent: string; agents: AgentTool[]; capabilities?: { id: string; name: string; description?: string }[]; incomingSelection: LibrarySelection; onConsumed(): void; targetId: string | null; onTargetConsumed(): void; onDocument(ref: DocumentReference): void; onTask(id: string): void; incomingHandoffId?: string | null; onHandoffConsumed?(): void }) {
   const zh = language === 'zh'
   const board = useSyncExternalStore(taskBoard.subscribe, taskBoard.snapshot)
   const tasks = useSyncExternalStore(taskRunner.subscribe, taskRunner.getSnapshot, taskRunner.getSnapshot)
@@ -100,6 +100,8 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
   const [options, setOptions] = useState<ConversationOptions>(() => {
     try { return JSON.parse(localStorage.getItem('nooki-conversation-options') || '{}') ?? {} } catch { return {} }
   })
+  const [approvalModes, setApprovalModes] = useState<Partial<Record<string, ApprovalMode>>>({})
+  const approvalMode = approvalModes[selected ?? 'new'] ?? (options.readOnly ? 'read' : 'ask')
   const updateOptions = (next: ConversationOptions) => {
     setOptions(next)
     localStorage.setItem('nooki-conversation-options', JSON.stringify(next))
@@ -227,6 +229,11 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
     setText(next.text); setMention(null)
     requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(next.caret, next.caret) })
   }
+  const appendToComposer = (token: string) => {
+    const prefix = text && !/\s$/.test(text) ? text + ' ' : text
+    const next = prefix + token + ' '
+    editComposer({ text: next, caret: next.length })
+  }
   const trackMention = (element: HTMLTextAreaElement) => {
     const found = element.selectionStart === element.selectionEnd ? skillMention(element.value, element.selectionStart) : null
     setMention(found); setHighlighted(0)
@@ -264,12 +271,18 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
         const created = await conversationClient.create(undefined, agentOverride)
         id = created.id
         useCodexOptions = (created.agent ?? 'codex') === 'codex'
+        setApprovalModes(modes => {
+          const { new: draftMode, ...saved } = modes
+          return useCodexOptions && draftMode ? { ...saved, [created.id]: draftMode } : saved
+        })
         currentSession = id
         setSelected(id)
         setAgentOverride(undefined)
         setPreparing(value => value ? { ...value, threadId: id } : value)
       }
-      const input: ConversationInput = { options: useCodexOptions ? options : undefined, threadId: id, message, documentIds, folders: attachedFolders, uploads: attachedUploads, skills: selectedSkills, snapshotId: crypto.randomUUID(), handoffId: handoff?.id }
+      const { model, effort, speed } = options
+      const turnOptions = approvalMode === 'read' ? { model, effort, speed, readOnly: true } : { model, effort, speed, approvalMode }
+      const input: ConversationInput = { options: useCodexOptions ? turnOptions : undefined, threadId: id, message, documentIds, folders: attachedFolders, uploads: attachedUploads, skills: selectedSkills, snapshotId: crypto.randomUUID(), handoffId: handoff?.id }
       if (queueFollowUp) conversationQueue.add(input, queue?.after ?? running!.id)
       else await taskRunner.start(CONVERSATION_OWNER, 'respond', input)
       drafts.delete('new'); openingGreetings.clearDraft(); follow.current = true
@@ -349,6 +362,11 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
             </article></div>}
             {showInitialPlaceholder && (preparing || running) && <div className="conversation-state" role="status"><ReloadIcon className="spin" />{preparing ? (zh ? '正在准备对话…' : 'Preparing conversation…') : (zh ? '正在生成…' : 'Generating…')}</div>}
           </>}
+          {codexControls && thread?.approvals?.length ? <ConversationRequests requests={thread.approvals} zh={zh} busy={busy} act={act} reply={async (requestId, response) => {
+            const requestToken = thread.approvals?.find(request => request.id === requestId)?.requestToken
+            await invoke('conversation_answer_approval', { threadId: thread.id, requestId, requestToken, decision: response.decision })
+            await conversationClient.read(thread.id)
+          }} /> : null}
           {goalTask && <ConversationGoalRequests task={goalTask} zh={zh} busy={busy} act={act} />}
         </div>
         <div className="conversation-composer-area">
@@ -384,7 +402,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
               </button>)}
             </div>}
             {!!attached.length && <div className="conversation-attachments conversation-skill-chips">{attached.map((name) => <span key={name}><span><Share1Icon />{name}</span></span>)}</div>}
-            <textarea ref={composer} aria-label={zh ? '消息' : 'Message'} placeholder={boardTask ? (zh ? '输入消息…' : 'Message…') : (zh ? '输入消息，$ 或 / 调用技能，或添加一份文档开始修改…' : 'Write a message, type $ or / to use a skill, or add a document to revise…')} value={text} disabled={!!preparing || taskInputDisabled}
+            <textarea ref={composer} aria-label={zh ? '消息' : 'Message'} placeholder={zh ? '输入消息…' : 'Write a message…'} value={text} disabled={!!preparing || taskInputDisabled}
               onChange={(event) => { setText(event.target.value); trackMention(event.target) }}
               onClick={(event) => trackMention(event.currentTarget)}
               onBlur={() => setMention(null)}
@@ -400,19 +418,26 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
                 if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (!busy) send() }
               }} />
             <footer>
-              <LibraryMenu label={zh ? '添加到消息' : 'Add to message'} icon={<PlusIcon />}>
+              <LibraryMenu composer label={zh ? '添加到消息' : 'Add to message'} icon={<PlusIcon />}>
+                <span className="add-menu-heading">{zh ? '添加' : 'Add'}</span>
                 <button role="menuitem" type="button" disabled={busy} onClick={() => { setQuery(''); setPicker(true); void listLibraryDocuments().then(setDocuments).catch(e => setError(String(e))) }}><FileTextIcon />{zh ? '引用资料' : 'Add documents'}</button>
                 <button role="menuitem" type="button" disabled={busy} onClick={() => uploadInput.current?.click()}><UploadIcon />{zh ? '上传附件' : 'Attach file'}</button>
-                {!boardTask && <button role="menuitem" type="button" disabled={busy || !skills.some(skill => !skill.issue)} onClick={() => {
-                  const next = text && !/\s$/.test(text) ? text + ' $' : text + '$'
-                  setText(next); setHighlighted(0); setMention(skillMention(next, next.length))
-                  requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(next.length, next.length) })
-                }}><Share1Icon />{zh ? '调用技能' : 'Use a skill'}</button>}
+                {!boardTask && skills.some(skill => !skill.issue) && <>
+                  <span className="add-menu-heading">{zh ? '技能' : 'Skills'}</span>
+                  {skills.filter(skill => !skill.issue).map(skill => <button key={skill.name} type="button" role="menuitem" disabled={busy} onClick={() => appendToComposer(`$${skill.name}`)}><Share1Icon /><span>{skill.title || skill.name}</span>{skill.title && skill.title !== skill.name && <small>{skill.name}</small>}</button>)}
+                </>}
+                {!boardTask && thread?.capabilityTools !== 'new-conversation-required' && capabilities.length > 0 && <>
+                  <span className="add-menu-heading">{zh ? '能力' : 'Capabilities'}</span>
+                  {capabilities.map(capability => <button key={capability.id} type="button" role="menuitem" disabled={busy} onClick={() => appendToComposer((zh ? `使用「${capability.name}」` : `Use ${capability.name}`) + ` (${capability.id})`)}><Component1Icon /><span>{capability.name}</span><small>{capability.description}</small></button>)}
+                </>}
               </LibraryMenu>
-              {!boardTask && (!selected ? <DestinationSelect label={zh ? '会话 Agent' : 'Conversation agent'} value={draftAgent} options={agentOptions} disabled={busy} onChange={setAgentOverride} /> : thread && <span className="conversation-agent-name">{conversationAgentName(thread.agent)}</span>)}
-              {codexControls && <DestinationSelect label={zh ? '文件权限' : 'File access'} value={options.readOnly ? 'read' : 'write'} options={[
-                { id: 'write', name: zh ? '工作区可写' : 'Workspace write' }, { id: 'read', name: zh ? '只读文件' : 'Read-only files' },
-              ]} disabled={busy} onChange={id => updateOptions({ ...options, readOnly: id === 'read' })} />}
+              {!boardTask && (!selected ? <DestinationSelect menuWidth={184} label={zh ? '会话 Agent' : 'Conversation agent'} value={draftAgent} options={agentOptions} disabled={busy} onChange={setAgentOverride} /> : thread && <span className="conversation-agent-name">{conversationAgentName(thread.agent)}</span>)}
+              {codexControls && <DestinationSelect menuWidth={302} label={zh ? '会话权限' : 'Conversation permissions'} value={approvalMode} options={[
+                ...(approvalMode === 'read' ? [{ id: 'read', name: zh ? '只读文件' : 'Read-only files', icon: <LockClosedIcon /> }] : []),
+                { id: 'ask', name: zh ? '请求批准' : 'Ask for approval', icon: <LockClosedIcon />, detail: zh ? '工作区内可写。需要额外文件或网络权限时，由你确认。' : 'Allow workspace edits. Ask you when extra file or network access is needed.' },
+                { id: 'assisted', name: zh ? '帮我批准' : 'Approve for me', icon: <CheckIcon />, detail: zh ? '工作区内可写。由 Codex 自动审查额外权限请求。' : 'Allow workspace edits. Codex reviews requests for extra access.' },
+                { id: 'full', name: zh ? '完全权限' : 'Full access', icon: <LightningBoltIcon />, danger: true, detail: zh ? '可直接访问网络和当前账户可读写的文件。' : 'Allow network and file access with your account’s permissions.' },
+              ]} disabled={busy} onChange={id => { if (id === 'ask' || id === 'assisted' || id === 'full') setApprovalModes(modes => ({ ...modes, [selected ?? 'new']: id })) }} />}
               <div className="composer-spacer" />
               {codexControls && <ConversationModelControls zh={zh} options={options} onChange={updateOptions} />}
               {goalTask?.activeTurn && <button className="conversation-send" type="button" aria-label={zh ? '停止执行' : 'Stop execution'} onClick={() => void act(async () => { await goalCommand({ op: 'stop', id: goalTask.id }); await conversationClient.read(selected!) })}><StopIcon /></button>}{running && !boardTask && <button className="conversation-send" type="button" aria-label={zh ? '停止生成' : 'Stop response'} onClick={() => void act(() => taskRunner.cancel(running.id))}><StopIcon /></button>}{(!running || text.trim()) && <button className="conversation-send" type="submit" disabled={!text.trim() || busy || taskInputDisabled || loading || (!goalTask && !queueFollowUp && !!thread?.turns.some((turn) => turn.status === 'inProgress'))} aria-label={queueFollowUp ? (zh ? '排队发送' : 'Queue message') : (zh ? '发送消息' : 'Send message')}><ArrowUpIcon /></button>}</footer>

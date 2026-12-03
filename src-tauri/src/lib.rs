@@ -302,6 +302,10 @@ async fn conversation_read(id: String, cursor: Option<String>, state: tauri::Sta
   bridge.read(&id, cursor).await
 }
 #[tauri::command]
+async fn conversation_answer_approval(thread_id: String, request_id: serde_json::Value, request_token: String, decision: String, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<(), String> {
+  bridge.answer_approval(&thread_id, &request_id, &request_token, &decision).await
+}
+#[tauri::command]
 async fn conversation_answer_question(thread_id: String, turn_id: String, item_id: String, answers: Vec<String>, state: tauri::State<'_, PlatformState>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<(), String> {
   if let Some(card) = task_goals::conversation_card(state.data_dir(), &thread_id)? {
     let answers: serde_json::Map<String, serde_json::Value> = answers.iter().enumerate().map(|(i, a)| (i.to_string(), serde_json::json!({"answers":[a]}))).collect();
@@ -838,7 +842,7 @@ pub fn run() {
       conversation_handoff_host::conversation_handoff_sources,
       capability_schedules::capability_schedule_pending, capability_schedules::capability_schedule_list, capability_schedules::capability_schedule_control, capability_schedules::capability_schedule_failed,
       capability_conversations::capability_conversation_pending, capability_conversations::capability_conversation_dispatch_failed, capability_conversations::capability_conversation_sources, capability_conversations::capability_conversation_result,
-      conversation_models, conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
+      conversation_models, conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_approval, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
       library_capture_sources, library_read_snapshot,
       library_management::library_organization, library_management::library_change,
       library_management::library_history,

@@ -160,6 +160,17 @@ for line in connections():
         t['status']={'type':'active'}
         t['turns'].append(turn);t['preview']=text;persist();reply({'turn':turn})
         event('turn/started',{'threadId':t['id'],'turn':turn})
+        if text in ('approve-command', 'approve-permissions'):
+            params={'threadId':t['id'],'turnId':turn['id'],'itemId':'approval-item-'+str(n)}
+            if text=='approve-command':
+                approval_id=9100+n;method='item/commandExecution/requestApproval'
+                params.update(command='echo fixture',availableDecisions=['accept','decline'])
+            else:
+                approval_id='permissions-'+str(n);method='item/permissions/requestApproval'
+                params.update(permissions={'network':{'enabled':True}})
+            pending_tools[approval_id]=(t,turn)
+            out({'id':approval_id,'method':method,'params':params})
+            continue
         if text=='capability-tool':
             tool_id=9000+n;pending_tools[tool_id]=(t,turn)
             out({'id':tool_id,'method':'item/tool/call','params':{'threadId':t['id'],'turnId':turn['id'],'callId':'tool-call-'+str(n),'tool':'nooki_capabilities','arguments':{'action':'search','query':'notes'}}})

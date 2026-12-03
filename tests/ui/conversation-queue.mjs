@@ -74,6 +74,39 @@ try {
   };
   const sent=()=>page.evaluate(()=>window.qa.requests.map(({threadId,message})=>[threadId,message]));
   const agentPicker=page.getByRole('button',{name:/会话 Agent/i});
+  const emptyHistory = page.getByText('暂无会话', { exact:true });
+  await emptyHistory.waitFor();
+  assert.equal(await emptyHistory.evaluate(element=>getComputedStyle(element).fontSize), '12px');
+  assert.equal(await page.getByText('点击「新建对话」开始', { exact:true }).count(), 0);
+  assert.equal(await composer.getAttribute('placeholder'), '输入消息…');
+  for (const [theme, width] of [['dark', 760], ['light', 980]]) {
+    await page.setViewportSize({ width, height:680 });
+    await page.evaluate(async theme=>{
+      document.documentElement.dataset.theme=theme;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    }, theme);
+    await agentPicker.focus();
+    await agentPicker.press('ArrowDown');
+    const menu=page.getByRole('listbox', {name:/会话 Agent/i});
+    const selected=menu.getByRole('option', {selected:true});
+    await selected.waitFor();
+    const bounds=await menu.boundingBox();
+    assert.ok(bounds.x>=0 && bounds.x+bounds.width<=width && bounds.y>=0 && bounds.y+bounds.height<=680, 'Agent menu stays inside the viewport');
+    for (const name of ['Codex','Claude Code']) {
+      const label=menu.getByText(name,{exact:true});
+      const lines=await label.evaluate(element=>{
+        const range=document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()].filter(rect=>rect.width>0).map(rect=>rect.top);
+      });
+      assert.equal(new Set(lines).size,1, name+' should fit on one line');
+    }
+    assert.ok(await selected.locator('svg').last().isVisible(), 'The selected agent has a visible check');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await agentPicker.evaluate(el=>el===document.activeElement), true);
+  }
+  await page.setViewportSize({ width:1240, height:820 });
   await agentPicker.click();
   await page.getByRole('option',{name:'Claude Code',exact:true}).click();
   await composer.fill('先读资料');

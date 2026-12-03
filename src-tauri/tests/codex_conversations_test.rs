@@ -1,5 +1,6 @@
 use app_lib::{capability_bridge::CapabilityBridge, codex_conversations::CodexConversations, conversation_documents::{self, Attachment, DocumentInputs}, conversation_host::ConversationHost, source_snapshots, document_library::{self, DocumentPublication}};
 use serde_json::{json, Value};
+use app_lib::conversation_host::{ConversationApprovalMode, TurnOptions};
 use std::{path::PathBuf, sync::{Arc, Mutex}};
 use tokio_util::sync::CancellationToken;
 #[tokio::test]
@@ -354,15 +355,105 @@ fn platform_source_snapshots_are_immutable_and_cannot_read_unselected_documents(
 async fn composer_options_reach_the_codex_turn() {
   let (root, bridge, _) = fixture();
   let thread = bridge.create().await.unwrap();
-  let options = app_lib::conversation_host::TurnOptions { read_only: true, model: Some("local-model".into()), effort: Some("high".into()), speed: Some("priority".into()) };
+  let options = serde_json::from_value(json!({"readOnly":true,"model":"local-model","effort":"high","speed":"priority"})).unwrap();
   bridge.run_with_options(thread["id"].as_str().unwrap(), "hello", "", "custom-options", &DocumentInputs::default(), &[], Some(&options), CancellationToken::new()).await.unwrap();
   let log = std::fs::read_to_string(root.join("conversation-workspace/fake-requests.jsonl")).unwrap();
   let turn = log.lines().map(|line| serde_json::from_str::<Value>(line).unwrap()).find(|r| r["method"] == "turn/start").unwrap();
   let params = &turn["params"];
   assert_eq!(params["sandboxPolicy"], json!({"type":"readOnly","networkAccess":false}));
+  assert_eq!(params["approvalPolicy"], "never");
   assert_eq!(params["model"], "local-model");
   assert_eq!(params["effort"], "high");
   assert_eq!(params["serviceTierForTurn"], "priority");
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn conversation_approval_modes_apply_to_each_turn() {
+  use ConversationApprovalMode::{Ask, Assisted, Full};
+  let (root, bridge, _) = fixture();
+  let thread = bridge.create().await.unwrap();
+  let id = thread["id"].as_str().unwrap();
+  let trace = root.join("conversation-workspace/fake-requests.jsonl");
+  // Returning to Ask after Full must reinstate the workspace and network restrictions.
+  for (index, (mode, policy, reviewer, sandbox)) in [
+    (Ask, "on-request", "user", "workspaceWrite"),
+    (Assisted, "on-request", "auto_review", "workspaceWrite"),
+    (Full, "never", "user", "dangerFullAccess"),
+    (Ask, "on-request", "user", "workspaceWrite"),
+  ].into_iter().enumerate() {
+    let request_id = format!("approval-mode-{index}");
+    let options = TurnOptions { approval_mode: Some(mode), read_only: false, model: None, effort: None, speed: None };
+    bridge.run_with_options(id, "hello", "", &request_id, &DocumentInputs::default(), &[], Some(&options), CancellationToken::new()).await.unwrap();
+    let requests = std::fs::read_to_string(&trace).unwrap();
+    let turn = requests.lines().map(|line| serde_json::from_str::<Value>(line).unwrap())
+      .find(|r| r["method"] == "turn/start" && r["params"]["clientUserMessageId"] == request_id).unwrap();
+    let params = &turn["params"];
+    assert_eq!(params["approvalPolicy"], policy);
+    assert_eq!(params["approvalsReviewer"], reviewer);
+    assert_eq!(params["sandboxPolicy"]["type"], sandbox);
+    if sandbox == "workspaceWrite" {
+      assert_eq!(params["sandboxPolicy"]["networkAccess"], false);
+      assert_eq!(params["sandboxPolicy"]["writableRoots"], json!([conversation_documents::workspace(&root, id).canonicalize().unwrap()]));
+    }
+  }
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn conversation_approval_requests_are_scoped_and_answered_once() {
+  let (root, bridge, _) = fixture();
+  let bridge = Arc::new(bridge);
+  let thread = bridge.create().await.unwrap();
+  let other = bridge.create().await.unwrap();
+  let id = thread["id"].as_str().unwrap();
+  let other_id = other["id"].as_str().unwrap();
+  for (index, (prompt, method, decision, result)) in [
+    ("approve-command", "item/commandExecution/requestApproval", Some("accept"), json!({"decision":"accept"})),
+    ("approve-permissions", "item/permissions/requestApproval", Some("decline"), json!({"permissions":{},"scope":"turn"})),
+    ("approve-permissions", "item/permissions/requestApproval", Some("accept"), json!({"permissions":{"network":{"enabled":true}},"scope":"turn"})),
+    ("approve-command", "item/commandExecution/requestApproval", None, Value::Null),
+  ].into_iter().enumerate() {
+    let worker = bridge.clone();
+    let session = id.to_owned();
+    let token = CancellationToken::new();
+    let run_token = token.clone();
+    let handle = tokio::spawn(async move {
+      let options = TurnOptions { approval_mode: Some(ConversationApprovalMode::Ask), read_only: false, model: None, effort: None, speed: None };
+      worker.run_with_options(&session, prompt, "", &format!("approval-request-{index}"), &DocumentInputs::default(), &[], Some(&options), run_token).await
+    });
+    let pending = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+      loop {
+        let history = bridge.read(id, None).await.unwrap();
+        if let Some(request) = history["approvals"].as_array().and_then(|requests| requests.first()) { break request.clone(); }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+      }
+    }).await.expect("The server request should be visible while the turn is running");
+    assert_eq!(pending["method"], method);
+    let approval_id = &pending["id"];
+    let request_token = pending["requestToken"].as_str().unwrap();
+    assert!(bridge.answer_approval(id, approval_id, "obsolete", "accept").await.is_err());
+    assert!(!approval_id.is_null());
+    assert!(bridge.read(other_id, None).await.unwrap()["approvals"].as_array().is_none_or(Vec::is_empty));
+    let Some(decision) = decision else {
+      token.cancel();
+      assert!(tokio::time::timeout(std::time::Duration::from_secs(5), handle).await.unwrap().unwrap().is_err());
+      assert!(bridge.read(id, None).await.unwrap()["approvals"].as_array().is_none_or(Vec::is_empty));
+      assert!(bridge.answer_approval(id, approval_id, request_token, "accept").await.is_err(), "An unanswered request expires when its turn is interrupted");
+      continue;
+    };
+    assert!(bridge.answer_approval(other_id, approval_id, request_token, decision).await.is_err());
+    assert!(bridge.answer_approval(id, approval_id, request_token, "invalid").await.is_err());
+    bridge.answer_approval(id, approval_id, request_token, decision).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), handle).await.unwrap().unwrap().unwrap();
+    assert!(bridge.answer_approval(id, approval_id, request_token, decision).await.is_err());
+    assert!(bridge.read(id, None).await.unwrap()["approvals"].as_array().is_none_or(Vec::is_empty));
+    let log = std::fs::read_to_string(root.join("conversation-workspace/fake-requests.jsonl")).unwrap();
+    let replies: Vec<Value> = log.lines().map(|line| serde_json::from_str::<Value>(line).unwrap())
+      .filter(|r| r.get("method").is_none() && &r["id"] == approval_id).collect();
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0]["result"], result);
+  }
   drop(bridge); let _ = std::fs::remove_dir_all(root);
 }
 
@@ -488,6 +579,7 @@ async fn board_turns_use_a_named_codex_thread_and_disable_configured_tools() {
   }
   for call in calls.iter().filter(|call| call["method"] == "turn/start") {
     assert_eq!(call["params"]["sandboxPolicy"], json!({"type":"readOnly","networkAccess":false}));
+    assert_eq!(call["params"]["approvalPolicy"], "never");
   }
   drop(bridge);
   let _ = std::fs::remove_dir_all(root);

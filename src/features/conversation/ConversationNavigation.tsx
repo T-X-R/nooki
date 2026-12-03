@@ -74,7 +74,7 @@ export function ConversationNavigation({ language, selectedId, onSelect }: {
       })}
       {busy && <p role="status">{zh ? '正在读取会话…' : 'Loading conversations…'}</p>}
       {error && <><p role="alert">{error}</p><button disabled={busy} onClick={() => setRefresh((value) => value + 1)}>{zh ? '重试' : 'Retry'}</button></>}
-      {!busy && !error && !visibleSessions.length && <div className="nav-conversation-empty"><strong>{zh ? '暂无会话' : 'No conversations yet'}</strong><p>{zh ? '点击「新建对话」开始' : 'Choose New chat above to get started'}</p></div>}
+      {!busy && !error && !visibleSessions.length && <p className="nav-conversation-empty">{zh ? '暂无会话' : 'No conversations yet'}</p>}
       {(visibleCount < visibleSessions.length || cursor) && <button className="nav-conversation-more" disabled={busy} onClick={() => void more()}><span>{zh ? '显示更多' : 'Show more'}</span><ChevronDownIcon aria-hidden="true" /></button>}
     </div>}
   </aside>

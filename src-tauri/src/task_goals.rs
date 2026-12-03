@@ -431,7 +431,7 @@ impl GoalWorker {
         Ok(board)
     }
 }
-fn native_response(pending: &Value, request: &Value) -> Result<Value, String> {
+pub(crate) fn native_response(pending: &Value, request: &Value) -> Result<Value, String> {
     match pending["method"].as_str().unwrap_or_default() {
         "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
             let decision = request["decision"].as_str().filter(|v| ["accept", "decline", "cancel"].contains(v)).ok_or("Invalid approval decision")?;

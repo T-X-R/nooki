@@ -1,10 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { applyConversationEvent, retainPublicSummary, type Conversation, type ConversationEvent } from './conversation-model.ts'
+import { applyConversationEvent, retainPublicSummary, type ApprovalRequests, type Conversation, type ConversationEvent } from './conversation-model.ts'
 
 const listeners = new Set<() => void>()
 let cache: Readonly<Record<string, Conversation>> = {}
 let listening: Promise<unknown> | undefined
+const approvalEvents: Record<string, ApprovalRequests> = {}
 const revisions: Record<string, number> = {}
 function emit() { listeners.forEach((listener) => listener()) }
 function desktop() { if (!window.__TAURI_INTERNALS__) throw new Error('对话需要桌面版 Nooki 和已安装的 agent / Desktop Nooki and an installed agent are required') }
@@ -19,7 +20,9 @@ export const conversationClient = {
     desktop()
     listening ??= listen<ConversationEvent>('workbench:conversation-event', ({ payload }) => {
       const id = payload.params?.threadId
-      if (!id || !cache[id]) return
+      if (!id) return
+      if (payload.method === 'workbench/approvals' && payload.params?.approvals) approvalEvents[id] = payload.params.approvals
+      if (!cache[id]) return
       const next = applyConversationEvent(cache[id], payload)
       if (next !== cache[id]) { revisions[id] = (revisions[id] ?? 0) + 1; cache = { ...cache, [id]: next }; emit() }
     }).catch((error) => { listening = undefined; throw error })
@@ -44,10 +47,12 @@ export const conversationClient = {
   async read(id: string, cursor?: string | null) {
     await this.connect()
     if (cache[id]?.archived && !cache[id]?.taskId) throw new Error('会话已归档，请先恢复 / Restore this archived conversation first')
+    const approvalBefore = approvalEvents[id]
     const before = revisions[id] ?? 0
     const thread = await invoke<Conversation>('conversation_read', { id, cursor: cursor ?? null })
     if (cache[id]?.archived && !cache[id]?.taskId) throw new Error('会话已归档，请先恢复 / Restore this archived conversation first')
     const previous = cache[id]
+    if (approvalEvents[id] !== approvalBefore) thread.approvals = approvalEvents[id]
     if (previous) {
       const items = new Map(previous.turns.flatMap((turn) => turn.items.map((item) => [item.id, item] as const)))
       thread.turns = thread.turns.map((turn) => ({ ...turn, items: turn.items.map((item) => retainPublicSummary(items.get(item.id), item)) }))
