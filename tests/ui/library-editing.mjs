@@ -107,7 +107,7 @@ try {
   assert.deepEqual((await page.evaluate(() => window.recorded.find(call => call.command === 'library_export_markdown'))).args, { id: 'notes/documents/2026/10/one' });
   assert.equal(await page.locator('.library-feedback').textContent(), '');
   await toolbar.getByRole('heading', { name: '资料库', exact: true }).dispatchEvent('mousedown', { button: 0, detail: 1 });
-  await toolbar.getByRole('button', { name: '搜索 Nooki (⌘ K)', exact: true }).dispatchEvent('mousedown', { button: 0, detail: 1 });
+  await page.locator('.topbar').getByRole('button', { name: '搜索 Nooki (⌘ K)', exact: true }).dispatchEvent('mousedown', { button: 0, detail: 1 });
   assert.deepEqual(await page.evaluate(() => window.recorded.filter(call => call.command.startsWith('plugin:window|')).map(call => call.command)), ['plugin:window|start_dragging']);
   await page.evaluate(() => { delete window.__TAURI_INTERNALS__; });
   await page.screenshot({ path: '/private/tmp/nooki-rich-editor-light.png' });

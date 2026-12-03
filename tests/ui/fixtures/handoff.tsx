@@ -9,6 +9,11 @@ import {captureLibraryFocus} from '../../../src/platform/library-focus.ts'
 import '../../../src/app/global.css'
 function Fixture(){
  const [language,setLanguage]=useState<'zh'|'en'>('zh'),[theme,setTheme]=useState('light'),[incoming,setIncoming]=useState<string|null>(null),[target,setTarget]=useState<string|null>(null),[busy,setBusy]=useState(false),[result,setResult]=useState('')
+ useEffect(() => {
+   const open = (event: Event) => setIncoming((event as CustomEvent<string>).detail)
+   window.addEventListener('workbench:open-handoff', open)
+   return () => window.removeEventListener('workbench:open-handoff', open)
+ }, [])
  const [mounted,setMounted]=useState(true)
  const [client]=useState(()=>createHandoffClient({id:'example.reader',version:'1.0.0',name:'Synthetic Reader',permission:true,desktop:true,assertActive(){if(!window.qa.enabled)throw new Error('disabled')},onDispose(){},invoke,open:handoffReview.open,captureFocus:captureLibraryFocus,onCommitted:setIncoming}))
  useEffect(()=>{document.documentElement.lang=language;document.documentElement.dataset.theme=theme},[language,theme])

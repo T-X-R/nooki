@@ -38,5 +38,12 @@ fn scoped_task_editor_preserves_ownership_versions_and_exact_update_receipts(){
     let backup=crate::user_data::capture(&root,Default::default(),json!([])).unwrap();crate::user_data::validate(&backup).unwrap();
     state.set_capability_enabled("example.editor",false).unwrap();assert!(call(&state,&owner,"board.list",&json!({})).is_err());assert_eq!(call(&state,&peer,"board.list",&json!({})).unwrap()["items"].as_array().unwrap().len(),1);
     drop(state);let state=PlatformState::load(root.clone()).unwrap();state.set_capability_enabled("example.editor",true).unwrap();let owner=InvocationBinding{context:state.isolated_context("example.editor","1.0.0").unwrap(),restored:None,parent:None};assert_eq!(call(&state,&owner,"board.update",&edit).unwrap(),saved);
+    use crate::capability_runtime::module_access::WorkspaceModule;
+    assert!(state.set_module_access("example.editor","1.0.0",WorkspaceModule::Library,true).is_err());
+    state.set_module_access("example.editor","1.0.0",WorkspaceModule::Board,true).unwrap();
+    assert_eq!(call(&state,&owner,"board.list",&json!({})).unwrap()["items"].as_array().unwrap().len(),2);
+    assert_eq!(call(&state,&owner,"board.get",&json!({"item":updated})).unwrap()["title"],"Edited");
+    state.set_module_access("example.editor","1.0.0",WorkspaceModule::Board,false).unwrap();
+    assert!(call(&state,&owner,"board.get",&json!({"item":updated})).is_err());
     std::fs::remove_dir_all(root).unwrap();
 }

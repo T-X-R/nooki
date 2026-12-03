@@ -1,14 +1,11 @@
 .skill-pool-page { display: flex; flex-direction: column; gap: 28px; }
 .skill-pool-heading { align-items: flex-start; }
 /* A line that carries a path is one font, never a mix of the interface and monospace faces. */
-.skill-pool-path, .skill-pool-tool code, .skill-pool-decision code, .skill-pool-skill-main small { display: block; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-soft); line-height: 1.6; }
+.skill-pool-path, .skill-pool-decision code { display: block; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-soft); line-height: 1.6; }
 .skill-pool-path { margin-top: 6px; font-size: 10px; }
-.skill-pool-tool code, .skill-pool-decision code { font-size: 10px; }
+.skill-pool-decision code { font-size: 10px; }
 
-.skill-pool-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
-.skill-pool-section-heading h2, .skill-pool-decisions h2 { font-size: 13px; font-weight: 650; }
 
-.skill-pool-decisions { display: flex; flex-direction: column; gap: 12px; }
 .skill-pool-decision { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .skill-pool-decision h3 { font-size: 12px; font-weight: 650; }
 .skill-pool-decision p { font-size: 11.5px; color: var(--ink-muted); }
@@ -20,22 +17,9 @@
 .skill-pool-rename label, .skill-pool-add-tool label { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; color: var(--ink-muted); }
 .skill-pool-rename input, .skill-pool-add-tool input, .skill-pool-search input { min-width: 200px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 11.5px; }
 
-.skill-pool-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.skill-pool-tool { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
-.skill-pool-tool header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
-.skill-pool-tool p { font-size: 11px; color: var(--ink-muted); }
-.skill-pool-badge { padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-strong, var(--accent)); font-size: 9.5px; }
 
 .skill-pool-search { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); }
 .skill-pool-search svg { width: 13px; height: 13px; }
-.skill-pool-skills { display: flex; flex-direction: column; gap: 10px; }
-.skill-pool-skill { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
-.skill-pool-skill-main { display: flex; flex-direction: column; gap: 4px; max-width: 60ch; }
-.skill-pool-skill-main h3 { font-size: 12.5px; font-weight: 650; }
-.skill-pool-skill-main p { font-size: 11.5px; color: var(--ink-muted); }
-.skill-pool-skill-main small { margin-top: 2px; font-size: 9.5px; }
-.skill-pool-skill-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.skill-pool-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-muted); }
 .skill-pool-confirm-option { display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; }
 
 .skill-pool-empty, .skill-pool-preview { font-size: 11.5px; color: var(--ink-muted); }
@@ -46,11 +30,6 @@
 .skill-pool-add-tool { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 12px; }
 .skill-pool-add-actions { display: flex; align-items: center; gap: 10px; }
 .skill-pool-decision-list { display: flex; flex-direction: column; gap: 10px; padding-left: 12px; border-left: 1px solid var(--line); }
-
-/* The whole row opens the skill, so the heading area is a button that still reads as text. */
-.skill-pool-skill-main { flex: 1 1 320px; align-items: flex-start; padding: 0; background: transparent; text-align: left; cursor: pointer; }
-.skill-pool-skill-main h3 { transition: color .16s ease; }
-.skill-pool-skill-main:hover h3, .skill-pool-skill-main:focus-visible h3 { color: var(--accent-strong, var(--accent)); }
 
 .skill-pool-reader { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; width: min(1100px, 94vw); height: min(820px, 88vh); padding: 0; overflow: hidden; }
 .skill-pool-reader-header { padding: 20px 22px 16px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, var(--surface-strong), color-mix(in srgb, var(--surface-muted) 55%, var(--surface-strong))); }
@@ -76,7 +55,7 @@
 .skill-pool-reader-meta > div { display: grid; grid-template-columns: minmax(96px, 140px) minmax(0, 1fr); align-items: start; gap: 4px 28px; padding: 14px 20px; }
 .skill-pool-reader-meta > div + div { border-top: 1px solid var(--line); }
 .skill-pool-reader-meta dt { padding-top: 3px; color: var(--accent-strong, var(--accent)); }
-.skill-pool-reader-meta dd { font-size: 12.5px; line-height: 1.9; color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-wrap; }
+.skill-pool-reader-meta dd { font-size: 14px; line-height: 1.9; color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-wrap; }
 .skill-pool-reader-meta > div:first-child dd { font-weight: 640; }
 @media (max-width: 880px) { .skill-pool-reader-meta > div { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
 .skill-pool-reader-image { max-width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); }
@@ -120,3 +99,105 @@
 .skill-pool-reader-content > .skill-pool-code { margin: 0; }
 .skill-pool-markdown img { max-width: 100%; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; }
 .skill-pool-markdown input[type="checkbox"] { margin-right: 6px; }
+
+.content-column.skill-pool-page { width: min(100%, 1100px); margin-inline: auto; gap: 18px; }
+.pool-tabs, .pool-bar, .pool-difference, .pool-search, .pool-toolbar-actions { display: flex; align-items: center; gap: 10px; }
+.pool-tabs { gap: 24px; border-bottom: 1px solid var(--line); }
+.pool-tabs button { padding: 7px 1px 10px; background: transparent; color: var(--ink-muted); border-bottom: 2px solid transparent; font-size: 14px; }
+.pool-tabs button[aria-current] { color: var(--ink); border-color: var(--accent); }
+.pool-tabs small { margin-left: 7px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.pool-bar, .pool-difference { justify-content: space-between; }
+.pool-bar { margin: 5px 0 12px; flex-wrap: wrap; }
+.pool-bar h2 { font-size: 20px; }.pool-bar h3 { font-size: 15px; }
+.pool-bar small { font-size: 12px; color: var(--ink-muted); }
+.pool-difference { width: 100%; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); padding: 12px 16px; margin-bottom: 20px; text-align: left; font-size: 13px; }
+.pool-search { width: min(100%, 230px); padding: 6px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; color: var(--ink-soft); }
+.pool-search svg,.pool-skill-row svg { width: 15px; height: 15px; flex: none; }
+.pool-search input { width: 100%; min-width: 0; background: transparent; color: var(--ink); border: 0; outline: 0; font: inherit; font-size: 12px; }
+.pool-search:focus-within { outline: 2px solid var(--accent); }
+.pool-skill-row { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) minmax(76px,13%) 16px; align-items: center; gap: 14px; padding: 12px; text-align: left; background: transparent; border-bottom: 1px solid var(--line); color: var(--ink-muted); font-size: 12px; }
+button.pool-skill-row:hover { background: var(--surface-muted); }
+.pool-labels { padding-block: 4px; border: 0; font-size: 11px; }
+.pool-skill-copy { display: grid; min-width: 0; gap: 3px; }
+.pool-skill-copy strong { font-size: 15px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.pool-skill-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.pool-catalog-heading { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.pool-catalog { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 28px; }
+.pool-catalog article { display: flex; gap: 12px; align-items: flex-start; min-width: 0; padding: 15px 0; }
+.pool-skill-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; background: var(--surface-muted); color: var(--ink-muted); border-radius: 9px; }
+.pool-catalog .pool-skill-copy { display: grid; gap: 3px; min-width: 0; }
+.pool-catalog .pool-skill-copy strong { font: 550 15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; overflow-wrap: anywhere; }
+.pool-catalog .pool-skill-copy small,.pool-agent-link span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pool-agent-link { display: inline-flex; justify-self: start; align-items: center; max-width: 100%; gap: 4px; padding: 3px 0; background: transparent; color: var(--accent); font-size: 12px; }
+.pool-agent-link svg { width: 12px; flex: none; }
+@media(max-width:760px){.pool-catalog{grid-template-columns: minmax(0,1fr)}}
+
+.pool-workspace { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; }
+.pool-workspace > .skill-pool-page { overflow-y: auto; min-height: 0; }
+.pool-workspace.with-inspector {
+  grid-template-columns: minmax(0, 1fr) clamp(335px, 35%, 410px);
+}
+.with-inspector .skill-pool-page { padding-inline: clamp(18px, 3vw, 36px); }
+.with-inspector .pool-catalog { grid-template-columns: minmax(0, 1fr); }
+.with-inspector .pool-catalog article { padding: 10px; border-radius: 9px; }
+.pool-catalog article.is-selected { background: var(--accent-soft); }
+.with-inspector .skill-pool-heading { flex-wrap: wrap; }
+.pool-toolbar-actions { flex-wrap: wrap; }
+.pool-inspector {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--surface); border-left: 1px solid var(--line);
+}
+.pool-inspector-scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px 24px; }
+.pool-inspector header, .pool-inspector footer, .pool-agent-heading, .pool-skill-title,
+.pool-agent-option, .pool-review-options, .pool-review-actions { display: flex; align-items: center; gap: 10px; }
+.pool-inspector header, .pool-agent-heading, .pool-review-actions { justify-content: space-between; }
+.pool-inspector header, .pool-inspector small { color: var(--ink-muted); font-size: 12px; }
+.pool-skill-title { margin: 20px 0 9px; }
+.pool-skill-title h2 { font-size: 20px; line-height: 1.35; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.pool-description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 6px; color: var(--ink-muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.pool-agent-heading { margin: 26px 0 9px; }
+.pool-agent-heading h3 { font-size: 14px; }
+.pool-inspector .pool-search { width: 100%; margin-bottom: 10px; }
+.pool-agent-options { padding: 0 12px; border-radius: 9px; background: var(--surface-muted); }
+.pool-agent-option { padding: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+label.pool-agent-option { cursor: pointer; }
+.pool-agent-option + .pool-agent-option { border-top: 1px solid var(--line); }
+.pool-agent-option input, .pool-agent-option svg { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--accent); }
+.pool-agent-option small { margin-left: auto; text-align: right; }
+.pool-agent-option strong { font-weight: 550; }
+.pool-automatic { margin-top: 19px; }
+.pool-automatic h3, .pool-more summary { font-size: 12px; color: var(--ink-muted); }
+.pool-automatic .pool-agent-option { padding-inline: 3px; }
+.pool-more { margin-top: 18px; }
+.pool-more summary { cursor: pointer; width: fit-content; }
+.pool-more button { margin-top: 8px; }
+.pool-inspector footer { flex: none; padding: 14px 24px; border-top: 1px solid var(--line); }
+.pool-inspector footer small { margin-right: auto; }
+.content-column.pool-review { max-width: 920px; }
+.pool-back { display: inline-flex; align-items: center; gap: 4px; background: transparent; color: var(--ink-muted); font-size: 12px; margin-bottom: 16px; }
+.pool-review header { margin-bottom: 28px; }
+.pool-review h1 { font-size: 28px; line-height: 1.35; }
+.pool-review header p, .pool-review-body > p { color: var(--ink-muted); font-size: 13px; line-height: 1.6; margin-top: 6px; }
+.pool-review-group { border-bottom: 1px solid var(--line); }
+.pool-review-group.is-open { margin-block: 4px; padding-inline: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.pool-review-toggle { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 4px; font: inherit; text-align: left; background: transparent; color: var(--ink-muted); }
+.pool-review-toggle strong { color: var(--ink); font-size: 15px; overflow-wrap: anywhere; }
+.pool-review-toggle span, .pool-review-toggle small { font-size: 12px; }
+.pool-review-toggle small { margin-left: auto; white-space: nowrap; }
+.pool-review-toggle > svg { flex: none; }
+.is-open > .pool-review-toggle { padding-inline: 0; }
+.pool-review-body { padding: 0 0 17px 46px; }
+.pool-review-body > p { margin: 0 0 15px; }
+.pool-review-options, .pool-review-actions { flex-wrap: wrap; }
+.pool-review-options [aria-pressed="true"] { color: var(--accent-strong); background: var(--accent-soft); border-color: var(--accent); }
+.pool-review-actions { margin-top: 16px; }
+.pool-review-body .skill-pool-decision-list { padding: 0; border: 0; }
+.pool-review-actions + .skill-pool-decision-list { margin-top: 14px; }
+.pool-review-body .skill-pool-decision { padding: 10px 0; border: 0; border-radius: 0; overflow-wrap: anywhere; }
+.pool-review-body .skill-pool-decision + .skill-pool-decision { border-top: 1px solid var(--line); }
+@media (max-width: 760px) {
+  .pool-workspace.with-inspector { grid-template-columns: minmax(0, 1fr); }
+  .with-inspector .skill-pool-page { display: none; }
+  .pool-inspector { border-left: 0; }
+  .pool-review-body { padding-left: 0; }
+}

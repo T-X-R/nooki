@@ -3,8 +3,13 @@ use crate::artifact_store::{self, Input};
 pub(crate) struct Transfer { handle: String, key: String, input: Input, data: Vec<u8>, updated: Instant }
 pub(crate) struct Read {id:String,grant:String,artifact:artifact_store::Artifact,data:Vec<u8>,updated:Instant}
 pub(crate) fn dispatch(state: &PlatformState, runtime: &mut Runtime, installed: &crate::capability_runtime::InstalledCapability, method: &str, input: &Value) -> Result<Value, String> {
-  if method.starts_with("artifacts.read") {
+  if method.starts_with("artifacts.read") || method == "artifacts.listGrants" {
     if !installed.manifest.permissions.contains(&CapabilityPermission::ArtifactsReadSelected){return Err("PERMISSION_DENIED: artifacts.read-selected permission missing".into());}
+    if method == "artifacts.listGrants" {
+      if !crate::capability_runtime::module_access::whole_library(state.data_dir(),&runtime.context)? { return services::transfer(runtime,json!([])); }
+      let files = artifact_store::list(state.data_dir())?;
+      return services::transfer(runtime,json!([{ "id": "module", "artifacts": files }]));
+    }
     if runtime.library.artifact_read.as_ref().is_some_and(|read|read.updated.elapsed()>Duration::from_secs(300)){runtime.library.artifact_read=None;}
     let string=|key:&str|input[key].as_str().ok_or_else(||format!("INVALID_INPUT: {key}"));
     if method=="artifacts.read" {
@@ -98,8 +103,8 @@ mod tests {
     let backup=crate::user_data::capture(&root,BTreeMap::new(),json!([])).unwrap();assert_eq!(backup.files.keys().filter(|path|path.starts_with("artifact-library/")).count(),2);
     std::fs::remove_dir_all(root).unwrap();
   }
-  #[test]
-  fn selected_artifact_reads_are_recipient_revision_scoped_and_revocable() {
+  #[tokio::test]
+  async fn selected_artifact_reads_are_recipient_revision_scoped_and_revocable() {
     use std::io::Write;
     let _serial=super::super::tests::SERIAL.lock().unwrap();
     let root=std::env::temp_dir().join(format!("nooki-artifact-selection-{}",crate::capability_authority::nonce().unwrap()));
@@ -136,6 +141,17 @@ mod tests {
     crate::artifact_access::revoke(&root,grant["id"].as_str().unwrap()).unwrap();
     assert!(call("b","artifacts.readChunk",json!({"id":handle,"offset":0})).is_err());
     assert!(call("b","artifacts.read",input).is_err());
+    use crate::capability_runtime::module_access::WorkspaceModule;
+    state.set_module_access("example.reader","1.0.0",WorkspaceModule::Library,true).unwrap();
+    let transfer = call("b","artifacts.listGrants",json!({})).unwrap();
+    let chunk = services::dispatch(&state,&runtimes,&crate::capability_agent_host::AgentHost::default(),None,"b",services::Request { method:"services.read".into(), input:json!({"id":transfer["id"],"offset":0}) }).await.unwrap();
+    let listing: Value = serde_json::from_slice(&decode(chunk["hex"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(listing[0]["artifacts"][0]["reference"], reference);
+    let module_input = json!({"grantId":listing[0]["id"],"artifactId":reference["artifactId"],"revision":reference["revision"]});
+    let reading = call("b","artifacts.read",module_input.clone()).unwrap();
+    assert!(call("c","artifacts.read",module_input).is_err());
+    state.set_module_access("example.reader","1.0.0",WorkspaceModule::Library,false).unwrap();
+    assert!(call("b","artifacts.readChunk",json!({"id":reading["transfer"]["id"],"offset":0})).is_err());
     assert_eq!(artifact_store::read(&root,reference["artifactId"].as_str().unwrap(),reference["revision"].as_str().unwrap()).unwrap().1,data);
     std::fs::remove_dir_all(root).unwrap();
   }

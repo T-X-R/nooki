@@ -7,6 +7,10 @@ use std::{
   sync::RwLock,
 };
 
+#[path = "module_access.rs"]
+pub mod module_access;
+use module_access::WorkspaceModule;
+
 #[path = "package_source.rs"]
 mod source;
 #[path = "package_update.rs"]
@@ -125,6 +129,8 @@ struct CapabilityRegistry {
   capabilities: Vec<InstalledCapability>,
   #[serde(default)]
   generations: BTreeMap<String, String>,
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  module_access: BTreeMap<String, BTreeMap<WorkspaceModule, bool>>,
   #[serde(default)]
   sources: BTreeMap<String, ApprovedSource>,
   #[serde(default)]
@@ -206,7 +212,7 @@ impl PlatformState {
     let mut registry = self.registry.write().map_err(|_| "RESOURCE_UNAVAILABLE: registry unavailable")?;
     let installed = registry.capabilities.iter().find(|item| item.manifest.id == id && item.enabled && item.manifest.version == expected_version)
       .ok_or("PERMISSION_DENIED: installation is not active at the expected version")?;
-    if !installed.manifest.permissions.contains(&permission) {
+    if !registry.permits(installed, permission) {
       return Err(format!("PERMISSION_DENIED: capability requires {}", permission.as_str()));
     }
     let version = installed.manifest.version.clone();
@@ -241,6 +247,16 @@ impl PlatformState {
   }
 
   fn commit_registry(&self, registry: &mut CapabilityRegistry, mut next: CapabilityRegistry, changed_id: &str) -> Result<(), String> {
+    if registry.capabilities.iter().find(|i| i.manifest.id == changed_id).map(|i| &i.manifest) != next.capabilities.iter().find(|i| i.manifest.id == changed_id).map(|i| &i.manifest) {
+      if let Some(settings) = next.module_access.get_mut(changed_id) { settings.retain(|_, allowed| !*allowed); }
+    }
+    if next.capabilities.iter().any(|item| item.manifest.id == changed_id) {
+      next.generations.insert(changed_id.into(), crate::capability_authority::nonce()?);
+    } else { next.generations.remove(changed_id); next.module_access.remove(changed_id); }
+    self.persist_registry(registry, next)
+  }
+
+  fn persist_registry(&self, registry: &mut CapabilityRegistry, next: CapabilityRegistry) -> Result<(), String> {
     use std::io::Write;
     // Legacy registry changes remain available on non-Unix targets; new worker authority requires Unix.
     #[cfg(unix)]
@@ -248,9 +264,6 @@ impl PlatformState {
     if load_registry(&self.data_dir)? != *registry {
       return Err("CONFLICT: installation changed; reload the host state".into());
     }
-    if next.capabilities.iter().any(|item| item.manifest.id == changed_id) {
-      next.generations.insert(changed_id.into(), crate::capability_authority::nonce()?);
-    } else { next.generations.remove(changed_id); }
     let parent = self.data_dir.join(INSTALLED_CAPABILITIES_DIR);
     fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
     let path = parent.join(REGISTRY_FILE);
@@ -529,11 +542,13 @@ impl PlatformState {
   pub fn with_isolated_context<T>(&self, context:&crate::capability_authority::InvocationContext,
     effect:impl FnOnce(&InstalledCapability)->Result<T,String>) -> Result<T,String> {
     let _fence = crate::capability_authority::fence(&self.data_dir)?;
-    let registry = load_registry(&self.data_dir)?;
-    let item = registry.capabilities.iter().find(|item|item.manifest.id==context.capability_id && item.manifest.version==context.capability_version && item.enabled && item.archive.is_some())
+    let mut registry = load_registry(&self.data_dir)?;
+    let position = registry.capabilities.iter().position(|item|item.manifest.id==context.capability_id && item.manifest.version==context.capability_version && item.enabled && item.archive.is_some())
       .filter(|_|registry.generations.get(&context.capability_id)==Some(&context.generation))
       .ok_or("PERMISSION_DENIED: isolated runtime has been revoked")?;
-    effect(item)
+    let mut item = registry.capabilities.swap_remove(position);
+    item.manifest.permissions.retain(|p| p.workspace_module().is_none_or(|module| registry.module_setting(&context.capability_id,module) != Some(false)));
+    effect(&item)
   }
 
   pub fn isolated_archive(&self, context:&crate::capability_authority::InvocationContext)->Result<Vec<u8>,String> {
@@ -578,7 +593,7 @@ impl PlatformState {
   pub(crate) fn prepare_selection_grant(&self, id: &str, permission: CapabilityPermission) -> Result<(), String> {
     let mut registry = self.registry.write().map_err(|_| "RESOURCE_UNAVAILABLE: registry unavailable")?;
     if !registry.capabilities.iter().any(|item| item.manifest.id == id && item.enabled
-      && item.manifest.permissions.contains(&permission)) {
+      && registry.permits(item, permission)) {
       return Err("PERMISSION_DENIED: selected resource access is not authorized".into());
     }
     if !registry.generations.contains_key(id) {
@@ -646,10 +661,7 @@ impl PlatformState {
     if !capability.enabled {
       return Err("能力已停用".into());
     }
-    if !capability
-      .manifest
-      .permissions
-      .contains(&permission)
+    if !registry.permits(capability, permission)
     {
       return Err(format!("能力未获得 {} 权限", permission.as_str()));
     }
@@ -805,7 +817,7 @@ impl CapabilityRegistry {
     self.generations.get(&context.capability_id) == Some(&context.generation)
       && self.capabilities.iter().any(|item| item.manifest.id == context.capability_id
         && item.manifest.version == context.capability_version && item.enabled
-        && board_permission(operation).is_some_and(|permission| item.manifest.permissions.contains(&permission)))
+        && board_permission(operation).is_some_and(|permission| self.permits(item, permission)))
   }
 }
 fn board_permission(operation: &str) -> Option<CapabilityPermission> {
@@ -819,7 +831,7 @@ pub(crate) fn document_context(root: &Path, id: &str) -> Result<crate::capabilit
 pub(crate) fn selection_context(root: &Path, id: &str, permission: CapabilityPermission) -> Result<crate::capability_authority::InvocationContext, String> {
   let current = load_registry(root)?;
   let installed = current.capabilities.iter().find(|item| item.manifest.id == id && item.enabled
-    && item.manifest.permissions.contains(&permission))
+    && current.permits(item, permission))
     .ok_or("PERMISSION_DENIED: selected resource access is not authorized")?;
   let generation = current.generations.get(id).ok_or("PERMISSION_DENIED: select resources again for this installation")?;
   Ok(crate::capability_authority::InvocationContext { capability_id: id.into(),

@@ -26,9 +26,16 @@ fn snapshot(card:&Value,grant:Option<&str>)->Value{
     let mut value=json!({"id":card["id"],"revision":card["revision"],"title":card["title"],"description":card["description"].as_str().unwrap_or(""),"status":card["status"],"archived":card["archived"]==true,"editable":editable(card)});
     if let Some(grant)=grant{value["grantId"]=json!(grant);}value
 }
+fn whole_board(root:&Path, context:&InvocationContext)->Result<bool,String> {
+    use crate::capability_runtime::module_access::{whole_module,WorkspaceModule};
+    whole_module(root,context,WorkspaceModule::Board)
+}
 fn selected<'a>(root:&Path,board:&'a Value,context:&InvocationContext,item:&Item,grant:Option<&str>,operation:&str)->Result<&'a Value,String>{
     let card=board["cards"].as_array().unwrap().iter().find(|c|c["id"]==item.id).ok_or("RESOURCE_UNAVAILABLE: task missing")?;
-    if !own(card,context){crate::task_selection::authorize(root,board,context,grant.ok_or("PERMISSION_DENIED: selected task grant required")?,item,operation)?;}
+    if !own(card,context) {
+        if let Some(grant) = grant { crate::task_selection::authorize(root,board,context,grant,item,operation)?; }
+        else if !whole_board(root,context)? { return Err("PERMISSION_DENIED: selected task grant required".into()); }
+    }
     if card["revision"]!=item.revision{return Err("CONFLICT: task changed; refresh or select it again".into());}Ok(card)
 }
 #[derive(Deserialize)]
@@ -67,7 +74,8 @@ pub(crate) fn call(state:&PlatformState,scope:&InvocationBinding,method:&str,inp
                 fields(input,&["limit","after"])?;let limit=input.get("limit").map_or(Some(50),Value::as_u64).filter(|n|(1..=100).contains(n)).ok_or("INVALID_INPUT: task list limit")? as usize;
                 let after=input.get("after").map(|v|v.as_str().ok_or("INVALID_INPUT: task cursor")).transpose()?;
                 let selections=crate::task_selection::readable(root,&board,&scope.context)?;let mut values=Vec::new();
-                for card in board["cards"].as_array().unwrap(){if own(card,&scope.context){values.push(snapshot(card,None));}else if let Some((item,grant))=selections.get(card["id"].as_str().unwrap()){if card["revision"]==item.revision{values.push(snapshot(card,Some(grant)));}}}
+                let module = whole_board(root,&scope.context)?.then(|| crate::task_selection::module_grant_id(&scope.context));
+                for card in board["cards"].as_array().unwrap(){if module.is_some() || own(card,&scope.context){values.push(snapshot(card,module.as_deref()));}else if let Some((item,grant))=selections.get(card["id"].as_str().unwrap()){if card["revision"]==item.revision{values.push(snapshot(card,Some(grant)));}}}
                 values.sort_by(|a,b|a["id"].as_str().cmp(&b["id"].as_str()));
                 if let Some(after)=after{values.retain(|v|v["id"].as_str().unwrap()>after);}
                 let more=values.len()>limit;values.truncate(limit);let cursor=if more{values.last().map(|v|v["id"].clone())}else{None};Ok(json!({"items":values,"nextCursor":cursor}))

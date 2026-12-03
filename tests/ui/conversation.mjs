@@ -45,6 +45,8 @@ await page.addInitScript((installed)=>{
    const manifest=installed.find(item=>item.manifest.id===args.id).manifest;
    return {manifest,styles:'',entry:`window.WorkbenchCapability={manifest:${JSON.stringify(manifest)},Page:()=>null,jobs:{'daily-summary':{run:async()=>null}},commands:{'daily-summary':{job:'daily-summary',title:'生成今天的总结',description:'汇总今天的工作进展',effect:'external',confirmation:'always',inputSchema:{type:'object',properties:{date:{type:'string'}},required:['date']}}}}`};
   }
+  if(command==='activity_import' || command==='activity_list')return [];
+  if(command==='activity_write')return {...args.event,id:args.taskId,source:args.source,occurredAt:new Date().toISOString()};
   if(command==='library_search_content')return [];
   if(command==='library_capture_sources')return args.ids.map(id=>({reference:{kind:'library-document',documentId:id,title:docs.find(doc=>doc.id===id)?.title??id,snapshotId:args.id},content:'测试资料',documentDate:'2026-09-09'}));
   if(command==='library_list_documents')return structuredClone(docs);
@@ -61,11 +63,14 @@ await page.addInitScript((installed)=>{
   }
   if(command==='tasks_read')return tasks;
   if(command==='tasks_write'){tasks=args.records;return}
+  if(command==='conversation_models')return {models:[{model:'local-model',displayName:'Local model',isDefault:true,defaultReasoningEffort:'medium',supportedReasoningEfforts:[{reasoningEffort:'medium'},{reasoningEffort:'high'}],serviceTiers:[{id:'priority',name:'Fast'}]}]};
+  if(command==='skill_pool_list')return [{name:'test-skill',title:'Test skill',description:'test'}];
   if(command==='conversation_list' && args.cursor)return {data:[{id:'earliest',preview:'更早创建但最近更新',createdAt:0,updatedAt:9999999999,turns:[]}],nextCursor:null};
   if(command==='conversation_list')return {data:[...(current ? [{...current,turns:[]}] : []),{...old,turns:[]},...(window.qa.additional || [])],nextCursor:window.qa.more ? 'older-page' : null};
   if(command==='conversation_read'){await new Promise(r=>setTimeout(r,window.qa.readDelay));return structuredClone(args.id==='old'?old:current??{id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]})}
   if(command==='conversation_create'){await new Promise(r=>setTimeout(r,700));if(window.qa.failCreate){window.qa.failCreate=false;throw new Error('模拟创建失败')}return {id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]}}
   if(command==='conversation_run')return new Promise(resolve=>{
+   window.qa.options=args.request.options;
    window.qa.startTurn=()=>{
     const user={id:'native-user',type:'userMessage',clientId:args.request.requestId,content:[{type:'text',text:args.request.message}]};
     const turn={id:'native-turn',status:'inProgress',startedAt:100,items:[user,{id:'native-progress',type:'agentMessage',phase:'commentary',text:'核对资料的进展'},{id:'native-summary',type:'reasoning',summary:['公开思考摘要']},{id:'native-tool',type:'commandExecution',command:'read document',aggregatedOutput:'工具结果',status:'completed'}]};
@@ -84,28 +89,24 @@ await page.addInitScript((installed)=>{
  }};
 }, installed);
 await page.goto(process.env.CONVERSATION_TEST_URL || 'http://127.0.0.1:5193/');
-await page.getByRole('button',{name:'历史测试会话',exact:true}).waitFor();
-assert.deepEqual(await page.locator('.primary-nav > button .nav-item-main, .primary-nav > div > button .nav-item-main').allTextContents(), ['创建会话', '任务板', '技能池', '资料库', '能力']);
-assert.equal(await page.locator('.sidebar').getByRole('button', {name:'任务',exact:true}).count(), 0);
-assert.equal(await page.locator('.sidebar-content > :last-child').getAttribute('class'), 'nav-conversations sidebar-conversations');
-const capabilitiesToggle = page.getByRole('button', {name:'能力',exact:true});
+const rail = page.locator('.primary-nav');
+await rail.waitFor();
+await page.getByRole('button', {name:'历史测试会话',exact:true}).waitFor();
+assert.deepEqual(await rail.getByRole('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label'))), ['创建会话', '任务板', '资料库', '技能池', '探索灵感']);
 assert.deepEqual(await page.evaluate(()=>window.qa.uninstalled), ['com.personal.codex-daily-review','com.personal.diary']);
-assert.deepEqual(await page.locator('#sidebar-installed-capabilities button').allTextContents(), ['每日总结']);
-await capabilitiesToggle.focus(); await page.keyboard.press('Enter');
-assert.equal(await page.locator('#sidebar-installed-capabilities').count(), 0);
-const explore = page.locator('.brand-lockup').getByRole('button', {name:'探索灵感',exact:true});
+const explore = rail.getByRole('button', {name:'探索灵感',exact:true});
 await explore.focus(); await page.keyboard.press('Enter');
 await page.locator('.capabilities-page').waitFor();
 assert.equal(await explore.getAttribute('aria-current'), 'page');
-assert.equal(await page.locator('.sidebar').getByRole('button', {name:'能力中心',exact:true}).count(), 0);
 assert.equal(await page.locator('.capability-card').count(), 2, 'Separately installed packages stay available');
-await capabilitiesToggle.focus(); await page.keyboard.press('Enter');
-assert.equal(await capabilitiesToggle.getAttribute('aria-expanded'), 'true');
-await page.getByRole('button', {name:'任务板',exact:true}).click();
-await page.getByRole('heading', {level:1}).waitFor();
-await page.getByRole('button', {name:'会话',exact:true}).click();
-assert.equal(await page.locator('.conversation-page').count(), 0, 'Collapsing history does not navigate away from the task board');
-await page.getByRole('button', {name:'会话',exact:true}).click();
+await page.getByRole('button',{name:/筛选.*全部状态/}).click();
+await page.getByRole('option',{name:'已停用',exact:true}).click();
+assert.equal(await page.locator('.capability-card').count(),1);
+await page.locator('.capability-card').getByRole('button',{name:/更多操作/}).click();
+await page.getByRole('menuitem',{name:'卸载'}).waitFor();
+await page.keyboard.press('Escape');
+await rail.getByRole('button', {name:'任务板',exact:true}).click();
+assert.equal(await page.locator('.conversation-history').count(), 0, 'History only occupies space in conversations');
 await page.getByRole('button', {name:'创建会话',exact:true}).click();
 await page.locator('.conversation-page').waitFor();
 for (const width of [980, 1240, 1440]) {
@@ -113,8 +114,9 @@ for (const width of [980, 1240, 1440]) {
   await page.screenshot({path:`/private/tmp/nooki-sidebar-${width}.png`});
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const sidebar = await page.locator('.sidebar').boundingBox();
+  assert.equal(sidebar.width, 64);
   const exploreBounds = await explore.boundingBox();
-  assert.ok(exploreBounds.x + exploreBounds.width <= sidebar.x + sidebar.width, 'Explore fits alongside the Nooki brand');
+  assert.ok(exploreBounds.x + exploreBounds.width <= sidebar.x + sidebar.width, 'Explore fits inside the rail');
   const settings = await page.locator('.sidebar-settings').boundingBox();
   assert.ok(settings.y + settings.height <= 680, 'Settings stays visible at the minimum desktop height');
 }
@@ -140,14 +142,17 @@ assert.equal(await historyRows.count(), 10, 'Show more reveals five more convers
 await showMore.click();
 assert.equal(await historyRows.count(), 12);
 assert.equal(await showMore.count(), 0, 'Show more disappears when every conversation is visible');
-await page.getByRole('button', {name:'会话',exact:true}).click();
-await page.getByRole('button', {name:'会话',exact:true}).click();
+await page.getByRole('button', {name:'收起会话历史',exact:true}).click();
+await page.getByRole('button', {name:'展开会话历史',exact:true}).click();
 await showMore.waitFor();
 assert.equal(await historyRows.count(), 5, 'Closing and reopening the section restores the compact list');
 await page.evaluate(() => { window.qa.additional = []; window.dispatchEvent(new Event('workbench:conversations-changed')); });
 await page.waitForFunction(() => document.querySelectorAll('#sidebar-conversation-history .nav-row-label').length === 1);
 await page.getByRole('button',{name:'历史测试会话',exact:true}).click();
 await page.getByText('正在读取对话…',{exact:true}).waitFor({state:'visible',timeout:500});
+assert.equal(await page.locator('.conversation-thread-title').evaluate(el => getComputedStyle(el).fontSize), '14px');
+assert.equal(await page.locator('.conversation-toolbar').getByText('Codex', {exact:true}).count(), 0);
+assert.equal(await page.getByRole('button', {name:'刷新对话'}).count(), 0);
 const historyProcess=page.locator('.conversation-turn-process');
 await historyProcess.waitFor();
 const weeklyCard=page.locator('.conversation-artifact').filter({hasText:'工作周报.md'});
@@ -214,7 +219,7 @@ await page.evaluate(()=>{
   window.qa.emit('item/reasoning/summaryTextDelta',{threadId:'old',turnId:'t1',itemId:'retained',summaryIndex:0,delta:'保留已经收到的公开摘要'});
   window.qa.old.turns[0].items.push({id:'retained',type:'reasoning',summary:[]});
 });
-await page.getByRole('button',{name:'刷新对话',exact:true}).click();
+await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
 await page.waitForTimeout(1700);
 assert.equal(await page.locator('.conversation-reasoning').filter({hasText:'保留已经收到的公开摘要'}).count(),1);
 await page.getByRole('button',{name:'创建会话',exact:true}).click();
@@ -234,9 +239,25 @@ for (const isComposing of [true, false]) {
 }
 await composer.press('Shift+Enter');
 assert.equal(await composer.inputValue(), 'nooki\n', 'Shift+Enter still inserts a newline');
-await page.getByRole('button',{name:'引用资料',exact:true}).click();
+const add = page.getByRole('button',{name:'添加到消息',exact:true});
+await add.click();
+await page.getByRole('menuitem',{name:'调用技能'}).click();
+await page.getByRole('option',{name:/test-skill/}).click();
+assert.match(await composer.inputValue(), /\$test-skill/);
+await add.click();
+await page.getByRole('menuitem',{name:'引用资料',exact:true}).click();
+await composer.click();
+assert.equal(await page.locator('.conversation-picker').count(),0);
+await add.click();
+await page.getByRole('menuitem',{name:'引用资料',exact:true}).click();
 await page.locator('.conversation-picker-list').getByRole('checkbox').first().check();
 await page.getByRole('button',{name:'关闭资料选择'}).click();
+await page.getByRole('button',{name:/文件权限/}).click();
+await page.getByRole('option',{name:'只读文件'}).click();
+await page.getByLabel('模型、思考程度与速度').click();
+await page.getByLabel('思考程度',{exact:true}).selectOption('high');
+await page.getByLabel('速度',{exact:true}).selectOption('priority');
+await composer.click();
 await page.locator('.conversation-composer input[type="file"]').setInputFiles({name:'附件.txt',mimeType:'text/plain',buffer:Buffer.from('测试附件')});
 await page.getByText('附件.txt',{exact:true}).waitFor();
 await page.getByRole('textbox',{name:'消息',exact:true}).fill('马上显示的新会话');
@@ -260,6 +281,7 @@ assert.equal(await newSession.count(),1);
 const user=page.locator('.conversation-user').filter({hasText:'马上显示的新会话'});
 assert.equal(await user.count(),1);
 assert.equal(await page.getByText('正在生成…',{exact:true}).isVisible(),true, 'First turn has a placeholder before output');
+assert.deepEqual(await page.evaluate(()=>window.qa.options), {readOnly:true,model:'local-model',effort:'high',speed:'priority'});
 await page.evaluate(()=>window.qa.startTurn()); await page.waitForTimeout(100);
 assert.equal(await user.count(),1, 'Native user event must replace the pending message');
 assert.deepEqual(await attachmentOrder(user),['conversation-message-sources','conversation-message-sources','conversation-message-body'],'Retained attachments appear above the message text');
@@ -306,7 +328,7 @@ assert.equal(await page.getByText('核对资料的进展',{exact:true}).isVisibl
 await liveProcess.locator(':scope > summary').click();
 assert.equal(await page.getByText('核对资料的进展',{exact:true}).isVisible(),true);
 assert.equal(await page.getByText('保存测试正文',{exact:true}).isVisible(),true);
-await page.getByRole('button',{name:'刷新对话',exact:true}).click(); await page.waitForTimeout(1700);
+await page.evaluate(()=>window.dispatchEvent(new Event('focus'))); await page.waitForTimeout(1700);
 assert.equal(await liveProcess.getAttribute('open'),'', 'Refreshing completed history preserves a manual expansion');
 assert.equal(await liveProcess.locator(':scope > summary').innerText(),'用时 1分 5秒', 'Completed duration stays fixed after refresh');
 await liveProcess.locator(':scope > summary').click();

@@ -219,16 +219,27 @@ impl ConversationHost {
         }
         self.codex.change(id, action).await
     }
+    pub async fn models(&self) -> Result<Value, String> { self.codex.models().await }
     pub async fn run(
         &self,
         request: &ConversationRequest,
         pool: &SkillPool,
         cancelled: CancellationToken,
     ) -> Result<Value, String> {
+        self.run_with_options(request, pool, None, cancelled).await
+    }
+    pub async fn run_with_options(
+        &self,
+        request: &ConversationRequest,
+        pool: &SkillPool,
+        options: Option<&TurnOptions>,
+        cancelled: CancellationToken,
+    ) -> Result<Value, String> {
         // Resolved once, before any agent starts, so a skill that is no longer in the pool stops
         // the turn here instead of reaching an agent as a command it cannot answer.
         let skills = conversation_skills::resolve(pool, &request.skills)?;
         if let Some(session) = self.load()?.sessions.get(&request.thread_id).cloned() {
+            if options.is_some() { return Err("Codex turn options cannot be used with this agent".into()); }
             if session.turns.iter().any(|turn| turn["items"].as_array().is_some_and(|items| items.iter().any(|item| item["clientId"] == request.request_id))) {
                 return self.reconnect(&request.thread_id, &request.request_id, cancelled).await;
             }
@@ -236,17 +247,28 @@ impl ConversationHost {
             return crate::native_background::observe(&self.root, &request.thread_id, &request.request_id, &self.sink, cancelled).await;
         }
         self.codex
-            .run_with_documents(
+            .run_with_options(
                 &request.thread_id,
                 &request.message,
                 &request.context,
                 &request.request_id,
                 &request.documents,
                 &skills,
+                options,
                 cancelled,
             )
             .await
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase", deny_unknown_fields)]
+pub struct TurnOptions {
+    #[serde(default)]
+    pub read_only: bool,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub speed: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]

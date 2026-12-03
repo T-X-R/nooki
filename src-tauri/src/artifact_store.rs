@@ -55,6 +55,7 @@ pub fn replay(root: &Path, context: &InvocationContext, restored: &Option<String
   if saved.context != *context || saved.restored != *restored || saved.key != key || saved.artifact.input != *input { return Err("CONFLICT: artifact intent changed".into()); }
   Ok(Some(saved.artifact.reference))
 }
+pub(crate) fn metadata(root: &Path, id: &str) -> Result<Artifact,String> { Ok(record(root,id)?.artifact) }
 pub fn list(root: &Path) -> Result<Vec<Artifact>, String> {
   let directory = root.join(ROOT); if !directory.try_exists().map_err(|e| e.to_string())? { return Ok(vec![]); }
   let mut result = Vec::new();

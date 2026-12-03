@@ -1,8 +1,7 @@
 # Sound files
 
 An independent format-2 package creates an original one-second PCM WAV and publishes it to the Host
-Library. Set a title and frequency, save, then open **Library → Generated files** to export the exact
-bytes. No Agent, network, account or copyrighted recording is used. Nothing plays automatically.
+Library. Set a title and frequency, then save the WAV to the Library. No Agent, network, account or copyrighted recording is used. Nothing plays automatically.
 
 The page persists the exact request/key before publication. If a reply is lost or the page closes,
 Continue original save uses the same intent. Completed native commits deduplicate that intent; changed

@@ -1,11 +1,15 @@
-.pet-setting { margin-left: 47px; }
+.pet-setting { padding: 15px 18px; border-radius: 10px; background: var(--surface-muted); }
+.pet-setting img { width: 48px; height: 42px; object-fit: contain; }
 .pet-art { display: inline-grid; place-items: center; flex: none; }
 .pet-art img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
 .pet-art .pet-still { display: none; }
-.pet-switch { display: inline-flex; align-items: center; gap: 9px; min-height: 32px; padding: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; font-weight: 550; }
+.pet-switch { width: 100%; display: inline-flex; align-items: center; gap: 9px; min-height: 32px; padding: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; font-weight: 550; }
 .pet-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pet-switch:disabled { opacity: .55; }
-.pet-switch-track { display: flex; align-items: center; width: 30px; height: 18px; padding: 2px; border-radius: 12px; background: var(--ink-muted); }
+.pet-switch small { display: block; color: var(--ink-muted); font-weight: 400; }
+.pet-switch strong { font-size: 14px; }
+.pet-switch > span { text-align: left; }
+.pet-switch-track { margin-left: auto; flex: none; display: flex; align-items: center; width: 30px; height: 18px; padding: 2px; border-radius: 12px; background: var(--ink-muted); }
 .pet-switch-track::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .15s ease; }
 .pet-switch[aria-checked=true] .pet-switch-track { background: var(--accent); }
 .pet-switch[aria-checked=true] .pet-switch-track::after { transform: translateX(12px); }

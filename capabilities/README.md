@@ -1,6 +1,6 @@
 # Capability packages
 
-This directory retains the legacy catalog. `weekly-review` is intentionally hidden; retaining its source does not re-enable it or authorize deleting historical data. New independent format-2 examples live under `examples/` and are distributed through the public developer kit. See [the legacy inventory and migration guide](../docs/capability-legacy-migration.md). The remaining format-1 conventions below apply to legacy maintenance.
+The desktop app currently ships without bundled capability packages. New independent format-2 examples live under `examples/` and are distributed through the public developer kit. See [the legacy inventory and migration guide](../docs/capability-legacy-migration.md). The remaining format-1 conventions below apply to legacy maintenance.
 
 A package must contain at least:
 

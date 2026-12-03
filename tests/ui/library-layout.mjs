@@ -18,8 +18,12 @@ try {
   await page.locator('.library-folder-heading').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.page-wrap')).transform === 'none');
   const dimensions = await page.evaluate(() => ({ top: document.querySelector('.library-workspace').getBoundingClientRect().top, directory: document.querySelector('.library-directory').getBoundingClientRect().width, header: document.querySelector('.library-shell-heading').getBoundingClientRect().height }));
-  assert.ok(dimensions.top <= 65 && dimensions.header <= 60 && dimensions.directory <= 250, JSON.stringify(dimensions));
-  assert.equal(await page.locator('.app-main > .topbar').count(), 0, 'Library uses one integrated toolbar');
+  assert.ok(dimensions.top <= 115 && dimensions.header <= 60 && dimensions.directory <= 250, JSON.stringify(dimensions));
+  assert.equal(await page.locator('.app-main > .topbar').count(), 1, 'Library shares the global title and search bar');
+  await page.getByRole('button', { name: '收起目录', exact: true }).click();
+  await directory.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '展开目录', exact: true }).click();
+  await directory.waitFor();
   assert.equal(await root.locator('svg path').count(), 1, 'Root has a disclosure chevron and no folder icon');
   await root.click(); assert.equal(await root.getAttribute('aria-expanded'), 'false');
   assert.equal(await directory.getByRole('button', { name: '项目', exact: true }).count(), 0);

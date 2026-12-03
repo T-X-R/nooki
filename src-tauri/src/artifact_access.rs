@@ -48,6 +48,12 @@ pub(crate) fn grant(root:&Path,context:&InvocationContext,restored:&Option<Strin
   Ok(grant)
 }
 pub(crate) fn selected(root:&Path,context:&InvocationContext,restored:&Option<String>,id:&str,artifact_id:&str,revision:&str)->Result<Artifact,String> {
+  if id == "module" {
+    if !crate::capability_runtime::module_access::whole_library(root,context)? { return Err("PERMISSION_DENIED: whole-library access required".into()); }
+    let artifact = artifact_store::metadata(root,artifact_id)?;
+    if artifact.reference.revision != revision { return Err("CONFLICT: file revision changed".into()); }
+    return Ok(artifact);
+  }
   let saved=record(root,id)?;
   if saved.context!=*context || saved.restored!=*restored || revoked(root,id)? {return Err("PERMISSION_DENIED: artifact access revoked or installation changed".into());}
   saved.grant.artifacts.into_iter().find(|a|a.reference.artifact_id==artifact_id && a.reference.revision==revision).ok_or("PERMISSION_DENIED: file revision outside approved selection".into())

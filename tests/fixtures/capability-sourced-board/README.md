@@ -18,7 +18,7 @@ The refusal controls intentionally exercise foreign references and conflicting r
    ownership refusal from revocation. The peer may separately select the same document for itself.
 6. Reader: change current source. Open the task citation in Nooki; expect ORIGINAL SELECTED SOURCE.
    Quit/restart; Show saved intent and Create/replay must use the same key/input and item identity.
-7. Library → Document access: revoke reader's selection. Reader's Read selected source and
+7. Settings → Access management → Documents: revoke reader's selection. Reader's Read selected source and
    Try creation with new key must fail. Create/replay with the committed original key must still
    return the original reference; its task citation remains readable by the user.
 8. Inspect native state: one reader todo, canonical sources, original provenance/revision, one
