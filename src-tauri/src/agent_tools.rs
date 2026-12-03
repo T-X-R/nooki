@@ -311,7 +311,8 @@ impl AgentTools {
 /// An agent installed through a Node launcher needs its own directory on PATH to find that runtime.
 /// A Finder-launched app inherits a PATH that usually does not have it.
 pub fn with_launcher_path(binary: &str) -> std::io::Result<std::process::Command> {
-  if std::env::var_os("NOOKI_TEST_PROFILE").is_some() {
+  if std::env::var_os("NOOKI_TEST_PROFILE").is_some()
+    && (Path::new(binary).file_name() != Some(std::ffi::OsStr::new("codex")) || !crate::app_profile::codex_enabled().unwrap_or(false)) {
     return Err(std::io::Error::other("Agent execution is disabled in baseline test profiles; no personal credentials are used"));
   }
   let mut command = std::process::Command::new(binary);

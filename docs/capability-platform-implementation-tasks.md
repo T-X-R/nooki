@@ -24,6 +24,42 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Real Codex in independent test workspaces — 0.44.0 development/core fix (T02/T08):**
+The assembled acceptance run confirmed that baseline test profiles rejected every ordinary Agent
+launcher, preventing real chat/delegation testing even after separate login. Developer center now
+requires explicit consent to enable Codex for that workspace. The choice persists in its own profile
+marker; fresh profiles stay disabled. Native admission permits only the Codex launcher and the
+capability Codex owner, with the original Host reviews still required. Profile ownership and separate
+HOME/CODEX_HOME/CLAUDE_CONFIG_DIR are revalidated. No account files or ordinary data are copied.
+
+The panel provides a shell-quoted, workspace-specific Codex file-login command and refreshes Agent
+status after login. Codex owns authentication; Nooki does not collect credentials. This is an opt-in
+for the test workspace, not a new Agent adapter or proof of a model run. Contract 0.38.0 is unchanged;
+kit 0.42.0 documents the Nooki 0.44.0 workflow.
+
+Core evidence: four native profile tests cover default refusal, explicit ownership-bound opt-in,
+Codex-only launching, retained WebKit identity and separate login paths, without spawning an Agent.
+The developer-center UI test covers disabled-before-consent, one enable request, copying the separate
+login command, existing trial/reload flows and failure visibility with synthetic IPC. TypeScript
+compilation passed. Logs: `/tmp/nooki-trial-codex-{native,types,ui}.log`. Actual account login and
+installed Codex execution remain part of T08, not inferred from these checks.
+
+**Consolidated installed acceptance in progress:** the 0.43.0 test profile completed native developer
+Skill integration, reviewed checkpoint 1.0.0 installation, a failed legacy Job, and reviewed 2.0.0
+migration. Native files retain the old Job/code, copied private value, migration marker and rollback
+record. The new page's visible execution/rollback and remaining M1–M8 flows are not yet accepted;
+desktop coordinate control reported `noWindowsAvailable` while the test process stayed live. No
+navigation defect is concluded from that interaction failure. The owner approved all twelve archived
+acceptance packages and their synthetic-data/Codex/chat/delegation/schedule scope. Local inventory,
+authorization and progress: `/tmp/nooki-final-acceptance-17__b279/`.
+
+Desktop build/install and strict deep signature verification passed for Nooki 0.44.0
+(700.99 MiB; native release compilation 54.20s). Installed executable SHA-256:
+`bdd9a455c3c19d1f1303bb68bea0d147701f6fef8359d413e6f4fc26f39984c7`. Built and installed code matches after signing normalization
+(`b06f1438f842f784685b41603b06855aed1acc8f2485b4dff4d7f092d5d3f1f6`). Logs: `/tmp/nooki-trial-codex-desktop-{build,install}.log`
+and `/tmp/nooki-trial-codex-installed-identity.log`. Kit 0.42.0 was exported after building.
+The same acceptance profile was reopened; its 2.0.0 package and original task/data remain.
+
 **Compatibility delivery — 0.43.0 tooling follow-up (T03):**
 `npm run capability:conformance` now runs the shared versioned legacy/format-2 fixture matrix through
 both public and native validators, together with the existing archive/source-review, independent-kit,

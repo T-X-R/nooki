@@ -793,7 +793,7 @@ pub fn run() {
       desktop_pet::desktop_pet_preferences, desktop_pet::desktop_pet_set_enabled, desktop_pet::desktop_pet_appearance,
       desktop_pet::desktop_pet_ready, desktop_pet::desktop_pet_snapshot, desktop_pet::desktop_pet_expand, desktop_pet::desktop_pet_save_position,
       desktop_pet::desktop_pet_open_conversation, desktop_pet::desktop_pet_navigation, desktop_pet::desktop_pet_navigation_ack,
-      developer_trial::developer_trial_status, developer_trial::developer_trial_launch,
+      developer_trial::developer_trial_status, developer_trial::developer_trial_launch, developer_trial::developer_trial_enable_codex,
       developer_integration::developer_integration,
       developer_integration::developer_integration_install,
       developer_integration::developer_kit_export,

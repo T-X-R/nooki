@@ -17,6 +17,44 @@ fn baseline_profile_refuses_agent_execution_before_spawning() {
 }
 
 #[test]
+fn explicit_profile_opt_in_allows_only_codex_and_keeps_login_separate() {
+    if let Some(root) = std::env::var_os("NOOKI_CODEX_PROFILE_CHILD") {
+        let root = std::path::PathBuf::from(root);
+        assert!(!app_lib::app_profile::codex_enabled().unwrap());
+        assert!(app_lib::agent_tools::with_launcher_path("codex").is_err());
+        assert!(app_lib::app_profile::enable_codex(&root.join("home")).is_err());
+        assert!(!app_lib::app_profile::codex_enabled().unwrap());
+        app_lib::app_profile::enable_codex(&root.join("data")).unwrap();
+        assert!(app_lib::app_profile::codex_enabled().unwrap());
+        assert!(app_lib::agent_tools::with_launcher_path("/synthetic/bin/codex").is_ok());
+        for binary in ["claude", "pi", "/synthetic/bin/other-agent"] {
+            assert!(app_lib::agent_tools::with_launcher_path(binary).is_err());
+        }
+        let command = app_lib::app_profile::codex_login_command().unwrap().unwrap();
+        assert!(command.contains("CODEX_HOME="));
+        assert!(command.contains("/home/.codex'"));
+        assert!(command.contains("'\\''"), "Quote apostrophes in the workspace path");
+        assert!(command.contains("cli_auth_credentials_store=\"file\""));
+        assert!(!root.join("home/.codex").exists(), "Opt-in must not create or copy login data");
+        let marker: serde_json::Value = serde_json::from_slice(&fs::read(root.join("profile.json")).unwrap()).unwrap();
+        assert_eq!(marker["storeId"], serde_json::json!(vec![1; 16]));
+        assert_eq!(marker["codexEnabled"], true);
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("nooki-profile-codex-'{}", std::process::id()));
+    fs::create_dir_all(root.join("home")).unwrap(); fs::create_dir_all(root.join("data")).unwrap();
+    let root = root.canonicalize().unwrap();
+    fs::write(root.join("profile.json"), serde_json::to_vec(&serde_json::json!({"format":"nooki-test-profile","version":1,"storeId":vec![1; 16]})).unwrap()).unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "explicit_profile_opt_in_allows_only_codex_and_keeps_login_separate"])
+        .env("NOOKI_CODEX_PROFILE_CHILD", &root).env("NOOKI_TEST_PROFILE", &root)
+        .env("HOME", root.join("home")).env("CODEX_HOME", root.join("home/.codex"))
+        .env("CLAUDE_CONFIG_DIR", root.join("home/.claude")).status().unwrap();
+    fs::remove_dir_all(root).unwrap();
+    assert!(status.success());
+}
+
+#[test]
 fn normal_startup_keeps_the_config_and_missing_profile_fails_closed() {
     let mut config = tauri::utils::config::Config::default();
     let original = serde_json::to_value(&config).unwrap();

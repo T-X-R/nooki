@@ -605,3 +605,4 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .developer-testing { padding-top: 12px; font-size: 13px; line-height: 1.6; }
 .developer-testing p { margin: 8px 0 12px; }
 .developer-testing .developer-trial-consent { font-size: 12px; }
+.developer-codex { margin: 16px 0; padding-bottom: 16px; border-bottom: 1px solid var(--line); }

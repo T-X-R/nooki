@@ -20,6 +20,15 @@ comes from `src-tauri/build.rs`. Widening it requires runtime qualification, not
 The test-profile launcher permitting macOS 14+ only means a separate profile can launch; it does not
 override the narrower isolated-execution boundary.
 
+Test workspaces initially refuse Agent execution. On Nooki 0.44.0+, Developer center → Trial and
+diagnostics offers an explicit Codex opt-in for the current test workspace. The Host persists that
+choice in its profile marker and still refuses other Agent launchers. The displayed login command
+uses this workspace's separate home and Codex directory with file authentication. Codex owns login;
+Nooki never copies the ordinary account. After signing in, refresh status and retry chat. Existing
+package/operation reviews remain required and real calls may consume quota. Opt-in persists across
+reopening this workspace; a newly created workspace starts disabled. Diagnostics record opt-in
+separately from authenticated execution evidence.
+
 ## Version rules
 
 - The application version, Host API version, package format, package version and private `dataVersion`

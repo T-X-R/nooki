@@ -18,6 +18,9 @@ impl Executor {
     }
     pub fn policy(&self,agent:&str)->Result<runs::ResolvedPolicy,String> {
         if agent!="codex" {return Err("UNSUPPORTED_SERVICE: this execution owner supports Codex".into());}
+        if std::env::var_os("NOOKI_TEST_PROFILE").is_some() && !crate::app_profile::codex_enabled().unwrap_or(false) {
+            return Err("UNSUPPORTED_SERVICE: enable Codex in this test workspace's Developer center first".into());
+        }
         match &self.settings.authentication {
             crate::capability_codex::Authentication::CodexFile{path} if !path.is_file()=>return Err("UNSUPPORTED_SERVICE: sign in with Codex file authentication first".into()),
             _=>(),

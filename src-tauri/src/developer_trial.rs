@@ -13,6 +13,7 @@ struct Trial { root: Option<PathBuf>, child: Option<Child>, failure: Option<Stri
 pub struct Status {
     test_profile: bool, directory: String, supported: bool, reason: Option<String>,
     trial_directory: Option<String>, running: bool, failure: Option<String>,
+    codex_enabled: bool, codex_login_command: Option<String>,
 }
 fn controller(view: &tauri::Webview) -> Result<(), String> {
     if view.label() != "main" { return Err("PERMISSION_DENIED: Host developer controls required".into()); } Ok(())
@@ -46,7 +47,7 @@ impl Trial {
     }
     fn status(&mut self, data: &Path) -> Result<Status,String> {
         let reason=crate::isolated_runtime::availability().err(); let running=self.running()?;
-        Ok(Status {test_profile:std::env::var_os("NOOKI_TEST_PROFILE").is_some(),directory:data.to_string_lossy().into(),supported:reason.is_none(),reason,trial_directory:self.root.as_ref().map(|p|p.to_string_lossy().into()),running,failure:self.failure.clone()})
+        Ok(Status {test_profile:std::env::var_os("NOOKI_TEST_PROFILE").is_some(),directory:data.to_string_lossy().into(),supported:reason.is_none(),reason,trial_directory:self.root.as_ref().map(|p|p.to_string_lossy().into()),running,failure:self.failure.clone(),codex_enabled:crate::app_profile::codex_enabled()?,codex_login_command:crate::app_profile::codex_login_command()?})
     }
     fn launch(&mut self, data: &Path) -> Result<(),String> {
         if self.running()? { return Err("RESOURCE_BUSY: test workspace is already running; use its existing window".into()); }
@@ -66,6 +67,12 @@ pub fn developer_trial_launch(view:tauri::Webview,state:tauri::State<PlatformSta
     controller(&view)?; crate::isolated_runtime::availability()?;
     if std::env::var_os("NOOKI_TEST_PROFILE").is_some(){return Err("INVALID_INPUT: use the current test workspace".into());}
     let mut trial=trial.0.lock().map_err(|_|"RESOURCE_BUSY: test workspace")?;trial.launch(state.data_dir())?;trial.status(state.data_dir())
+}
+
+#[tauri::command]
+pub fn developer_trial_enable_codex(view:tauri::Webview,state:tauri::State<PlatformState>,trial:tauri::State<DeveloperTrial>)->Result<Status,String>{
+    controller(&view)?; crate::app_profile::enable_codex(state.data_dir())?;
+    trial.0.lock().map_err(|_|"RESOURCE_BUSY: test workspace")?.status(state.data_dir())
 }
 
 #[cfg(test)]

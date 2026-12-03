@@ -205,6 +205,14 @@ Profile window to inspect a ZIP, review source/version/permissions, and approve 
 the ordinary installer. Failed updates retain the last valid package. Repack changed source before
 installing an update: Reload uses the installed bytes, not files in your project directory.
 
+On Nooki 0.44.0+, real Codex testing is an explicit choice inside that test workspace's Trial and
+diagnostics panel. It is disabled by default. After consent, copy the displayed isolated login command
+and sign in through Codex; it targets only this workspace's home and uses Codex-owned file login.
+Refresh status after login, then retry chat. The choice persists for that workspace and allows only
+Codex; no ordinary account, history or documents are imported. Calls can use account quota. Package
+permissions, selected inputs and Host reviews still apply. Enabling access is not proof of a successful
+authenticated run; record the actual result separately. Do not copy personal credentials into fixtures.
+
 In that test workspace, choose one enabled isolated package and explicitly confirm reload. It stops
 that package's pages, Jobs and services, renews its installation authority and retains saved private
 and shared data. Select shared inputs again; jobs/services never restart automatically. Other

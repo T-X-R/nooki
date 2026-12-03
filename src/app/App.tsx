@@ -116,7 +116,11 @@ function App() {
   const refreshAgents = () => {
     void Promise.all([listAgentTools(), getCapabilityAgent()]).then(([tools, chosen]) => { setAgents(tools); setChosenAgent(chosen) })
   }
-  useEffect(refreshAgents, [])
+  useEffect(() => {
+    refreshAgents()
+    window.addEventListener('workbench:agents-changed', refreshAgents)
+    return () => window.removeEventListener('workbench:agents-changed', refreshAgents)
+  }, [])
   const codexAvailable = agents.some(agent => agent.id === 'codex' && agent.detected && agent.signIn.state !== 'out')
   useEffect(() => { taskBoardAgent.setAvailable(codexAvailable) }, [codexAvailable])
 

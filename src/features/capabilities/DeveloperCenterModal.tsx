@@ -15,7 +15,7 @@ type Integration = {
   detail: string | null
 }
 
-type TrialStatus = { testProfile: boolean; directory: string; supported: boolean; reason: string | null; trialDirectory: string | null; running: boolean; failure: string | null }
+type TrialStatus = { testProfile: boolean; directory: string; supported: boolean; reason: string | null; trialDirectory: string | null; running: boolean; failure: string | null; codexEnabled: boolean; codexLoginCommand: string | null }
 
 export function DeveloperCenterModal({ language, installed, onClose, onImport, onRefresh, onOpenCapability }: { language: 'zh' | 'en'; installed: InstalledCapability[]; onClose(): void; onImport(): void; onRefresh(): Promise<void>; onOpenCapability(id: string): void }) {
   const { t } = useTranslation()
@@ -31,6 +31,7 @@ export function DeveloperCenterModal({ language, installed, onClose, onImport, o
   const [trial, setTrial] = useState<TrialStatus | null>(null)
   const [packageId, setPackageId] = useState('')
   const [reloadApproved, setReloadApproved] = useState(false)
+  const [codexApproved, setCodexApproved] = useState(false)
   const packages = installed.filter(item => item.archive && item.enabled)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -65,6 +66,7 @@ export function DeveloperCenterModal({ language, installed, onClose, onImport, o
   const refresh = () => perform('refresh', async () => {
     const [integration, trial] = await Promise.all([invoke<Integration>('developer_integration'), invoke<TrialStatus>('developer_trial_status')])
     setIntegration(integration); setTrial(trial)
+    window.dispatchEvent(new Event('workbench:agents-changed'))
   })
   useEffect(() => { if (desktop) void refresh() }, [desktop])
 
@@ -146,6 +148,17 @@ export function DeveloperCenterModal({ language, installed, onClose, onImport, o
             {trial.failure && <p role="alert">{trial.failure}</p>}
           </>}
           {trial?.testProfile && <>
+            <div className="developer-codex">
+            <strong>{zh ? '在此空间测试 Codex' : 'Test Codex in this workspace'}</strong>
+            {trial.codexEnabled ? <>
+              <p>{zh ? '此测试空间已允许 Codex。请在终端运行以下命令单独登录；登录后点击「刷新状态」，再重试聊天。Nooki 不会复制日常空间的账号或资料。' : 'Codex is enabled for this test workspace. Run the command in your terminal to sign in separately, then Refresh status and retry chat. Nooki does not copy your ordinary account or data.'}</p>
+              <code className="integration-path">{trial.codexLoginCommand}</code>
+              <button className="quiet-button" disabled={!!busy || !trial.codexLoginCommand} onClick={() => void perform('copy-login', async () => { await navigator.clipboard.writeText(trial.codexLoginCommand!); setNotice(zh ? '独立登录命令已复制。登录由 Codex 处理。' : 'Copied the isolated login command. Codex handles sign-in.'); })}>{zh ? '复制独立登录命令' : 'Copy isolated login command'}</button>
+            </> : <>
+              <label className="developer-trial-consent"><input type="checkbox" checked={codexApproved} disabled={!!busy} onChange={event => setCodexApproved(event.target.checked)} />{zh ? '允许此测试空间使用单独登录的 Codex 账号运行测试，可能消耗额度。不会导入日常资料或登录；每项操作仍遵守宿主授权。' : 'I authorize Codex tests with a separately signed-in account in this workspace; calls may use quota. No ordinary data or login is imported. Host authorization still applies to each operation.'}</label>
+              <button className="secondary-button" disabled={!!busy || !codexApproved} onClick={() => void perform('enable-codex', async () => { setTrial(await invoke<TrialStatus>('developer_trial_enable_codex')); setCodexApproved(false); window.dispatchEvent(new Event('workbench:agents-changed')); })}>{zh ? '允许此空间运行 Codex' : 'Enable Codex for this workspace'}</button>
+            </>}
+            </div>
             <button className="primary-button" disabled={!!busy} onClick={onImport}>{zh ? '检查并试装 ZIP' : 'Inspect and install ZIP'}</button>
             <p>{zh ? '先查看来源、版本和权限，再确认安装。更新失败时保留上一个有效包。修改代码后重新打包并试装更新；重载仅使用已安装的版本。' : 'Review source, version and permissions before installation. A failed update keeps the last valid package. Repack edited code and install the update; reload uses the already installed version.'}</p>
             <label className="developer-trial-selection">{zh ? '要重载的能力包' : 'Package to reload'}<select value={packageId} disabled={!!busy} onChange={event => { setPackageId(event.target.value); setReloadApproved(false) }}><option value="">{zh ? '请选择一个已启用的隔离包' : 'Choose an enabled isolated package'}</option>{packages.map(item => <option key={item.manifest.id} value={item.manifest.id}>{item.manifest.name} · {item.manifest.version}</option>)}</select></label>
@@ -157,7 +170,7 @@ export function DeveloperCenterModal({ language, installed, onClose, onImport, o
             {packageId && packages.some(item => item.manifest.id === packageId && Object.keys(item.archive?.manifest.entries.pages ?? {}).length > 0) && <button className="quiet-button" disabled={!!busy} onClick={() => onOpenCapability(packageId)}>{zh ? '打开此包' : 'Open this package'}</button>}
           </>}
           {trial && <button className="quiet-button" disabled={!!busy} onClick={() => void perform('diagnostics', async () => {
-            await navigator.clipboard.writeText(JSON.stringify({ kind: trial.testProfile ? 'desktop-test-profile' : 'desktop-personal-profile', platform: integration?.platformVersion, kit: integration?.bundledVersion, directory: trial.directory, trialDirectory: trial.trialDirectory, running: trial.running, failure: trial.failure, runtimeSupported: trial.supported, realAgentVerified: false, packages: packages.map(item => ({ id: item.manifest.id, version: item.manifest.version, format: 2 })) }, null, 2));
+            await navigator.clipboard.writeText(JSON.stringify({ kind: trial.testProfile ? 'desktop-test-profile' : 'desktop-personal-profile', platform: integration?.platformVersion, kit: integration?.bundledVersion, directory: trial.directory, trialDirectory: trial.trialDirectory, running: trial.running, failure: trial.failure, runtimeSupported: trial.supported, codexEnabled: trial.codexEnabled, realAgentVerified: false, packages: packages.map(item => ({ id: item.manifest.id, version: item.manifest.version, format: 2 })) }, null, 2));
             setNotice(zh ? '已复制环境与版本诊断，不包含文档内容或登录凭证。' : 'Copied environment/version diagnostics without document contents or login credentials.')
           })}>{zh ? '复制诊断信息' : 'Copy diagnostics'}</button>}
         </>}
