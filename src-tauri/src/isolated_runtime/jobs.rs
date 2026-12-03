@@ -32,7 +32,7 @@ fn snapshot(state:&PlatformState,runtime:&Runtime,record:&Value,scope:&str)->Val
     if record["parentExecutionId"].is_null(){value.as_object_mut().unwrap().remove("parentExecutionId");}
     let parent_active=parent(runtime).ok().flatten().is_some()||crate::capability_agent_runs::parent_current(state.data_dir(),&crate::capability_agent_runs::Scope{installation:runtime.context.clone(),restore_id:runtime.restored.clone()},record["parentExecutionId"].as_str()).is_ok();
     value["controllable"]=json!(record["packageContext"]==scope&&parent_active);
-    value
+    crate::capability_runtime::revisioned_snapshot(value)
 }
 pub(crate) fn dispatch(state:&PlatformState,runtime:&mut Runtime,method:&str,input:&Value)->Result<Value,String> {
     let _data=crate::task_worker::data_lock(state.data_dir())?.ok_or("RESOURCE_BUSY: user data changing")?;

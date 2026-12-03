@@ -2,7 +2,7 @@
   "formatVersion": 2, "id": "example.chat-notes", "name": "Chat notes",
   "description": "Send selected notes to Codex after Host review and retain its reply.",
   "locales": { "zh": { "name": "聊天笔记", "description": "选择资料，经宿主确认交给 Codex 处理，并保存回复。" } },
-  "version": "1.0.0", "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.39.0",
+  "version": "1.1.0", "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.41.0",
   "permissions": ["storage", "documents.read-selected", "documents.publish", "conversations.create", "conversations.continue"],
   "requiredServices": ["environment", "storage", "library", "documents", "conversations"], "optionalServices": [],
   "entries": { "pages": { "main": { "entry": "main.js", "styles": "style.css" } } }, "assets": {}

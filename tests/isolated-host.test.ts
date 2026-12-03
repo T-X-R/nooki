@@ -90,7 +90,7 @@ test('isolated publication never replays an uncertain commit and releases failed
 
 test('page Job SDK retains exact start/retry identity and observes terminal snapshots', async () => {
   const calls: any[] = []; let bytes = Buffer.alloc(0), started = false
-  const job = { id: 'job', attempt: 2, status: 'completed', result: { saved: true } }
+  const job = { id: 'job', revision: 'one', attempt: 2, status: 'completed', result: { saved: true } }
   const host = await createIsolatedHost(async (method: string, input: any) => {
     calls.push({ method, input })
     if (method === 'environment.get') return { language: 'en', theme: 'light' }

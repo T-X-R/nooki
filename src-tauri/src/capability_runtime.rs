@@ -13,6 +13,13 @@ mod source;
 pub mod update;
 pub use source::{ApprovedSource, PackageSourceReview, PackageInstallConsent};
 
+/// A content revision of the public projection, never an authority or a history offset.
+pub(crate) fn revisioned_snapshot(mut value: serde_json::Value) -> serde_json::Value {
+  value.as_object_mut().expect("snapshot object").remove("revision");
+  value["revision"] = serde_json::json!(crate::artifact_store::digest(&serde_json::to_vec(&value).expect("JSON snapshot")));
+  value
+}
+
 const SETTINGS_FILE: &str = "platform-settings.json";
 const REGISTRY_FILE: &str = "capability-registry.json";
 const INSTALLED_CAPABILITIES_DIR: &str = "installed-capabilities";

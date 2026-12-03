@@ -77,7 +77,7 @@ fn snapshot(state:&PlatformState,id:&str,turn:&Turn)->Result<Value,String>{
     let task=state.read_tasks()?.into_iter().find(|r|r["id"]==format!("chat-{id}"));
     let status=task.as_ref().map(|r|r["status"].clone()).unwrap_or(json!(if turn.dispatch_error.is_some(){"failed"}else{"queued"}));
     let result=task.as_ref().filter(|r|r["status"]=="completed").map(|r|r["result"].clone());
-    Ok(json!({"id":id,"target":turn.input.target,"status":status,"updatedAt":task.as_ref().map(|r|r["updatedAt"].clone()).unwrap_or(json!(turn.approved_at)),"result":result,"error":task.as_ref().map(|r|r["error"].clone()).unwrap_or(json!(turn.dispatch_error))}))
+    Ok(crate::capability_runtime::revisioned_snapshot(json!({"id":id,"target":turn.input.target,"status":status,"updatedAt":task.as_ref().map(|r|r["updatedAt"].clone()).unwrap_or(json!(turn.approved_at)),"result":result,"error":task.as_ref().map(|r|r["error"].clone()).unwrap_or(json!(turn.dispatch_error))})))
 }
 pub(crate) fn begin(state:&PlatformState,scope:&InvocationBinding,input:&Value)->Result<(Option<Review>,Value),String>{
     let id=identity(scope,"continue",input)?;let proposal:Input=serde_json::from_value(input["input"].clone()).map_err(|_|"INVALID_INPUT: conversation input")?;validate_input(&proposal)?;

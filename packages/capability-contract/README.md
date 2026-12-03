@@ -1315,6 +1315,40 @@ Creation, draft handoff and sending remain distinct operations. Legacy and brows
 report these new operations unavailable. [Chat notes](../../examples/isolated-chat/README.md) demonstrates
 selection, creation, confirmation, reply observation after reopening and publication to Library.
 
+### Resumable snapshot observation (Nooki 0.41.0+, format 2)
+
+`agents`, `conversations`, `jobs` and `services` share
+`subscribe(id, listener, onError, { after?: cursor })`. The listener receives
+`(snapshot, { cursor, sequence, reset })`; save the cursor with its run ID when retaining a view.
+`get` remains the one-shot observation API. Agent, conversation and Job snapshots now include an
+opaque content `revision`; services retain their numeric revision. Revisions compare equality,
+not time or authority. A progress, status, attempt or public result change changes the revision.
+
+Delivery is serial, suppresses unchanged revisions and awaits an asynchronous listener before
+reading again. `sequence` increases along the saved cursor and identifies delivery order, not a
+global execution event number. Initial reads, reopening with `after`, and reconnecting after a
+transient error deliver a fresh authoritative snapshot with `reset: true`. Intermediate event
+history is unavailable: replace the displayed state instead of treating the snapshot as a delta.
+Subsequent changed snapshots have `reset: false`. A cursor from another resource/service is rejected;
+a cursor never grants access or permits execution. The Host rechecks access on every read.
+
+Transient read/transport failures call `onError` and retry **only `get`**, backing off from one to
+eight seconds. Authorization, invalid input, unsupported service/version and capacity/contract
+errors stop observation. Terminal/restored Agent results stop polling; unknown Agent outcomes remain
+observable. Unsubscribe discards late reads and does not cancel work. A rejected listener stops that
+subscription and reports its error, so a failed persistence callback cannot silently skip ahead.
+
+```js
+const stop = host.conversations.subscribe(runId, async (run, observation) => {
+  render(run) // Every delivery is a complete snapshot, including reset deliveries.
+  await host.storage.set('observation', { runId, cursor: observation.cursor })
+}, showReadError, { after: saved?.cursor })
+```
+
+Chat notes 1.1 retains this cursor, reconnects the existing turn after a short interruption and
+refreshes by observation only. Starting a new message remains an explicit separate action. The
+legacy same-realm Agent client retains its older three-argument snapshot subscription contract.
+
 ### Weekly draft schedules (Nooki 0.40.0+, format 2)
 
 Declare `schedules.run` and the `schedules` service. `host.schedules.create(input, { idempotencyKey })`

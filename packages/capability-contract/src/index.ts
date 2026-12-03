@@ -271,9 +271,27 @@ export type CapabilitySchedules = {
   remove(id: string): Promise<CapabilitySchedule>
 }
 
+/** Format 2, Nooki 0.41+: ordered snapshot delivery, not a complete event log. */
+export type SnapshotObservation = Readonly<{
+  /** Opaque, persistable resume position; grants no authority. */
+  cursor: string
+  /** Delivery order along this saved cursor, not a global execution sequence. */
+  sequence: number
+  /** Initial/reconnected delivery is a fresh snapshot; intermediate history is unavailable. */
+  reset: boolean
+}>
+export type SnapshotSubscription<T> = (
+  id: string,
+  listener: (snapshot: T, observation: SnapshotObservation) => void | Promise<void>,
+  onError: (error: Error & { code?: string }) => void,
+  options?: { after?: string },
+) => () => void
+
 export type ConversationReference = Readonly<{ kind: 'conversation'; id: string; title?: string }>
 export type ConversationContinueInput = { target: Pick<ConversationReference, 'kind' | 'id'>; message: string; sources?: DocumentReference[] }
 export type ConversationRunSnapshot = Readonly<{
+  /** Content revision, available on Nooki 0.41+. */
+  revision?: string
   id: string; target: ConversationReference; status: 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled'; updatedAt: string
   result: { threadId: string; turnId: string; text: string } | null; error: string | null
 }>
@@ -292,6 +310,8 @@ export type AgentStartInput = {
 }
 export type AgentResultData = null | boolean | number | string | readonly AgentResultData[] | {readonly [key: string]: AgentResultData}
 export type AgentRunSnapshot = Readonly<{
+  /** Public content revision, available on Nooki 0.41+. */
+  revision?: string
   id: string
   agentId: 'codex'
   status: 'approved' | 'running' | 'unknown' | 'completed' | 'failed' | 'cancelled'
@@ -414,7 +434,7 @@ export type CapabilityServices = {
   list(): Promise<readonly CapabilityServiceSnapshot[]>
   stop(id: string): Promise<CapabilityServiceSnapshot>
   control(id: string, input: unknown): Promise<void>
-  subscribe(id: string, listener: (snapshot: CapabilityServiceSnapshot) => void, onError: (error: unknown) => void): () => void
+  subscribe: SnapshotSubscription<CapabilityServiceSnapshot>
 }
 export type IsolatedService = {
   control?(input: unknown, context: { host: IsolatedCapabilityHost; signal: AbortSignal; report(state: unknown): Promise<void> }): void | Promise<void>
@@ -441,7 +461,9 @@ export type CapabilityMedia = {
   open(handle: string): Promise<{ url: string; audio: LocalAudio }>
   release(handle: string): Promise<void>
 }
-export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage' | 'conversations' | 'agents'> & {
+export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'storage'> & {
+  agents: Omit<CapabilityHost['agents'], 'subscribe'> & { subscribe: SnapshotSubscription<AgentRunSnapshot> }
+  conversations: Omit<CapabilityHost['conversations'], 'subscribe'> & { subscribe: SnapshotSubscription<ConversationRunSnapshot> }
   schedules: CapabilitySchedules
   /** Pages manage package Jobs. Finite Jobs manage dependent children with inherited authority. */
   jobs: {
@@ -451,7 +473,7 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
     cancel(id: string, attempt: number): Promise<PackageJob>
     /** Exact retry of the observed attempt; a lost reply cannot create an additional attempt. */
     retry(id: string, attempt: number): Promise<PackageJob>
-    subscribe(id: string, listener: (job: PackageJob) => void, onError: (error: Error) => void): () => void
+    subscribe: SnapshotSubscription<PackageJob>
   }
   board: Omit<CapabilityHost['board'], 'requestSelection'> & {
     requestSelection(request: IsolatedBoardSelectionRequest): Promise<BoardSelectionResult>
@@ -476,7 +498,7 @@ export type IsolatedCapabilityHost = Pick<CapabilityHost, 'environment' | 'stora
     open(reference: DocumentReference): Promise<void>
   }
 }
-export type PackageJob = Pick<TaskRecord, 'id' | 'job' | 'capabilityVersion' | 'parentExecutionId' | 'input' | 'status' | 'stage' | 'attempt' | 'result' | 'error' | 'createdAt' | 'updatedAt'> & { controllable: boolean }
+export type PackageJob = Pick<TaskRecord, 'id' | 'job' | 'capabilityVersion' | 'parentExecutionId' | 'input' | 'status' | 'stage' | 'attempt' | 'result' | 'error' | 'createdAt' | 'updatedAt'> & { controllable: boolean; revision?: string }
 export type IsolatedPage = {
   mount(context: { root: HTMLElement; host: IsolatedCapabilityHost; parameters: Record<string, unknown>; contextKey: string; resources: { artifactGrant?: ArtifactGrant; documentGrant?: DocumentGrant } }): void | Promise<void>
 }

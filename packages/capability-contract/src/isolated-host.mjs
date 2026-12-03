@@ -14,6 +14,44 @@ async function request(method, input) {
     return result.value
   }
 }
+// Read-only observation: the transport retains snapshots, not an event history.
+function subscribeSnapshot(kind, id, get, terminal, listener, onError, options = {}) {
+  const invalid = message => Object.assign(new Error(message), { code: 'INVALID_INPUT' })
+  if (typeof id !== 'string' || !id || id.length > 256 || typeof listener !== 'function' || typeof onError !== 'function') throw invalid('Invalid subscription')
+  let sequence = 0
+  if (options.after !== undefined) {
+    let cursor
+    try { if (typeof options.after !== 'string' || options.after.length > 2048) throw 0; cursor = JSON.parse(decodeURIComponent(options.after)) } catch { throw invalid('Invalid observation cursor') }
+    if (!Array.isArray(cursor) || cursor.length !== 5 || cursor[0] !== 1 || cursor[1] !== kind || cursor[2] !== id || !Number.isSafeInteger(cursor[3]) || cursor[3] < 0 || cursor[3] >= Number.MAX_SAFE_INTEGER - 1 || typeof cursor[4] !== 'string') throw invalid('Observation cursor belongs to another stream or is invalid')
+    sequence = cursor[3]
+  }
+  let stopped = false, timer, previous, reset = true, failures = 0
+  const stop = () => { stopped = true; clearTimeout(timer) }
+  const notifyError = error => { try { onError(error) } catch { stop() } }
+  const read = async () => {
+    let value
+    try {
+      value = await get(id)
+      if (stopped) return
+      if (value.id !== id || !['string', 'number'].includes(typeof value.revision)) throw Object.assign(new Error('Host snapshot revision is unavailable; Nooki 0.41 or later is required'), { code: 'INCOMPATIBLE_VERSION' })
+    } catch (error) {
+      if (stopped) return
+      if (['INVALID_INPUT', 'PERMISSION_DENIED', 'CANCELLED', 'UNSUPPORTED_SERVICE', 'INCOMPATIBLE_VERSION', 'RESOURCE_LIMIT', 'CONFLICT'].includes(error.code)) stop()
+      else { reset = true; timer = setTimeout(read, Math.min(1000 * 2 ** failures++, 8000)) }
+      notifyError(error); return
+    }
+    failures = 0
+    const revision = String(value.revision)
+    if (reset || revision !== previous) {
+      const event = Object.freeze({ cursor: encodeURIComponent(JSON.stringify([1, kind, id, ++sequence, revision])), sequence, reset })
+      try { await listener(value, event) } catch (error) { stop(); notifyError(error); return }
+      previous = revision; reset = false
+    }
+    if (stopped) return
+    if (terminal(value)) stop(); else timer = setTimeout(read, 1000)
+  }
+  void read(); return stop
+}
 /** @returns {Promise<import('./index').IsolatedCapabilityHost & {runtime: {ready():Promise<void>,fault(message:string):Promise<void>}}>} */
 export async function createIsolatedHost(call = request) {
   let snapshot = Object.freeze(await call('environment.get')), timer, busy = false, writes = Promise.resolve()
@@ -174,21 +212,7 @@ export async function createIsolatedHost(call = request) {
     handoff: (input, options) => review('conversations.handoff', keyed({ ...input, sources: input.sources ?? [] }, options)),
     continue: (input, options) => review('conversations.continue', keyed({ ...input, sources: input.sources ?? [] }, options)),
     get: id => service('conversations.get', { id }),
-    subscribe(id, listener, onError) {
-      let stopped = false, timer, previous
-      const stop = () => { stopped = true; clearTimeout(timer) }
-      const poll = async () => {
-        try {
-          const run = await conversations.get(id)
-          if (stopped) return
-          const encoded = JSON.stringify(run)
-          if (encoded !== previous) { previous = encoded; listener(run) }
-          if (!['queued', 'running'].includes(run.status)) { stop(); return }
-          timer = setTimeout(poll, 1000)
-        } catch (error) { if (!stopped) { stop(); onError(error) } }
-      }
-      void poll(); return stop
-    },
+    subscribe: (id, listener, onError, options) => subscribeSnapshot('conversations', id, conversations.get, run => !['queued', 'running'].includes(run.status), listener, onError, options),
   })
   const agents = Object.freeze({
     listAvailable: () => service('agents.available'),
@@ -199,24 +223,7 @@ export async function createIsolatedHost(call = request) {
     },
     get: id => service('agents.get', { id }),
     cancel: id => service('agents.cancel', { id }),
-    subscribe(id, listener, onError) {
-      let stopped = false, timer
-      const stop = () => { stopped = true; clearTimeout(timer) }
-      const read = async () => {
-        try {
-          const run = await service('agents.get', { id })
-          if (stopped) return
-          listener(run)
-          if (['completed', 'failed', 'cancelled'].includes(run.status) || run.restored) { stop(); return }
-        } catch (error) {
-          if (stopped) return
-          if (['PERMISSION_DENIED', 'CANCELLED', 'UNSUPPORTED_SERVICE'].includes(error.code)) stop()
-          onError(error)
-        }
-        if (!stopped) timer = setTimeout(read, 1000)
-      }
-      void read(); return stop
-    },
+    subscribe: (id, listener, onError, options) => subscribeSnapshot('agents', id, agents.get, run => ['completed', 'failed', 'cancelled'].includes(run.status) || run.restored, listener, onError, options),
   })
   const media = Object.freeze({
     selectAudio: async input => freeze(await call('media.selectAudio', JSON.parse(JSON.stringify(input)))),
@@ -246,20 +253,7 @@ export async function createIsolatedHost(call = request) {
         await new Promise(resolve => setTimeout(resolve, 150))
       }
     },
-    subscribe(id, listener, onError) {
-      let stopped = false, timer, revision = -1
-      const stop = () => { stopped = true; clearTimeout(timer) }
-      const read = async () => {
-        try {
-          const value = await services.get(id)
-          if (stopped) return
-          if (value.revision !== revision) { revision = value.revision; listener(value) }
-          if (!['starting', 'running'].includes(value.status)) { stop(); return }
-        } catch (error) { if (stopped) return; onError(error); stop(); return }
-        if (!stopped) timer = setTimeout(read, 1000)
-      }
-      void read(); return stop
-    },
+    subscribe: (id, listener, onError, options) => subscribeSnapshot('services', id, services.get, run => !['starting', 'running'].includes(run.status), listener, onError, options),
   })
   const jobOperation = async (method, input) => {
     let result = await service(method, input)
@@ -278,21 +272,7 @@ export async function createIsolatedHost(call = request) {
     list: (query = {}) => service('jobs.list', query),
     cancel: (id, attempt) => jobOperation('jobs.cancel', { id, attempt }),
     retry: (id, attempt) => jobOperation('jobs.retry', { id, attempt }),
-    subscribe(id, listener, onError) {
-      let stopped = false, timer, previous
-      const stop = () => { stopped = true; clearTimeout(timer) }
-      const read = async () => {
-        try {
-          const job = await jobs.get(id)
-          if (stopped) return
-          const next = JSON.stringify(job)
-          if (next !== previous) { previous = next; listener(job) }
-          if (job.status !== 'running') { stop(); return }
-        } catch (error) { if (stopped) return; onError(error); stop(); return }
-        if (!stopped) timer = setTimeout(read, 1000)
-      }
-      void read(); return stop
-    },
+    subscribe: (id, listener, onError, options) => subscribeSnapshot('jobs', id, jobs.get, run => run.status !== 'running', listener, onError, options),
   })
   let artifactTransfers = Promise.resolve()
   let artifactReads = Promise.resolve()

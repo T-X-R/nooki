@@ -60,7 +60,7 @@ pub(crate) fn snapshot(run:&runs::Run)->Value {
     };
     let mut value=json!({"id":run.id,"agentId":run.intent.agent_id,"status":status,"restored":run.restored,"result":result,"cancellationRequested":run.cancellation_requested});
     if matches!(run.outcome,Some(runs::Outcome::InvalidResult)){value["error"]=json!({"code":"INVALID_RESULT","message":"The Agent result does not match the approved format"});}
-    value
+    crate::capability_runtime::revisioned_snapshot(value)
 }
 pub(crate) fn public_get(state:&PlatformState,caller:&str,id:&str,version:&str,run_id:&str)->Result<Value,String> {
     host(caller)?;let scope=scope(state,id,version)?;let root=state.data_dir();

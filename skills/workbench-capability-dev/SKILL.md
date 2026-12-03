@@ -257,3 +257,12 @@ scheduled Job. Display retained drafts and publish only from an explicit page ac
 stops future triggers; running Jobs have separate stop controls. Resume needs fresh Host review and
 starts at the next future occurrence. `assets/isolated-weekly-report` is the complete reference flow.
 Read the canonical contract for limits, daylight-saving rules and version/source/policy revalidation.
+
+### Retain and resume observation
+
+On Nooki 0.41+, format-2 `agents`, `conversations`, `jobs` and `services` subscriptions provide
+`(snapshot, { cursor, sequence, reset })` and accept `{ after: savedCursor }` as the fourth argument.
+Save the cursor with the run ID; render each delivery as a complete snapshot. `reset: true` means
+fresh state replaces unavailable intermediate history. Reads reconnect automatically after transient
+errors; they never start/retry execution. Await cursor persistence in the listener, unsubscribe on
+page disposal, and keep new execution an explicit action. See Chat notes 1.1 for the complete flow.

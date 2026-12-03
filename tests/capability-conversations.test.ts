@@ -15,7 +15,7 @@ test('conversation SDK keeps creation, review, send and turn-only observation se
     if (method === 'conversations.create') value = { kind: 'conversation', id: 'chat' }
     else if (method === 'conversations.continue') value = { status: 'pending', requestId: 'review' }
     else if (method === 'review.result') value = approved ? { status: 'started', run: { id: 'run', status: 'running' } } : { status: 'dismissed' }
-    else if (method === 'conversations.get') value = { id: 'run', status: 'completed', result: { text: 'Reviewed reply' } }
+    else if (method === 'conversations.get') value = { id: 'run', revision: 'one', status: 'completed', result: { text: 'Reviewed reply' } }
     else throw new Error(method)
     bytes = Buffer.from(JSON.stringify(value)); return { id: 'transfer', bytes: bytes.length }
   })

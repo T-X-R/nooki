@@ -26,10 +26,10 @@ export async function mount({ root, host }) {
 
   }
   const observe = id => {
-    stop(); stop = host.conversations.subscribe(id, run => {
-      saved.run = run; status.textContent = `${run.status}${run.error ? ` — ${run.error}` : ''}`; render()
-      void persist().catch(error => { status.textContent = String(error) })
-    }, error => { status.textContent = String(error) })
+    stop(); stop = host.conversations.subscribe(id, async (run, observation) => {
+      saved.run = run; saved.cursor = observation.cursor; status.textContent = `${run.status}${run.error ? ` — ${run.error}` : ''}`; render()
+      await persist()
+    }, error => { status.textContent = label('Observation interrupted. Wait or refresh this result. ', '状态读取中断，请稍候或刷新本次结果。') + String(error) }, { after: saved.cursor })
   }
   async function act(action) {
     if (busy) return
@@ -42,6 +42,7 @@ export async function mount({ root, host }) {
     if (result.status === 'selected') sources = result.grant.documents.map(d => d.reference)
   })
   const send = button('Review and send', '审核并发送', async () => {
+    if (saved.run) { observe(saved.run.id); return }
     if (!saved.pending) {
       if (!message.value.trim()) throw new Error(label('Enter a message', '请输入消息'))
       saved.pending = { key: crypto.randomUUID(), input: { message: message.value, sources } }
@@ -52,13 +53,13 @@ export async function mount({ root, host }) {
       await persist()
     }
     const result = await host.conversations.continue({ ...saved.pending.input, target: { kind: 'conversation', id: saved.target.id } }, { idempotencyKey: saved.pending.key })
-    if (result.status === 'started') { saved.run = result.run; await persist(); observe(result.run.id) }
+    if (result.status === 'started') { if (saved.run?.id !== result.run.id) delete saved.cursor; saved.run = result.run; await persist(); observe(result.run.id) }
     else status.textContent = label('Dismissed. Nothing was sent.', '已取消，本次未发送。')
   })
   const next = button('New message', '新消息', async () => {
     if (saved.pending && !abandoning) { abandoning = true; next.textContent = label('Checked Host chat — start new message', '已检查宿主聊天，开始新消息'); return }
     abandoning = false; next.textContent = label('New message', '新消息')
-    stop(); delete saved.pending; delete saved.run; sources = []; message.value = ''; answer.textContent = ''; status.textContent = ''; await persist()
+    stop(); delete saved.pending; delete saved.run; delete saved.cursor; sources = []; message.value = ''; answer.textContent = ''; status.textContent = ''; await persist()
   })
   const publish = button('Save reply to Library', '将回复保存到资料库', async () => {
     const key = `chat-${saved.run.id}`

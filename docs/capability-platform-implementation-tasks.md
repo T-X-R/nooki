@@ -24,6 +24,35 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Resume existing work — 0.41.0 development/core tests (R02):**
+Format-2 Agent, conversation, Job and service subscriptions now share serial snapshot delivery,
+change suppression, scoped opaque cursors and transient read reconnection. Reopening resumes the
+same run reference with a fresh `reset` snapshot; no event history or automatic execution replay is
+claimed. Async consumers finish before the next read. Unsubscribe discards late reads; revoked or
+unsupported access stops observation. Native Agent/conversation/Job projections carry stable content
+revisions; service revisions remain numeric. Progress changes participate in the Agent revision.
+
+Chat notes 1.1 saves its cursor, reconnects after a temporary read failure, reopens the retained
+reply and publishes it explicitly. Refresh only observes the existing turn. Contract 0.36.0 / kit
+0.39.0 ship this API and author guidance. Core evidence: 12 focused SDK/conversation/Job checks,
+the native conversation flow, two native Agent boundary checks and two native Job admission/snapshot
+flows pass. The actual page, Host review
+and SDK pass a synthetic browser flow through approval, lost send reply, short read interruption,
+cursor resume/reopen and publication with one send. TypeScript passes. Logs:
+`/tmp/nooki-observation-{js,native,agent,jobs,types,ui,export}.log`. An independently exported kit
+checks and packs Chat notes 1.1 outside the checkout. The local ZIP is
+`docs/local/isolated-chat/example.chat-notes-1.1.0.capability.zip`.
+
+R02 development/core scope is complete. Installed/authenticated observation across full restart,
+revocation/restore/platform combinations and production containment remain in consolidated acceptance;
+this does not mark K4 or the final toolbox acceptance passed.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep signature verification pass for
+installed Nooki 0.41.0 (700.92 MiB; native release compilation 48.03s). Installed executable SHA-256:
+`ba0470fc0108014dbb643808279a4db0924f3ff6033bbe5bd743cd198a9a0349`. Built and installed executable code matches after accounting for
+installation signing. Logs: `/tmp/nooki-observation-desktop-{build,install}.log` and
+`/tmp/nooki-observation-installed-identity.log`.
+
 **Authorized weekly drafts — 0.40.0 development/core tests (T04–T06):**
 Weekly drafts 1.0 connects selected Library snapshots, a reviewed weekly schedule, one scoped Codex
 generation, retained Job results and explicit publication to Library. The same package offers a
@@ -2365,7 +2394,7 @@ traversal, symlinks, duplicate entries, expansion limits and unsupported require
 starter checker, `src-tauri/tests/package_installer_test.rs`.
 **Verification:** V-P/V-K plus malformed-archive cases and v1/new-format fixture comparisons.
 
-### [ ] R02 — Bind the isolated runtime bridge to a real caller
+### [x] R02 — Bind the isolated runtime bridge to a real caller
 
 **In progress:** 0.20.0 implements the native caller/generation boundary and environment/private-data
 adapter. 0.21.0 adds reviewed Library selection, approved reads, publication and canonical document
@@ -2374,8 +2403,9 @@ with the complete notes/follow-up reference package. 0.34.0 completes approved d
 package-scoped activity writes/reads, publication facts and the usable notes/history path. 0.36.0
 adds scoped task list/get/update and the independent Task notes flow. 0.37–0.38 add page and dependent
 Jobs with cancellation lineage. 0.39 adds empty Codex chat creation, reviewed independent sends and
-turn-only reply observation/publication. Ordered subscription/recovery contracts remain open;
-consolidated acceptance remains pending.
+turn-only reply observation/publication. 0.41 completes ordered snapshot subscription and read-only
+reconnection with explicit fresh-state fallback. Development/core tests are complete; consolidated
+installed/authenticated and containment acceptance remains pending.
 
 **Depends on:** R01, C01, P02. **Size:** M.
 **Deliver:** The selected transport with host-issued caller/generation identity and a typed SDK adapter.

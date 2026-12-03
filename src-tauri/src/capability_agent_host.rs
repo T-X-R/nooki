@@ -64,7 +64,7 @@ impl AgentHost {
             let mut snapshot=review::public_get(state,caller,&input.capability_id,&input.version,&input.run_id)?;
             if snapshot["result"].is_null() && snapshot["status"]=="running" {
                 if let Some(progress)=owner.progress(&input.run_id).await {snapshot["progress"]=progress;}
-            }Ok(snapshot)
+            }Ok(crate::capability_runtime::revisioned_snapshot(snapshot))
         }
         #[cfg(not(unix))] {Err("UNSUPPORTED_SERVICE: capability Codex is unavailable on this platform".into())}
     }
@@ -146,7 +146,12 @@ mod tests {
         runs::record_outcome(&root,&scope,&binding,&native,&runs::Outcome::Completed{text:"Retained meeting notes".into()},||Ok(())).unwrap();
         let mut query=context;query["runId"]=json!(run.id);
         let result=host.run(&state,"main",query.clone(),"get").await.unwrap();
-        assert_eq!(result,json!({"id":run.id,"agentId":"codex","status":"completed","restored":false,"cancellationRequested":false,"result":{"text":"Retained meeting notes"}}));
+        assert_eq!(result["revision"].as_str().unwrap().len(),64);
+        assert_eq!(result,host.run(&state,"main",query.clone(),"get").await.unwrap());
+        let mut public=result.clone();public.as_object_mut().unwrap().remove("revision");
+        assert_eq!(public,json!({"id":run.id,"agentId":"codex","status":"completed","restored":false,"cancellationRequested":false,"result":{"text":"Retained meeting notes"}}));
+        let mut progress=public.clone();progress["progress"]=json!({"text":"Later progress","awaitingInput":false});
+        assert_ne!(result["revision"],crate::capability_runtime::revisioned_snapshot(progress)["revision"]);
         query["capabilityId"]=json!("example.peer");assert!(host.run(&state,"main",query,"get").await.is_err());
         assert!(host.begin(&state,"main",json!({"requestId":"new","capabilityId":"example.meeting","version":"1.0.0","key":"new","proposal":{"agentId":"codex","instructions":"New","sources":[],"outputSchema":null}})).unwrap_err().starts_with("UNSUPPORTED_SERVICE"));
         fs::remove_dir_all(root).unwrap();
