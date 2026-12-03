@@ -1,40 +1,49 @@
 import {useEffect,useRef,useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
-import {Cross2Icon,FileTextIcon} from '@radix-ui/react-icons'
+import {Cross2Icon} from '@radix-ui/react-icons'
 import type {ConversationHandoffTarget,SelectedDocument} from '../../../packages/capability-contract/src/index.ts'
 import {LibraryDialog} from '../library/LibraryDialogs.tsx'
 import {conversationClient} from './conversation-client.ts'
 import './conversation-handoffs.css'
 export type HandoffDraft={id:string;title:string;text:string;target:ConversationHandoffTarget;documents:SelectedDocument[];capabilityId:string;capabilityVersion:string;createdAt:string}
-type Summary=Omit<HandoffDraft,'text'|'documents'>
 const message=(cause:unknown)=>cause&&typeof cause==='object'&&'message' in cause?String(cause.message):String(cause)
 export function ConversationHandoffs({zh,incomingId,onConsumed,onOpen}:{zh:boolean;incomingId?:string|null;onConsumed?():void;onOpen(draft:HandoffDraft):void}){
-  const [open,setOpen]=useState(false),[items,setItems]=useState<Summary[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
-  const generation=useRef(0),callbacks=useRef({onOpen,onConsumed});callbacks.current={onOpen,onConsumed}
-  useEffect(()=>()=>{generation.current++},[])
-  const load=async()=>{const current=++generation.current;setOpen(true);setBusy(true);setError('');try{
-    const result=await invoke<Summary[]>('conversation_handoff_drafts',{request:{}});if(current===generation.current)setItems(result.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)))
-  }catch(cause){if(current===generation.current)setError(message(cause))}finally{if(current===generation.current)setBusy(false)}}
-  const choose=async(id:string)=>{const current=++generation.current;setBusy(true);setError('');try{
-    const draft=await invoke<HandoffDraft>('conversation_handoff_read',{request:{id}})
-    if(current!==generation.current)return
-    if(draft.target.kind==='conversation'){
-      const target=await conversationClient.read(draft.target.id)
-      if(target.archived||target.taskId||target.task||target.id!==draft.target.id)throw new Error(zh?'此聊天已不可用，请保留草稿并选择其他操作。':'This conversation is unavailable. The draft is retained.')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const callbacks = useRef({ onOpen, onConsumed })
+  callbacks.current = { onOpen, onConsumed }
+  useEffect(() => {
+    if (!incomingId) return
+    let current = true
+    setBusy(true)
+    setError('')
+    async function open() {
+      try {
+        const draft = await invoke<HandoffDraft>('conversation_handoff_read', { request: { id: incomingId } })
+        if (!current) return
+        if (draft.target.kind === 'conversation') {
+          const target = await conversationClient.read(draft.target.id)
+          if (target.archived || target.taskId || target.task || target.id !== draft.target.id) {
+            throw new Error(zh ? '此聊天已不可用。草稿已保留。' : 'This conversation is unavailable. The draft is retained.')
+          }
+        }
+        if (current) callbacks.current.onOpen(draft)
+      } catch (cause) {
+        if (current) setError(message(cause))
+      } finally {
+        if (current) {
+          setBusy(false)
+          callbacks.current.onConsumed?.()
+        }
+      }
     }
-    if(current===generation.current){callbacks.current.onOpen(draft);setOpen(false)}
-  }catch(cause){if(current===generation.current){setOpen(true);setError(message(cause))}}finally{if(current===generation.current){setBusy(false);callbacks.current.onConsumed?.()}}}
-  useEffect(()=>{if(incomingId)void choose(incomingId)},[incomingId])
-  return <><button className="quiet-button" disabled={busy} onClick={()=>void load()}><FileTextIcon/>{zh?'能力包草稿':'Capability drafts'}</button>
-    {busy&&!open&&<span role="status">{zh?'正在打开草稿…':'Opening draft…'}</span>}
-    {open&&<LibraryDialog title={zh?'能力包草稿':'Capability drafts'} busy={busy} onClose={()=>setOpen(false)}>
-      <p className="modal-copy">{zh?'已确认的草稿保留在这里，卸载能力包后仍可打开。打开不会发送消息。':'Approved drafts remain here after their capability is removed. Opening sends no message.'}</p>
-      {busy&&<p role="status">{zh?'正在读取…':'Loading…'}</p>}{error&&<p className="library-error" role="alert">{error}</p>}
-      {!busy&&!error&&!items.length&&<p role="status">{zh?'还没有交接的草稿。':'No handed-off drafts yet.'}</p>}
-      <div className="handoff-inbox-list">{items.map(item=><button className="secondary-button" disabled={busy} key={item.id} onClick={()=>void choose(item.id)}><strong>{item.title}</strong><small>{item.capabilityId} · {item.capabilityVersion} · {item.target.kind==='new'?(zh?'新聊天':'New chat'):item.target.id}</small></button>)}</div>
-      <footer className="modal-footer"><button className="secondary-button" disabled={busy} onClick={()=>void load()}>{zh?'刷新草稿':'Refresh drafts'}</button><button className="primary-button" disabled={busy} onClick={()=>setOpen(false)}>{zh?'关闭':'Close'}</button></footer>
-    </LibraryDialog>}
-  </>
+    void open()
+    return () => { current = false }
+  }, [incomingId, zh])
+  if (error) return <LibraryDialog title={zh ? '打开草稿失败' : 'Could not open draft'} onClose={() => setError('')}>
+    <p className="library-error" role="alert">{error}</p>
+  </LibraryDialog>
+  return busy && incomingId ? <span role="status">{zh ? '正在打开草稿…' : 'Opening draft…'}</span> : null
 }
 export function HandoffOffer({draft,zh,disabled,adopted,onAdopt,onClose}:{draft:HandoffDraft;zh:boolean;disabled:boolean;adopted:boolean;onAdopt():void;onClose():void}){
   const region=useRef<HTMLElement>(null)

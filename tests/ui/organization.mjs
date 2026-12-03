@@ -20,9 +20,24 @@ try {
     };
     const persist = () => localStorage.setItem('qa-organization', JSON.stringify(data));
     window.qa = { data, failDelete: '', loseDeleteResponse: '', failArchive: false, failList: false, deleted: [], pages: [], updateChecks: 0, updateInstalls: [], updateAvailable: true };
+    const grants = {
+      board_task_access: { grant: { id: 'task-grant', operations: ['read'], items: [{ id: 't', title: 'Weekly task' }] } },
+      library_document_access: { grant: { id: 'document-grant', documents: [{ reference: { documentId: 'd', title: 'Planning notes' } }] } },
+      library_artifact_accesses: { grant: { id: 'file-grant', artifacts: [{ reference: { artifactId: 'a', title: 'Report.pdf' } }] } },
+    };
+    const revoked = new Set();
     let callbackId = 0;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => ++callbackId, unregisterCallback: () => {}, invoke: async (command, args = {}) => {
+      if (grants[command]) {
+        const { grant } = grants[command];
+        return [{ grant: { ...grant, capabilityId: 'example.reader', capabilityVersion: '1', createdAt: '2026-09-09T10:00:00Z' }, status: revoked.has(grant.id) ? 'revoked' : 'active' }];
+      }
+      if (command === 'board_revoke_task_access' || command === 'library_revoke_document_access') {
+        revoked.add(args.request.id);
+        return;
+      }
+      if (command === 'library_artifact_revoke') { revoked.add(args.id); return; }
       if (command === 'app_update_check') {
         window.qa.updateChecks++;
         return window.qa.updateAvailable ? { status: 'available', version: '0.4.0', notes: 'Update test notes' } : { status: 'unavailable' };
@@ -125,6 +140,13 @@ try {
     await archive.waitFor();
   };
   await openArchive();
+  await page.getByRole('button', { name: '授权管理', exact: true }).click();
+  for (const [kind, title] of [['任务', 'Weekly task'], ['资料文档', 'Planning notes'], ['生成文件', 'Report.pdf']]) {
+    const group = page.getByRole('region', { name: kind, exact: true });
+    await group.getByText(title, { exact: true }).waitFor();
+    await group.getByRole('button', { name: '撤销授权' }).click();
+    await group.getByText('已撤销', { exact: true }).waitFor();
+  }
   await page.getByRole('button', { name: '应用更新', exact: true }).click();
   const updateSection = page.locator('.settings-page');
   await updateSection.getByText('Update test notes').waitFor();

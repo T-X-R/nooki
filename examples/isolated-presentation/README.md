@@ -4,8 +4,7 @@ This format-2 reference package edits a fixed two-slide PPTX with a title, subti
 and three points. It uses only the public Host contract on Nooki 0.29.0 or later. No Agent, network,
 Office installation or presentation service is required at runtime.
 
-Open the page, edit its fields, and **Save PPTX to Library**. Open **Library → Generated files** to
-export the actual PPTX or reopen its editor. Saving an edit creates a new immutable result; the
+Open the page, edit its fields, and **Save PPTX to Library**. Saving an edit creates a new immutable result; the
 original is unchanged. Drafts are separate for each source. Host navigation offers save/discard/cancel.
 A failed publication keeps the exact bytes and idempotency key, including after a lost reply; retry
 does not silently create another file. Cancel/discard an uncertain intent only after checking the

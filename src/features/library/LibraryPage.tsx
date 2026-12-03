@@ -1,6 +1,5 @@
 import { ArtifactLibrary } from './ArtifactLibrary.tsx'
 import { LibraryHistoryPanel } from './LibraryHistoryPanel.tsx'
-import { LibraryAccessDialog } from './LibraryAccessDialog.tsx'
 import { captureFolderAttachment, attachmentDocumentIds, type LibrarySelection } from '../conversation/library-folder-attachments.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -48,7 +47,6 @@ export function LibraryPage({ openFiles, organization, organizationError, instal
   const [contentMatches, setContentMatches] = useState<Set<string>>(new Set())
   const [searchError, setSearchError] = useState<string | null>(null)
   const [grantIds, setGrantIds] = useState<string[]>([])
-  const [accessOpen, setAccessOpen] = useState(false)
   const [directoryOpen, setDirectoryOpen] = useState(true)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [creation, setCreation] = useState<LibraryCreation | null>(null)
@@ -183,8 +181,7 @@ export function LibraryPage({ openFiles, organization, organizationError, instal
   const directoryAction = directoryOpen ? (zh ? '收起目录' : 'Hide directory') : (zh ? '展开目录' : 'Show directory')
   return <div className={`content-column library-page library-folder-page${directoryOpen ? '' : ' directory-closed'}`}>
     {artifactsOpen && <ArtifactLibrary language={language} onClose={() => setArtifactsOpen(false)} />}
-    {accessOpen && <LibraryAccessDialog language={language} names={installedNames} onClose={() => setAccessOpen(false)} />}
-    <header className="library-shell-heading" onMouseDown={startWindowDrag}><div className="library-shell-title"><h1>{zh ? '资料库' : 'Library'}</h1><span>{documents.length} {zh ? '篇资料' : 'documents'}</span><button className="icon-button pane-toggle" title={directoryAction} aria-label={directoryAction} aria-expanded={directoryOpen} onClick={() => setDirectoryOpen(!directoryOpen)}><ChevronRightIcon /></button></div><div className="library-shell-location">{breadcrumbs()}<div className="library-location-actions">{!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setArtifactsOpen(true)}>{zh ? '文件成果' : 'Generated files'}</button>}{!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setAccessOpen(true)}>{zh ? '资料授权' : 'Document access'}</button>}{currentDocument && !sourceTarget && <LibraryMenu label={zh ? '文档更多操作' : 'More document actions'} icon={<DotsHorizontalIcon />}><button role="menuitem" onClick={() => { void exportCurrentDocument() }}>{zh ? '导出 Markdown' : 'Export Markdown'}</button><button role="menuitem" onClick={() => void showHistory(currentDocument.id)}>{zh ? '版本历史' : 'Version history'}</button></LibraryMenu>}</div></div></header>
+    <header className="library-shell-heading" onMouseDown={startWindowDrag}><div className="library-shell-title"><h1>{zh ? '资料库' : 'Library'}</h1><span>{documents.length} {zh ? '篇资料' : 'documents'}</span><button className="icon-button pane-toggle" title={directoryAction} aria-label={directoryAction} aria-expanded={directoryOpen} onClick={() => setDirectoryOpen(!directoryOpen)}><ChevronRightIcon /></button></div><div className="library-shell-location">{breadcrumbs()}<div className="library-location-actions">{currentDocument && !sourceTarget && <LibraryMenu label={zh ? '文档更多操作' : 'More document actions'} icon={<DotsHorizontalIcon />}><button role="menuitem" onClick={() => { void exportCurrentDocument() }}>{zh ? '导出 Markdown' : 'Export Markdown'}</button><button role="menuitem" onClick={() => void showHistory(currentDocument.id)}>{zh ? '版本历史' : 'Version history'}</button></LibraryMenu>}</div></div></header>
     <LibraryManager language={language} creation={creation} onCloseCreation={() => setCreation(null)} onOpen={(id, destination) => { openDocument(id); setFolderId(destination ?? ''); setCollapsed(new Set()) }} refresh={refreshLibrary} />
     <div className="library-feedback" aria-live="polite">{(error || organizationError || searchError || feedback) && <p role={error || organizationError || searchError || feedback?.error ? 'alert' : 'status'}>{error || organizationError || searchError || feedback?.text}</p>}</div>
     {deleteIds && <DeleteDocumentsDialog ids={deleteIds} language={language} onClose={() => setDeleteIds(null)} onDeleted={() => { setSelectedId(null); refreshLibrary() }} />}

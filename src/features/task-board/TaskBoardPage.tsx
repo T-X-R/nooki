@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowRightIcon, ArrowTopRightIcon, ClockIcon, Cross2Icon, Pencil2Icon, PlusIcon, TrashIcon } from '@radix-ui/react-icons'
+import { ArrowRightIcon, ArrowTopRightIcon, Cross2Icon, Pencil2Icon, PlusIcon, TrashIcon } from '@radix-ui/react-icons'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { taskBoardAgent } from './task-board-agent.ts'
 import type { Language } from '../../shared/i18n.ts'
@@ -10,7 +10,6 @@ import { TaskDeliveries } from './TaskDeliveries.tsx'
 import type { BoardSource, BoardStatus } from './task-board-store.ts'
 import agentCat from '../../assets/nooki-agent-cat.png'
 import './task-board.css'
-import { TaskAccessDialog } from './TaskAccessDialog.tsx'
 
 const columns: { key: string; zh: string; en: string; empty: [string, string]; statuses: BoardStatus[] }[] = [
   { key: 'todo', zh: '待办', en: 'To do', empty: ['等待新的待办', 'Waiting for your next idea'], statuses: ['todo', 'queued'] },
@@ -19,9 +18,8 @@ const columns: { key: string; zh: string; en: string; empty: [string, string]; s
   { key: 'done', zh: '已完成', en: 'Done', empty: ['完成的任务会留在这里', 'Completed tasks will appear here'], statuses: ['done'] },
 ]
 
-export function TaskBoardPage({ language, onExecutions, agentAvailable, onConversation, targetId, onTargetConsumed }: { language: Language; onExecutions(): void; agentAvailable: boolean; onConversation(id: string): void; targetId: string | null; onTargetConsumed(): void }) {
+export function TaskBoardPage({ language, agentAvailable, onConversation, targetId, onTargetConsumed }: { language: Language; agentAvailable: boolean; onConversation(id: string): void; targetId: string | null; onTargetConsumed(): void }) {
   const zh = language === 'zh'
-  const [accessOpen, setAccessOpen] = useState(false)
   const [today, setToday] = useState(() => new Date())
   const state = useSyncExternalStore(taskBoard.subscribe, taskBoard.snapshot)
   const [ready, setReady] = useState(false)
@@ -149,8 +147,7 @@ export function TaskBoardPage({ language, onExecutions, agentAvailable, onConver
   }
 
   const statusBadge = (status: BoardStatus) => <span className={`task-board-status ${status}`}>{statuses[status]}</span>
-  return <div className="task-board" ref={board} onKeyDown={event => { if (event.key === 'Escape' && open && !accessOpen && !event.nativeEvent.isComposing) { event.preventDefault(); close() } }}>
-    {accessOpen && <TaskAccessDialog language={language} onClose={() => setAccessOpen(false)} />}
+  return <div className="task-board" ref={board} onKeyDown={event => { if (event.key === 'Escape' && open && !event.nativeEvent.isComposing) { event.preventDefault(); close() } }}>
     <div className="task-board-content" ref={content} onClick={event => {
       if (open && event.target instanceof Element && !event.target.closest('button, a, input, textarea, select, label, summary')) close()
     }}>
@@ -167,8 +164,6 @@ export function TaskBoardPage({ language, onExecutions, agentAvailable, onConver
             <button className="quiet-button pickup-toggle" disabled={!ready || busy} aria-pressed={!state.paused} onClick={() => void act(() => taskBoard.setPaused(!state.paused))}>{state.paused ? (zh ? '自动接取 · 暂停' : 'Auto-pickup paused') : (zh ? '自动接取 · 开启' : 'Auto-pickup on')}</button>
           </span>
           <div className="task-board-heading-actions">
-            <button className="quiet-button" onClick={onExecutions}><ClockIcon />{zh ? '执行记录' : 'Execution history'}</button>
-            {!!window.__TAURI_INTERNALS__ && <button className="quiet-button" onClick={() => setAccessOpen(true)}>{zh ? '任务授权' : 'Task access'}</button>}
             {(!ready || state.cards.length > 0) && <button className="primary-button task-board-add" disabled={!ready} onClick={event => create(event.currentTarget)}><PlusIcon />{zh ? '新建任务' : 'New task'}</button>}
           </div>
         </div>

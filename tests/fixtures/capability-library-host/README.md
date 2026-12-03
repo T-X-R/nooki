@@ -19,7 +19,7 @@ do not copy those patterns into normal packages. No agent or external service is
    peer can select its own grant for the same document. The denied package cannot open a picker.
 8. Verify unsupported artifact and forged-recipient errors, selection from a job, and an old Host
    call after leaving the page. A disposed caller cannot reopen selection or receive a late result.
-9. Quit/restart and verify the reader's saved grant still reads. In Library → Document access,
+9. Quit/restart and verify the reader's saved grant still reads. In Settings → Access management → Documents,
    revoke it. The package's next read fails; Open retained citation still displays the snapshot.
 10. Exercise the picker and access manager in Chinese/English, light/dark and wide/narrow views.
     Use keyboard dismissal, search/no-results, loading and selection-limit states. Inspect native

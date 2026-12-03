@@ -42,8 +42,8 @@ Use only synthetic documents in an isolated desktop profile. Building does not a
 7. Change the original through the fixture. The offer must retain ORIGINAL RETAINED HANDOFF.
    Restart the test profile and replay the saved intent. The native offer/receipt survives and no
    duplicate is created. Manual composer edits are not claimed to survive application restart.
-8. Remove the reader through the capability manager and restart. Capability drafts still opens its
-   approved offers and retained sources without the producer. If testing permanent source deletion,
+8. Remove the reader through the capability manager and restart. Check the saved offers and retained sources
+   in the read-only native state. If testing permanent source deletion,
    obtain specific approval for that synthetic document before deleting its history.
 9. Check read-only native state for exact retained text, receipts, targets and absence of an Agent
    turn. Record installed behavior separately from native unit tests and synthetic component IPC.

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LibrarySelectionDialog } from '../../../../src/features/library/LibrarySelectionDialog'
-import { LibraryAccessDialog } from '../../../../src/features/library/LibraryAccessDialog'
+import { LibraryDialog } from '../../../../src/features/library/LibraryDialogs'
+import { GrantList } from '../../../../src/features/settings/AccessSettings'
 import { libraryPicker } from '../../../../src/platform/library-picker'
 import { createLibraryClient } from '../../../../src/platform/capability-library-host'
 import { captureLibraryFocus } from '../../../../src/platform/library-focus'
@@ -77,7 +78,7 @@ function Harness() {
     </div>
     <pre aria-label="Fixture result" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{result}</pre>
     <LibrarySelectionDialog language={language} />
-    {access && <LibraryAccessDialog language={language} names={new Map([[id, 'Synthetic reader']])} onClose={() => { setAccess(false); setResult(JSON.stringify({ records, audit }, null, 2)) }} />}
+    {access && <LibraryDialog title="Access management" onClose={() => { setAccess(false); setResult(JSON.stringify({ records, audit }, null, 2)) }}><GrantList kind="documents" language={language} names={new Map([[id, 'Synthetic reader']])} /></LibraryDialog>}
   </main>
 }
 createRoot(document.getElementById('root')!).render(<Harness />)

@@ -1,8 +1,7 @@
 # Text editor
 
 A complete isolated editor for retained text/JSON files and selected Markdown documents. Create a
-note and save it as a new immutable Library artifact. Its declared editor target appears under
-Library → Generated files → Open editor. The Host reviews recipient access and supplies a fresh grant.
+note and save it as a new immutable Library artifact. Open its declared editor target from a result. The Host reviews recipient access and supplies a fresh grant.
 
 The page reads only that grant, keeps private drafts per source and registers save/discard/inspect
 callbacks before enabling editing. Switching to another result or leaving the page asks the Host's

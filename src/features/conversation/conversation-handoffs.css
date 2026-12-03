@@ -9,6 +9,3 @@
 .handoff-offer header, .handoff-offer footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .handoff-offer header strong { flex: 1; overflow-wrap: anywhere; }
 .handoff-offer p { margin: 8px 0; font-size: 13px; color: var(--ink-muted); }
-.handoff-inbox-list { display: grid; gap: 8px; max-height: 400px; overflow: auto; }
-.handoff-inbox-list button { text-align: start; white-space: normal; overflow-wrap: anywhere; }
-.handoff-inbox-list small { display: block; color: var(--ink-muted); }

@@ -24,7 +24,7 @@ isolated desktop profile. Building these archives is not approval to install the
 2. Reader: choose its own published notes. Open the task picker, inspect package/purpose/attach-only
    scope, then dismiss. There must be no grant or new intent. Confirm one current task on the next
    attempt; the complete intent (grant ID, exact item revision, document references and key) is saved
-   before any attachment. Inspect Task access for its active record.
+   before any attachment. Inspect Settings → Access management → Tasks for its active record.
 3. While the reader grant is active and before attachment, peer pastes the reader's complete intent
    into its refusal field and tries Foreign task grant. Expect `PERMISSION_DENIED` and no effect.
 4. Peer obtains its own fresh grant for its own unchanged task. With the same reader intent still
@@ -38,10 +38,10 @@ isolated desktop profile. Building these archives is not approval to install the
    original from the Library. The task's retained body must remain original after both actions.
 7. Quit/relaunch the profile normally. Reader's saved intent must survive; replay unchanged returns
    the original result even though the original document is gone, with no extra delivery.
-8. Revoke reader's task grant in Task access. New effects fail, exact committed replay still returns
+8. Revoke reader's task grant in Settings → Access management → Tasks. New effects fail, exact committed replay still returns
    its metadata, and the retained delivery remains. Record revoked and stale/inactive access states.
 9. Republish a synthetic source. Reader uses Select document snapshot to obtain an active document
-   grant, then selects a fresh task version. Revoke only the document grant in Library access before
+   grant, then selects a fresh task version. Revoke only the document grant in Settings → Access management → Documents before
    attachment. Expect `PERMISSION_DENIED` with the fresh task unchanged. Grant/task edits must be
    controlled separately so the refusal has an unambiguous cause.
 10. For user-edit refusal, prepare a fresh valid source and task intent. Edit the task title/description

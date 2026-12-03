@@ -63,10 +63,15 @@ try{
  await page.getByRole('button',{name:'Request handoff',exact:true}).click();await page.getByRole('radio',{name:'已有聊天',exact:true}).check();await page.getByRole('button',{name:'加载更多',exact:true}).click();await page.getByRole('radio',{name:'Existing chat chat',exact:true}).check();
  await page.getByRole('button',{name:'保存并打开草稿',exact:true}).click();await page.getByRole('region',{name:'待采用的草稿'}).waitFor();assert.equal(await composer.inputValue(),'Existing unsent draft');
  const reads=(await calls('conversation_handoff_read')).length;await page.getByRole('button',{name:'Replay handoff',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('nav button').disabled);assert.equal((await calls('conversation_handoff_read')).length,reads,'replay cannot reopen a draft');
+ assert.equal(await page.getByRole('button',{name:'能力包草稿',exact:true}).count(),0);
+ const reopenDraft = kind => page.evaluate(kind => {
+   const draft = Object.values(window.qa.drafts).find(item => item.target.kind === kind);
+   window.dispatchEvent(new CustomEvent('workbench:open-handoff', { detail: draft.id }));
+ }, kind);
  // A disappeared target remains an error, never silently becomes a new conversation.
- await page.evaluate(()=>{window.qa.missing=true});await page.getByRole('button',{name:'能力包草稿',exact:true}).click();await page.getByRole('dialog').getByRole('button').filter({hasText:'Review notes'}).last().click();await page.getByRole('dialog').getByRole('alert').waitFor();assert.match(await page.getByRole('dialog').getByRole('alert').innerText(),/removed/);await page.keyboard.press('Escape');await page.evaluate(()=>{window.qa.missing=false});
+ await page.evaluate(()=>{window.qa.missing=true});await reopenDraft('conversation');await page.getByRole('dialog').getByRole('alert').waitFor();assert.match(await page.getByRole('dialog').getByRole('alert').innerText(),/removed/);await page.keyboard.press('Escape');await page.evaluate(()=>{window.qa.missing=false});
  // Persisted offers stay available independently of their producer; this is a fixture, not native uninstall proof.
- await page.evaluate(()=>{window.qa.enabled=false});await page.getByRole('button',{name:'能力包草稿',exact:true}).click();await page.getByRole('dialog').getByRole('button').filter({hasText:'Review notes'}).first().click();await page.getByRole('region',{name:'待采用的草稿'}).waitFor();await page.evaluate(()=>{window.qa.enabled=true});
+ await page.evaluate(()=>{window.qa.enabled=false});await reopenDraft('new');await page.getByRole('region',{name:'待采用的草稿'}).waitFor();await page.evaluate(()=>{window.qa.enabled=true});
  // Definitive permission refusal requires fresh review, not an unchanged-save retry.
  for(const lang of ['zh','en']){
   if(lang==='en')await page.getByRole('button',{name:'Language',exact:true}).click();

@@ -442,8 +442,7 @@ A successful result is `{ status: 'handedOff', receipt: { draftId, target } }`; 
 `{ status: 'dismissed' }`. The receipt's target is `{ kind: 'new' }` or
 `{ kind: 'conversation', id }`. Nooki retains the draft and exact source text as user-owned work.
 Opening previews it separately from the composer. Adopting appends text and retained sources;
-only the user's explicit send starts a turn. Existing unsent text remains intact. The chat's
-**Capability drafts** entry lists saved offers after restart or producer removal. If an existing
+only the user's explicit send starts a turn. Existing unsent text remains intact. Saved offers survive restart and producer removal. If an existing
 target disappears, opening fails visibly without substituting a new conversation.
 
 Persist one exact input/key per intent. Unknown outcomes must be retried unchanged. The first
@@ -589,7 +588,7 @@ revision. A changed task requires a fresh selection, even when its title later b
 
 Confirmation retries retain the same approved task versions. A lost issuance reply is cleaned up by
 host-owned request correlation; package disposal/lifecycle changes close the picker and prevent late
-results. The user can inspect and revoke task grants from **Task board → Task access**. Stale,
+results. The user can inspect and revoke task grants from **Settings → Access management → Tasks**. Stale,
 inactive and revoked grants remain visible; revoking does not delete tasks or retained deliveries.
 Restore invalidates earlier task approval even when an archive contains its ledger. Browser preview
 always rejects this native service with `UNSUPPORTED_SERVICE`.
@@ -824,7 +823,7 @@ Isolated `board.requestSelection` accepts `operations: ['read', 'update', 'attac
 nonempty subset without duplicates. Each operation needs its matching permission (`board.read`,
 `board.update`, `board.attach-delivery`). The Host displays the exact scope and binds selected task
 versions. Existing attachment-only grants remain attachment-only. Legacy SDK selection stays limited
-to attachments. Grants can be reviewed/revoked in Task access on the Host task board.
+to attachments. Grants can be reviewed/revoked in Settings → Access management → Tasks.
 
 `board.update({ item, grantId?, patch: { title?, description? } }, { idempotencyKey })` requires
 `board.update`. It edits only unarchived, unstarted non-Goal drafts. Titles are nonempty and at most
@@ -890,7 +889,7 @@ picker to make a fresh selection. Abandoned sessions are reclaimed on the next n
 Confirmation retries retain the first approved IDs and the same private session. The host UI offers
 explicit retry after an uncertain native outcome; it never silently captures a different selection.
 Cancellation cannot undo a grant already accepted at the native capture boundary. Such a grant stays
-visible in Document access, even if the caller closed before receiving the result. The user can revoke
+visible in Settings → Access management → Documents, even if the caller closed before receiving the result. The user can revoke
 future reads there; already delivered content cannot be recalled. Revocation preserves source citations.
 
 Picker failures use the stable `HostServiceError.code` values listed for board operations. The portable
@@ -924,8 +923,8 @@ future reads without deleting the snapshot or erasing content already delivered 
 Restoring older user data cannot undo local revocation or reuse a removed snapshot ID for different
 content; select again with a new grant ID. A busy or interrupted data restore refuses grant operations
 until the data transaction finishes or recovery completes. This native behavior does not make the
-shared-realm browser development Host an isolation boundary. In Nooki 0.5.0, users inspect and revoke
-access through **Library → Document access**, including grants whose recipient is disabled or removed.
+shared-realm browser development Host an isolation boundary. Users inspect and revoke
+access through **Settings → Access management → Documents**, including grants whose recipient is disabled or removed.
 
 `DocumentReference` carries `kind: "library-document"`, `documentId`, `title`, and optional `grantId`, `snapshotId` and `revision`. A grant ID identifies the retained snapshot. `locator.quote` is reserved for future finer evidence addressing; this release opens the whole source document. `snapshotId` addresses platform-owned conversation evidence independently of capability grants. Use `referenceHref()` and `parseReferenceHref()` from `src/references.ts` for Markdown citations, and `host.documents.open(reference)` to ask Nooki to display a source. Snapshot citations remain readable by the user after the producing or consuming Capability is uninstalled. Do not construct filesystem paths or read another Capability's storage.
 
@@ -1060,7 +1059,7 @@ The Host does not execute retained files. Up to 1,000 files / 64 MiB of original
 per profile. Content uses lossless hex in the existing JSON backup format; encoded size counts toward
 the existing 128 MB backup limit. Staging is excluded from listing and backup.
 
-Open **Library → Generated files** to see metadata and export through the Host save dialog. Cancellation
+The Host save dialog exports retained files. Cancellation
 returns no success. Export verifies the exact stored revision and bytes, without depending on the
 producer's installation. Files and their revisions survive producer disable/removal and are included
 in user-data backup/restore. Markdown image dependencies use the publication binding below; cross-package selected artifact reads use the grant binding below.
@@ -1134,7 +1133,7 @@ buffer on completion/cancellation. One transfer per runtime is retained, with fi
 expiry and the existing 16 MiB file limit. Reads never overwrite the original. Cancellation cannot
 retract bytes already received. Native lifecycle/command-effect checks remain in force.
 
-Library → Generated files lists recipients and purposes and lets the user revoke future reads.
+Settings → Access management → Generated files lists recipients and purposes and lets the user revoke future reads.
 Grant records are local authority, excluded from portable backups; retained file content remains
 backed up. Revocation cannot erase copies already made by an authorized recipient. The legacy Host
 and preview do not export binary reads. The independent [File reader](../../examples/isolated-file-reader/README.md)

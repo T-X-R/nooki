@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { LibrarySelectionDialog } from '../../../src/features/library/LibrarySelectionDialog.tsx'
-import { ArtifactLibrary } from '../../../src/features/library/ArtifactLibrary.tsx'
+import { GrantList } from '../../../src/features/settings/AccessSettings.tsx'
+import { LibraryDialog } from '../../../src/features/library/LibraryDialogs.tsx'
 import { libraryPicker } from '../../../src/platform/library-picker.ts'
 import { mount } from '../../../examples/isolated-file-reader/main.js'
 import { makeTone } from '../../../examples/isolated-files/main.js'
@@ -23,4 +24,4 @@ await mount({ root, host: {
 } })
 const app = createRoot(document.getElementById('root')!); app.render(<LibrarySelectionDialog language="en" />)
 const open = document.createElement('button'); open.textContent = 'Manage file access'; document.body.append(open)
-open.onclick = () => app.render(<ArtifactLibrary language="en" onClose={() => app.render(<LibrarySelectionDialog language="en" />)} />)
+open.onclick = () => app.render(<LibraryDialog title="Access management" onClose={() => app.render(<LibrarySelectionDialog language="en" />)}><GrantList kind="files" language="en" /></LibraryDialog>)

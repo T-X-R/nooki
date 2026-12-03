@@ -238,7 +238,7 @@ function App() {
           <div key={view} className="page-frame">
             {view === 'conversations' && <ConversationNavigation language={language} selectedId={activeConversationId} onSelect={id => setConversationTarget(id ?? 'new')} />}
             <div className={view === 'today' ? 'page-wrap task-board-wrap' : 'page-wrap'}>
-              {view === 'today' && <TaskBoardPage targetId={taskTarget} onTargetConsumed={() => setTaskTarget(null)} language={language} agentAvailable={codexAvailable} onConversation={id => { setConversationTarget(id); navigate('conversations') }} onExecutions={() => navigate('tasks')} />}
+              {view === 'today' && <TaskBoardPage targetId={taskTarget} onTargetConsumed={() => setTaskTarget(null)} language={language} agentAvailable={codexAvailable} onConversation={id => { setConversationTarget(id); navigate('conversations') }} />}
               {view === 'conversations' && <ConversationPage incomingHandoffId={handoffTarget} onHandoffConsumed={() => setHandoffTarget(null)} onTask={id => { setTaskTarget(id); navigate('today') }} onSelected={setActiveConversationId} language={language} selectedAgent={capabilityAgent} targetId={conversationTarget} onTargetConsumed={() => setConversationTarget(null)} incomingSelection={conversationDocuments} onConsumed={() => setConversationDocuments({ documentIds: [], folders: [] })} onDocument={openDocument} />}
               {view === 'tasks' && <TaskPage selectedId={executionTarget} onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} language={language} installed={installedCapabilities} onOpenCapability={openCapability} />}
               {view === 'skills' && <SkillPoolPage language={language} />}

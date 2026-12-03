@@ -7,6 +7,7 @@ import type { InstalledCapability } from '../../platform/capability-host.ts'
 import { isDesktopHost, testCapabilityAgent, type AgentTool } from '../../platform/agent-tools.ts'
 import { ConversationArchives } from '../conversation/ConversationArchives.tsx'
 import { useWorkbench } from '../../platform/preferences.ts'
+import { AccessSettings } from './AccessSettings.tsx'
 import { DataManagement } from './DataManagement.tsx'
 import { PetSettings } from '../desktop-pet/PetSettings.tsx'
 import { agentNote, agentStanding, canChoose, listedAgents } from './agent-standing.ts'
@@ -75,6 +76,7 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
       </label>
       {desktop && <PetSettings />}
     </div>,
+    access: <AccessSettings language={language} installed={installed} />,
     'local-data': <DataManagement language={language} installed={installed} />,
     'updates': (
       <div className="settings-update">
@@ -100,7 +102,7 @@ export function SettingsPage({ onOpenConversation, installed, onNotice, agents, 
     ),
   }
 
-  const titles: Record<SettingsSectionId, string> = { general: zh ? '通用' : 'General', 'agent-access': t('agentAccess'), 'local-data': t('localData'), archive: archiveLabel, updates: t('updates') }
+  const titles: Record<SettingsSectionId, string> = { access: zh ? '授权管理' : 'Access management', general: zh ? '通用' : 'General', 'agent-access': t('agentAccess'), 'local-data': t('localData'), archive: archiveLabel, updates: t('updates') }
   const groupNames = { preferences: zh ? '偏好' : 'Preferences', workspace: t('workspace'), app: zh ? '应用' : 'Application' }
   return (
     <div className="settings-workspace">
