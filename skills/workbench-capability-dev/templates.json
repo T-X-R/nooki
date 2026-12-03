@@ -1,0 +1,13 @@
+{
+  "default": "isolated-page",
+  "templates": {
+    "isolated-page": "Private state and an independent page",
+    "isolated-notes": "Selected Library notes and publication",
+    "isolated-work": "Reviewed Codex work and follow-up tasks",
+    "isolated-chat": "Reviewed chat messages and retained replies",
+    "isolated-job-notes": "Background and dependent Jobs",
+    "isolated-weekly-report": "Approved weekly draft schedules",
+    "isolated-text": "Page-free immediate and background commands",
+    "legacy": "Trusted legacy React package for existing integrations"
+  }
+}

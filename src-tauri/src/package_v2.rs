@@ -8,7 +8,7 @@ pub const MAX_ARCHIVE:usize=32*1024*1024;
 pub const MAX_EXPANDED:usize=64*1024*1024;
 pub const MAX_ENTRY:usize=16*1024*1024;
 pub(crate) static INSPECTION:std::sync::Mutex<()>=std::sync::Mutex::new(());
-pub const HOST_API:&str="1.0.0";
+pub fn compatibility()->Value {serde_json::from_str(include_str!("../../packages/capability-contract/src/compatibility.json")).expect("bundled compatibility contract")}
 #[derive(Debug,Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct FileInfo { pub(crate) path:String,pub(crate) media_type:String,bytes:usize,sha256:String }
@@ -55,10 +55,9 @@ pub fn validate(value:&Value)->Result<(),String> {
     schema()?.validate(value).map_err(|e|format!("INVALID_INPUT: archive manifest: {e}"))?;
     if value["id"].as_str().unwrap().starts_with("workbench.") {return Err("INVALID_INPUT: reserved package namespace".into());}
     let api=semver::Version::parse(value["hostApi"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid Host API version")?;
-    if api.major!=1 || api>semver::Version::parse(HOST_API).unwrap() {return Err(format!("INCOMPATIBLE_VERSION: Host API {HOST_API} does not satisfy the package"));}
+    let rules=compatibility();let supported=semver::Version::parse(rules["hostApi"].as_str().unwrap()).unwrap();
+    if api.major!=supported.major || api>supported {return Err(format!("INCOMPATIBLE_VERSION: Host API {supported} does not satisfy the package"));}
     let minimum=semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid minimum platform version")?;
-    if value["permissions"].as_array().unwrap().iter().any(|p|p=="media.play-local") && minimum<semver::Version::new(0,31,0) {return Err("INCOMPATIBLE_VERSION: media.play-local requires Nooki 0.31.0".into());}
-    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="media") && !value["permissions"].as_array().unwrap().iter().any(|p|p=="media.play-local") {return Err("INVALID_INPUT: media requires media.play-local".into());}
     if value["entries"]["services"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) && minimum<semver::Version::new(0,31,0) {return Err("INCOMPATIBLE_VERSION: service controls require Nooki 0.31.0".into());}
     if value["entries"]["jobs"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) {return Err("INVALID_INPUT: only continuing services accept controlSchema".into());}
     if let Some(migrations) = value["migrations"].as_object() {
@@ -66,24 +65,20 @@ pub fn validate(value:&Value)->Result<(),String> {
         for from in migrations.keys() { if from.parse::<u64>().ok().is_none_or(|from|from>2147483647 || Some(from)==value["dataVersion"].as_u64()) { return Err("INVALID_INPUT: migration source version".into()); } }
     }
     if minimum<semver::Version::new(0,29,0) && (value["entries"]["pages"].as_object().is_some_and(|pages|pages.values().any(|page|page.get("resourceKinds").is_some())) || value["requiredServices"].as_array().unwrap().iter().any(|service|service=="page"||service=="navigation")){return Err("INCOMPATIBLE_VERSION: page resource navigation requires Nooki 0.29.0 or later".into());}
-    if minimum<semver::Version::new(0,19,0) {return Err("INCOMPATIBLE_VERSION: format 2 requires Nooki 0.19.0 or later".into());}
-    if value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish")&&minimum<semver::Version::new(0,26,0){return Err("INCOMPATIBLE_VERSION: artifacts.publish requires Nooki 0.26.0 or later".into());}
-    if value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.read-selected")&&minimum<semver::Version::new(0,28,0){return Err("INCOMPATIBLE_VERSION: artifacts.read-selected requires Nooki 0.28.0 or later".into());}
-    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="artifacts")&&!value["permissions"].as_array().unwrap().iter().any(|v|v=="artifacts.publish"||v=="artifacts.read-selected"){return Err("INVALID_INPUT: artifacts requires a publish or selected-read permission".into());}
-    if value["permissions"].as_array().unwrap().iter().any(|v|v=="services.run")&&minimum<semver::Version::new(0,24,0){return Err("INCOMPATIBLE_VERSION: services.run requires Nooki 0.24.0 or later".into());}
-    if (value["requiredServices"].as_array().unwrap().iter().any(|s|s=="activity") || value["permissions"].as_array().unwrap().iter().any(|p|p=="activity.read"||p=="activity.write")) && minimum<semver::Version::new(0,34,0){return Err("INCOMPATIBLE_VERSION: isolated activity requires Nooki 0.34.0".into());}
-    if value["requiredServices"].as_array().unwrap().iter().any(|s|s=="activity") && !value["permissions"].as_array().unwrap().iter().any(|p|p=="activity.read"||p=="activity.write"||p=="documents.publish"){return Err("INVALID_INPUT: activity requires a scoped permission".into());}
-    if value["requiredServices"].as_array().unwrap().iter().any(|s|s=="schedules")&&!value["permissions"].as_array().unwrap().iter().any(|p|p=="schedules.run"){return Err("INVALID_INPUT: schedules requires schedules.run".into());}
-    if value["requiredServices"].as_array().unwrap().iter().any(|s|s=="jobs") && minimum<semver::Version::new(0,37,0){return Err("INCOMPATIBLE_VERSION: page Jobs require Nooki 0.37.0".into());}
-    // These are the initial isolated SDK surfaces. Others remain optional until their adapters ship.
+    if minimum<semver::Version::parse(rules["minimum"].as_str().unwrap()).unwrap() {return Err("INCOMPATIBLE_VERSION: format 2 requires Nooki 0.19.0 or later".into());}
+    let permissions=value["permissions"].as_array().unwrap();
+    for permission in permissions {
+        let name=permission.as_str().unwrap();let required=rules["permissions"][name].as_str().ok_or("INVALID_INPUT: unsupported permission")?;
+        if minimum<semver::Version::parse(required).unwrap(){return Err(format!("INCOMPATIBLE_VERSION: {name} requires Nooki {required}"));}
+    }
     for service in value["requiredServices"].as_array().unwrap() {
-        if !matches!(service.as_str(),Some("schedules"|"jobs"|"activity"|"media"|"environment"|"storage"|"library"|"documents"|"board"|"conversations"|"agents"|"services"|"artifacts"|"page"|"navigation")) {return Err(format!("UNSUPPORTED_SERVICE: required isolated service {} is not available",service.as_str().unwrap()));}
-        if value["optionalServices"].as_array().unwrap().contains(service) {return Err("INVALID_INPUT: a service cannot be both required and optional".into());}
+        let name=service.as_str().unwrap();let rule=rules["services"].get(name).ok_or_else(||format!("UNSUPPORTED_SERVICE: required isolated service {name} is not available"))?;
+        let required=rule["minimum"].as_str().unwrap();
+        if minimum<semver::Version::parse(required).unwrap(){return Err(format!("INCOMPATIBLE_VERSION: {name} requires Nooki {required}"));}
+        let needs=rule["anyPermission"].as_array().unwrap();
+        if !needs.is_empty()&&!needs.iter().any(|p|permissions.contains(p)){return Err(format!("INVALID_INPUT: {name} requires a permission: {needs:?}"));}
+        if value["optionalServices"].as_array().unwrap().contains(service){return Err("INVALID_INPUT: a service cannot be both required and optional".into());}
     }
-    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="storage") && !value["permissions"].as_array().unwrap().iter().any(|v|v=="storage") {
-        return Err("INVALID_INPUT: storage service requires the storage permission".into());
-    }
-    if value["requiredServices"].as_array().unwrap().iter().any(|v|v=="services") && !value["permissions"].as_array().unwrap().iter().any(|v|v=="services.run") {return Err("INVALID_INPUT: services requires services.run permission".into());}
     for entry in value["entries"].as_object().unwrap().values().flat_map(|group|group.as_object().unwrap().values()) {
         for field in ["inputSchema","outputSchema","parametersSchema","controlSchema"] {
             if let Some(schema)=entry.get(field) {

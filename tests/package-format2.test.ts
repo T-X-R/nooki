@@ -4,7 +4,7 @@ import {mkdtemp,mkdir,writeFile,rm,symlink} from 'node:fs/promises'
 import {join,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
 import {execFileSync} from 'node:child_process'
-import {archiveFiles,validateArchiveManifest} from '../scripts/package-format2.mjs'
+import {archiveFiles,validateArchiveManifest,compatibility} from '../scripts/package-format2.mjs'
 import {kitFiles} from '../scripts/build-capability-kit.mjs'
 const manifest={formatVersion:2,id:'example.quick',name:'Quick',version:'1.0.0',hostApi:'1.0.0',dataVersion:1,minPlatformVersion:'0.19.0',permissions:[],requiredServices:['environment'],optionalServices:[],entries:{commands:{roll:{entry:'roll.js',title:'Roll',description:'Return a number',inputSchema:{type:'object'},effect:'read',confirmation:'never',execution:'immediate'}}},assets:{'assets/tone.wav':'audio/wav'}}
 test('independent exported packer creates headless ZIP with exact binary bytes and never imports its code',async()=>{
@@ -44,4 +44,19 @@ test('migration entries are statically packaged and require the migration contra
   await writeFile(join(root,'migrate.js'),"throw new Error('Static packaging must not execute migration code')")
   assert.deepEqual((await archiveFiles(root,next)).map(file=>file.path).sort(),['manifest.json','migrate.js','roll.js'])
  }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('format-2 compatibility declarations enforce each required service and permission version', () => {
+ for(const [permission,minimum] of Object.entries(compatibility.permissions)) {
+  const current={...manifest,minPlatformVersion:minimum,permissions:[permission]}
+  validateArchiveManifest(current)
+  const [major,minor]=minimum.split('.').map(Number)
+  assert.throws(()=>validateArchiveManifest({...current,minPlatformVersion:`${major}.${minor-1}.0`}))
+ }
+ for(const [name,rule] of Object.entries(compatibility.services)) {
+  const current={...manifest,minPlatformVersion:rule.minimum,permissions:rule.anyPermission.slice(0,1),requiredServices:[name]}
+  validateArchiveManifest(current)
+  if(rule.anyPermission.length)assert.throws(()=>validateArchiveManifest({...current,permissions:[]}))
+ }
+ for(const version of ['1.0.0-beta','01.0.0'])assert.throws(()=>validateArchiveManifest({...manifest,version}))
 })

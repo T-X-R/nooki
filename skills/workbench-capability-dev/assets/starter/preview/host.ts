@@ -1,7 +1,7 @@
 import type { CapabilityEnvironment, CapabilityHost, CapabilityManifest } from '../contract/index.ts'
 
 // UI/test simulation only. Each instance starts empty and never opens native services.
-export function createPreviewHost(manifest: CapabilityManifest) {
+export function createPreviewHost(manifest: Pick<CapabilityManifest, 'permissions'>) {
   let environment: CapabilityEnvironment = Object.freeze({ language: 'zh', locale: 'zh-CN', theme: 'light' })
   const listeners = new Set<() => void>()
   const storage = new Map<string, string>()

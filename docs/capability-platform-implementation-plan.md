@@ -33,8 +33,8 @@ feature set. A feature can be marked development/core complete while its final a
 
 Steps 1–4 and scheduled weekly reports have development/core evidence in the checklist; their
 remaining installed/authenticated acceptance stays pending. Current development focuses on remaining
-kit consistency, supported compatibility and legacy migration. Ordered snapshot subscription and
-read-only reconnection also have development/core evidence in 0.41.0. Reuse the existing journal, Codex transport, selected snapshots, Library publication
+supported compatibility and legacy migration. Ordered snapshot subscription/reconnection (0.41.0)
+and independent kit consistency/scaffolding (0.42.0) also have development/core evidence. Reuse the existing journal, Codex transport, selected snapshots, Library publication
 and document views when connecting the isolated runtime. Internal commits are allowed; an
 adapter-only commit or standalone probe is not a completed
 user feature. Keep all original service/lifecycle requirements, including Host questions/approvals,

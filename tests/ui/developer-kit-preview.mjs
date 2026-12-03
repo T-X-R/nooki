@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const browser = await chromium.launch({ headless: true, channel: 'chrome' })
+try {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 800 } }), errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(process.env.UI_BASE_URL || 'http://127.0.0.1:5181')
+  await page.getByRole('heading', { name: '私有计数器' }).waitFor()
+  await page.getByRole('button', { name: '加一', exact: true }).click()
+  assert.equal(await page.locator('output').textContent(), '1')
+  await page.getByRole('button', { name: '中文 / English', exact: true }).click()
+  await page.getByRole('heading', { name: 'Private counter' }).waitFor()
+  await page.getByRole('button', { name: 'Add one', exact: true }).click()
+  assert.equal(await page.locator('output').textContent(), '2')
+  await page.getByRole('button', { name: 'Light / Dark', exact: true }).click()
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+  await page.getByRole('button', { name: '480 / 1000 px', exact: true }).click()
+  assert.equal(await page.locator('#root').evaluate(element => getComputedStyle(element).maxWidth), '480px')
+  await page.screenshot({ path: '/tmp/nooki-kit-preview.png', fullPage: true })
+  await page.reload(); await page.getByRole('heading', { name: '私有计数器' }).waitFor()
+  assert.equal(await page.locator('output').textContent(), '0')
+  assert.ok(await page.getByText('private storage resets on reload', { exact: false }).isVisible())
+  assert.deepEqual(errors, [])
+  console.log('Exported format-2 preview: private counter, language/theme/width switching and explicit reload reset passed; no native service or model call.')
+} finally { await browser.close() }

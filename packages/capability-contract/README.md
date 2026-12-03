@@ -4,12 +4,38 @@ This package is the stable type boundary between Capability Packages and the Noo
 
 ## Shipped contract and portable verification
 
-The exported kit targets Nooki 0.38.0. Legacy archives retain their existing Host contract. Format 2
+The exported `kit.json` records the target Nooki and kit versions. Legacy archives retain their existing Host contract. Format 2
 supports independent pages with environment, private storage, reviewed Library selection and document
 read/publication/open, scoped task creation/read/draft-edit/selection/attachment/delegation, reviewed chat handoff and Codex
 Agent bindings, immediate commands, checkpointed Jobs and explicitly approved continuing services
 on the qualified macOS runtime. Document grant listing and package-scoped activity are available since 0.34.0;
 broader installed and lifecycle acceptance is deferred to the final consolidated pass.
+
+### Create an independent project (kit 0.40.0+, Nooki 0.42.0)
+
+From the exported Skill directory:
+
+```sh
+node scripts/create-capability.mjs --list
+node scripts/create-capability.mjs ../my-package org.example.notes
+node scripts/create-capability.mjs ../my-command org.example.command --template isolated-text
+```
+
+The default is a format-2 page. Templates also cover Library notes, reviewed Codex work, chat replies,
+background/dependent Jobs and weekly drafts. Each copied project contains its contract, checker,
+packer and preview; it needs no Nooki checkout. `npm install`, `npm run dev`, `npm run check` and
+`npm run pack` work in that directory. Preview only simulates private storage and appearance; page-free
+templates show instructions rather than inventing a runtime page. Desktop effects remain unavailable.
+Use `--template legacy` explicitly when maintaining a trusted shared-runtime React package.
+Existing destinations are never overwritten or merged.
+
+`src/compatibility.json` is the shared format-2 Host API, permission minimum-version and required-service
+contract used by the native installer and portable packer. Kit assembly checks it against the archive
+schema, public permission types and actual SDK service surface and validates each offered template.
+The exported `references/compatibility.md` is generated from that same data. Runtime/entry-shape rules
+still enforce schema limits, migrations, control schemas and command-to-Job references. Format-2
+versions use numeric `major.minor.patch` consistently; legacy version parsing remains unchanged.
+The installed Skill update path preserves user edits and unrelated files instead of overwriting them.
 
 ### Page-managed Jobs (0.37.0)
 

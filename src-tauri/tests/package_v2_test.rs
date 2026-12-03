@@ -56,3 +56,27 @@ fn advertised_expansion_limits_are_applied_before_decompression() {
     let extras:Vec<_>=parts.iter().map(|(name,bytes)|(name.as_str(),bytes.clone())).collect();
     assert!(package_v2::inspect(&archive(&manifest(),&extras)).unwrap_err().contains("64 MiB"));
 }
+
+#[test]
+fn canonical_compatibility_enforces_permission_and_service_requirements() {
+    let rules=package_v2::compatibility();
+    let schema:Value=serde_json::from_str(include_str!("../../packages/capability-contract/src/archive-v2.schema.json")).unwrap();
+    let permissions=schema["properties"]["permissions"]["items"]["enum"].as_array().unwrap();
+    assert_eq!(permissions.len(),rules["permissions"].as_object().unwrap().len());
+    for permission in permissions {
+        let native:app_lib::capability_runtime::CapabilityPermission=serde_json::from_value(permission.clone()).unwrap();
+        assert_eq!(serde_json::to_value(native).unwrap(),*permission);
+        let version=rules["permissions"][permission.as_str().unwrap()].as_str().unwrap();
+        let mut m=manifest();m["minPlatformVersion"]=json!(version);m["permissions"]=json!([permission]);
+        package_v2::validate(&m).unwrap();
+        let mut lower=semver::Version::parse(version).unwrap();lower.minor-=1;m["minPlatformVersion"]=json!(lower.to_string());
+        assert!(package_v2::validate(&m).is_err(),"{permission} minimum was ignored");
+    }
+    for (name,rule) in rules["services"].as_object().unwrap() {
+        let mut m=manifest();m["optionalServices"]=json!([]);m["requiredServices"]=json!([name]);m["minPlatformVersion"]=rule["minimum"].clone();
+        m["permissions"]=json!(rule["anyPermission"].as_array().unwrap().iter().take(1).collect::<Vec<_>>());
+        package_v2::validate(&m).unwrap();
+        if !rule["anyPermission"].as_array().unwrap().is_empty(){m["permissions"]=json!([]);assert!(package_v2::validate(&m).is_err());}
+    }
+    for version in ["1.0.0-beta","01.0.0"] {let mut m=manifest();m["version"]=json!(version);assert!(package_v2::validate(&m).is_err());}
+}

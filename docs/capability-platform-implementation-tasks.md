@@ -24,6 +24,38 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Independent development kit — 0.42.0 development/core tests (T01):**
+New projects now default to a format-2 page. The exported creator lists seven isolated workflow
+templates: private page, Library notes, Codex work, chat replies, dependent/background Jobs, weekly
+drafts and page-free commands. Explicit `--template legacy` preserves the older React starter.
+All templates copy their own types, tools and preview and reject an existing destination. The isolated
+preview mounts the declared page, switches language/theme/width and simulates only private storage;
+other Host services fail explicitly, and headless packages show instructions instead of a dummy page.
+
+The native format-2 installer and portable packer now consume the same compatibility data for Host API,
+permission minimum versions, required-service versions and permission prerequisites. This closes the
+native inspection gap for newer board/chat/schedule permissions. Numeric version syntax is consistent.
+Kit assembly fails on schema/type/SDK service drift, validates offered templates and generates the
+compatibility guide from that data. The canonical Skill distinguishes isolated and legacy development.
+Native build dependency tracking now covers all exported examples, avoiding stale embedded templates.
+
+Core evidence: eight JavaScript checks pass, including independent scaffold/type-check/check/pack for
+all seven isolated templates and the legacy starter. Thirteen native installer/integration checks
+pass, including contract permission round-trips, minimum-version refusal and preservation of modified
+Skills across update/recovery. The exported default preview passes actual Chrome checks for private
+state, language/theme/width switching and the advertised reload reset. These are developer-flow and
+core contract checks, not a claim of authenticated runtime acceptance. Logs:
+`/tmp/nooki-kit-{core,native,ui}.log`. Contract 0.37.0 / kit 0.40.0 target Nooki 0.42.0.
+
+T01 development/core delivery is complete. All remaining reference-package installed execution,
+clean-profile developer integration and supported-platform/conformance evidence stay in T03/K9/T08.
+
+`npm run desktop:build`, `npm run desktop:install` and strict deep signature verification pass for
+installed Nooki 0.42.0 (700.95 MiB; native release compilation 48.99s). Installed executable SHA-256:
+`c020bed4eec63417575b39ce930fc118ae4c09da87b778ca3bf613b037c5aba7`. Built and installed executable code matches after accounting for
+installation signing. Logs: `/tmp/nooki-kit-desktop-{build,install}.log` and
+`/tmp/nooki-kit-installed-identity.log`. Portable kit: `dist/workbench-capability-dev.zip`.
+
 **Resume existing work — 0.41.0 development/core tests (R02):**
 Format-2 Agent, conversation, Job and service subscriptions now share serial snapshot delivery,
 change suppression, scoped opaque cursors and transient read reconnection. Reopening resumes the
@@ -2617,7 +2649,10 @@ Retain failures as blockers; no claim of untrusted-package support based only on
 
 ## Phase 3: repeatability, scheduling and compatibility
 
-### [ ] T01 — Harden kit consistency and failure fixtures
+### [x] T01 — Harden kit consistency and failure fixtures
+
+**Development/core tests complete:** see 0.42.0 above. Broader independent-development and
+installed reference-package acceptance remain in T03/K9/T08.
 
 **Depends on:** R13, R14, R15. **Size:** M.
 **Deliver:** Automated consistency checks among canonical schema, runtime validation, generated SDK,

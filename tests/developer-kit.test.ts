@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { kitFiles } from '../scripts/build-capability-kit.mjs'
+import { kitFiles, validateContractConsistency } from '../scripts/build-capability-kit.mjs'
 import { validateManifest, validateStyle } from '../skills/workbench-capability-dev/assets/starter/scripts/check.mjs'
 
 test('released kit scaffolds an independent project with canonical Host types and scoped UI', async () => {
@@ -17,7 +17,7 @@ test('released kit scaffolds an independent project with canonical Host types an
       const file = join(skill, name); await mkdir(dirname(file), { recursive: true }); await writeFile(file, content)
     }
     const target = join(root, 'my-capability')
-    execFileSync(process.execPath, [join(skill, 'scripts/create-capability.mjs'), target, 'org.example.notes'])
+    execFileSync(process.execPath, [join(skill, 'scripts/create-capability.mjs'), target, 'org.example.notes', '--template', 'legacy'])
     const manifest = JSON.parse(await readFile(join(target, 'manifest.json'), 'utf8'))
     assert.equal(manifest.id, 'org.example.notes'); validateManifest(manifest)
     assert.equal(await readFile(join(target, 'contract/index.ts'), 'utf8'), await readFile(new URL('../packages/capability-contract/src/index.ts', import.meta.url), 'utf8'))
@@ -97,4 +97,41 @@ test('kit check rejects unsupported entrypoints, permissions and global CSS', as
   assert.throws(() => validateStyle('body { color: red }', 'style.css'))
   assert.throws(() => validateStyle('.notes, :root { color: red }', 'style.css'))
   validateStyle('.wb-cap-page.notes textarea { color: var(--ink) }', 'style.css')
+})
+
+
+test('exported kit creates isolated workflow templates with the same checker and packer', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nooki-isolated-templates-'))
+  try {
+    const files = await kitFiles(), skill = join(root, 'skill')
+    for (const [name, content] of Object.entries(files)) {
+      const file = join(skill, name); await mkdir(dirname(file), { recursive: true }); await writeFile(file, content)
+    }
+    const create = join(skill, 'scripts/create-capability.mjs'), dependencies = fileURLToPath(new URL('../node_modules', import.meta.url))
+    const catalog = JSON.parse(files['templates.json'])
+    assert.match(execFileSync(process.execPath, [create, '--list'], { encoding: 'utf8' }), /isolated-page \(default\)/)
+    for (const template of Object.keys(catalog.templates).filter(name => name !== 'legacy')) {
+      const target = join(root, template), id = `org.example.${template}`
+      execFileSync(process.execPath, [create, target, id, ...(template === catalog.default ? [] : ['--template', template])], { stdio: 'pipe' })
+      await symlink(dependencies, join(target, 'node_modules'), 'dir')
+      const manifest = JSON.parse(await readFile(join(target, 'manifest.json'), 'utf8'))
+      assert.equal(manifest.formatVersion, 2); assert.equal(manifest.id, id)
+      assert.equal(await readFile(join(target, 'contract/compatibility.json'), 'utf8'), files['assets/starter/contract/compatibility.json'])
+      assert.match(await readFile(join(target, 'index.html'), 'utf8'), /preview\/isolated.ts/)
+      execFileSync(process.execPath, [join(dependencies, 'typescript/bin/tsc'), '--noEmit'], { cwd: target, stdio: 'pipe' })
+      execFileSync(process.execPath, ['scripts/check.mjs'], { cwd: target, stdio: 'pipe' })
+      execFileSync(process.execPath, ['scripts/package-capability.mjs', '.', 'dist'], { cwd: target, stdio: 'pipe' })
+      assert.ok((await readFile(join(target, `dist/${id}-${manifest.version}.capability.zip`))).length > 0)
+      assert.throws(() => execFileSync(process.execPath, [create, target, id], { stdio: 'pipe' }))
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('kit assembly detects permission and service drift instead of exporting a misleading contract', async () => {
+  const files = await kitFiles(), compatibility = JSON.parse(files['assets/starter/contract/compatibility.json'])
+  const input = { schema: JSON.parse(files['assets/starter/contract/archive-v2.schema.json']), compatibility, types: files['assets/starter/contract/index.ts'], sdkServices: Object.keys(compatibility.services) }
+  validateContractConsistency(input)
+  assert.throws(() => validateContractConsistency({ ...input, types: input.types.replace("'schedules.run'", "'invented.run'") }), /permission drift/)
+  assert.throws(() => validateContractConsistency({ ...input, sdkServices: input.sdkServices.filter(name => name !== 'jobs') }), /service drift/)
+  assert.match(files['references/compatibility.md'], /schedules.run \| 0.40.0/)
 })

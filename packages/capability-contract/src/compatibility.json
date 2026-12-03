@@ -1,0 +1,104 @@
+{
+  "hostApi": "1.0.0",
+  "minimum": "0.19.0",
+  "permissions": {
+    "storage": "0.19.0",
+    "activity.read": "0.34.0",
+    "activity.write": "0.34.0",
+    "ai.invoke": "0.19.0",
+    "codex.sessions.read": "0.19.0",
+    "documents.publish": "0.19.0",
+    "documents.read-selected": "0.19.0",
+    "board.create": "0.19.0",
+    "board.read": "0.36.0",
+    "board.update": "0.36.0",
+    "board.attach-delivery": "0.19.0",
+    "board.request-delegation": "0.19.0",
+    "conversations.handoff": "0.19.0",
+    "conversations.create": "0.39.0",
+    "conversations.continue": "0.39.0",
+    "agents.run": "0.19.0",
+    "services.run": "0.24.0",
+    "schedules.run": "0.40.0",
+    "artifacts.publish": "0.26.0",
+    "artifacts.read-selected": "0.28.0",
+    "media.play-local": "0.31.0"
+  },
+  "services": {
+    "environment": {
+      "minimum": "0.19.0",
+      "anyPermission": []
+    },
+    "storage": {
+      "minimum": "0.19.0",
+      "anyPermission": [
+        "storage"
+      ]
+    },
+    "library": {
+      "minimum": "0.19.0",
+      "anyPermission": []
+    },
+    "documents": {
+      "minimum": "0.19.0",
+      "anyPermission": []
+    },
+    "activity": {
+      "minimum": "0.34.0",
+      "anyPermission": [
+        "activity.read",
+        "activity.write",
+        "documents.publish"
+      ]
+    },
+    "board": {
+      "minimum": "0.19.0",
+      "anyPermission": []
+    },
+    "conversations": {
+      "minimum": "0.19.0",
+      "anyPermission": []
+    },
+    "agents": {
+      "minimum": "0.19.0",
+      "anyPermission": []
+    },
+    "jobs": {
+      "minimum": "0.37.0",
+      "anyPermission": []
+    },
+    "services": {
+      "minimum": "0.24.0",
+      "anyPermission": [
+        "services.run"
+      ]
+    },
+    "schedules": {
+      "minimum": "0.40.0",
+      "anyPermission": [
+        "schedules.run"
+      ]
+    },
+    "media": {
+      "minimum": "0.31.0",
+      "anyPermission": [
+        "media.play-local"
+      ]
+    },
+    "artifacts": {
+      "minimum": "0.26.0",
+      "anyPermission": [
+        "artifacts.publish",
+        "artifacts.read-selected"
+      ]
+    },
+    "page": {
+      "minimum": "0.29.0",
+      "anyPermission": []
+    },
+    "navigation": {
+      "minimum": "0.29.0",
+      "anyPermission": []
+    }
+  }
+}
