@@ -144,6 +144,5 @@
 .card-excerpt { grid-column: 1 / -1; grid-row: 2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-muted); font-size: 12px; line-height: 1.5; }
 .task-board-card:has(.card-excerpt) :is(.task-board-card-date, .task-board-card-queued) { grid-row: 3; }
 .board-empty { display: flex; flex: 1; min-height: 0; overflow: auto; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; text-align: center; padding: 18px; }
-.board-empty img { width: 64px; height: 64px; object-fit: contain; }
 .board-empty h2 { font-size: 22px; font-weight: 600; }
 .board-empty p { color: var(--ink-muted); font-size: 14px; }

@@ -169,7 +169,6 @@ export function TaskBoardPage({ language, agentAvailable, onConversation, target
         </div>
         {!open && error && <p className="task-board-error" role="alert">{error} {!ready && <button className="secondary-button" onClick={load}>{zh ? '重试' : 'Retry'}</button>}</p>}
         {ready && !state.cards.length ? <section className="board-empty">
-          <img src={agentCat} alt="" />
           <h2>{zh ? '从第一项待办开始' : 'Start with your first task'}</h2>
           <p>{zh ? '写下要完成的事，也可以带上参考资料。' : 'Describe the work and attach any references.'}</p>
           <button className="primary-button task-board-add" disabled={!ready} onClick={event => create(event.currentTarget)}><PlusIcon />{zh ? '新建任务' : 'New task'}</button>
