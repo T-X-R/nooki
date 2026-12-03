@@ -18,7 +18,10 @@ if (!params.has('preview')) {
       integration.installedVersion = 'test'
       return { ...integration }
     }
-    if (command === 'developer_kit_export') return '/synthetic/kit.zip'
+    if (command === 'developer_kit_export') {
+      if (params.has('downloadFail')) throw new Error('Download failed')
+      return '/synthetic/kit.zip'
+    }
     throw new Error(command)
   } } })
 }

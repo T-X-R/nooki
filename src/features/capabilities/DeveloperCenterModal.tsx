@@ -19,8 +19,9 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
   const desktop = Boolean(window.__TAURI_INTERNALS__)
   const [integration, setIntegration] = useState<Integration | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useState<{ action: string; message: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [downloadPath, setDownloadPath] = useState('')
   const [installFeedback, setInstallFeedback] = useState('')
   const dialog = useRef<HTMLElement>(null)
   const close = useRef(onClose)
@@ -45,8 +46,8 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
 
   const perform = async (name: string, operation: () => Promise<void>) => {
     if (active.current) return
-    active.current = true; setBusy(name); setError(''); setNotice('')
-    try { await operation() } catch (reason) { setError(String(reason)) }
+    active.current = true; setBusy(name); setError(null)
+    try { await operation() } catch (reason) { setError({ action: name, message: String(reason) }) }
     finally { active.current = false; setBusy(null) }
   }
   const refresh = () => perform('refresh', async () => {
@@ -56,9 +57,14 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
   useEffect(() => { if (desktop) void refresh() }, [desktop])
 
   const copyPrompt = () => perform('copy', async () => {
+    setCopied(false)
     const prompt = t('developerPrompt', { lng: language, skill: 'workbench-capability-dev' })
     await navigator.clipboard.writeText(prompt)
-    setNotice(zh ? '开发指令已复制，请粘贴到你的开发工具中并填写需求。' : 'Prompt copied. Paste it into your coding tool and add your requirements.')
+    setCopied(true)
+  })
+  const downloadKit = () => perform('export', async () => {
+    setDownloadPath('')
+    setDownloadPath(await invoke<string>('developer_kit_export'))
   })
   const install = (previous: Integration['status']) => perform('install', async () => {
     setInstallFeedback('')
@@ -105,19 +111,26 @@ export function DeveloperCenterModal({ language, onClose }: { language: 'zh' | '
           {desktop ? <>
             {busy === 'refresh' && <p role="status">{zh ? '正在检测开发工具…' : 'Checking tool setup…'}</p>}
             {integration && row(integration)}
-            <button className="quiet-button" disabled={Boolean(busy)} onClick={() => void perform('export', async () => {
-              const path = await invoke<string>('developer_kit_export')
-              setNotice(`${zh ? '开发包已保存到' : 'Kit saved to'} ${path}`)
-            })}><DownloadIcon />{zh ? '下载开发包' : 'Download kit'}</button>
+            <div className="authoring-action">
+              <button className="quiet-button" disabled={Boolean(busy)} onClick={() => void downloadKit()} aria-live="polite">
+                {downloadPath ? <><CheckCircledIcon />{zh ? '已下载' : 'Downloaded'}</> : <><DownloadIcon />{zh ? '下载开发包' : 'Download kit'}</>}
+              </button>
+              {downloadPath && <code className="integration-path">{downloadPath}</code>}
+              {error?.action === 'export' && <span className="authoring-action-error" role="alert">{error.message}</span>}
+            </div>
           </> : <p>{zh ? '在桌面版 Nooki 中将开发 Skill 加入技能池，或下载开发包供其他工具读取。' : 'Use Nooki for desktop to add the developer skill to Skill pool or download the kit for another tool.'}</p>}
         </section>
         <section className="authoring-step">
           <h3>{t('developerGuideHost')}</h3><p>{t('developerGuideHostCopy')}</p>
-          <button className="primary-button" disabled={Boolean(busy)} onClick={() => void copyPrompt()}><CopyIcon />{zh ? '复制开发指令' : 'Copy development prompt'}</button>
+          <div className="authoring-action">
+            <button className="primary-button" disabled={Boolean(busy)} onClick={() => void copyPrompt()} aria-live="polite">
+              {copied ? <><CheckCircledIcon />{zh ? '已复制' : 'Copied'}</> : <><CopyIcon />{zh ? '复制开发指令' : 'Copy development prompt'}</>}
+            </button>
+            {error?.action === 'copy' && <span className="authoring-action-error" role="alert">{error.message}</span>}
+          </div>
         </section>
       </div>
-      {notice && <p className="integration-notice" role="status"><CheckCircledIcon />{notice}</p>}
-      {error && <p className="integration-error" role="alert">{error}</p>}
+      {error && (error.action === 'refresh' || error.action === 'install') && <p className="integration-error" role="alert">{error.message}</p>}
     </section>
   </div>
 }

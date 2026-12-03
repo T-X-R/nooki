@@ -344,8 +344,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .authoring-step { border-top: 1px solid var(--line); padding: 14px 0; }
 .authoring-step h3 { margin: 0; color: var(--ink); font-size: 14px; font-weight: 650; }
 .authoring-step > p { margin: 6px 0 10px; }
-.authoring-step > .quiet-button { margin-top: 6px; }
-.integration-modal > .integration-notice, .integration-modal > .integration-error { flex: none; max-height: 100px; overflow-y: auto; }
+.authoring-action { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.authoring-action > button { flex: none; }
+.authoring-action-error { min-width: 0; overflow-wrap: anywhere; color: var(--negative); font-size: 12px; }
+.integration-modal > .integration-error { flex: none; max-height: 100px; overflow-y: auto; }
 .integration-section-heading, .integration-tool-heading, .integration-tool-header { display: flex; align-items: center; gap: 10px; }
 .integration-section-heading { justify-content: space-between; margin-bottom: 8px; color: var(--ink-muted); font-size: 11px; }
 .integration-tool { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
@@ -363,8 +365,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .integration-preserved { color: var(--ink-muted); font-size: 10px; }
 .integration-changes { margin-top: 12px; font-size: 11px; color: var(--ink-muted); }
 .integration-changes code { display: block; margin-top: 6px; overflow-wrap: anywhere; }
-.integration-notice, .integration-error { margin: 14px 0 0; padding: 12px; border-radius: 9px; background: var(--surface); color: var(--ink-muted); font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
-.integration-notice svg { margin-right: 6px; vertical-align: middle; color: var(--positive); }
+.integration-error { margin: 14px 0 0; padding: 12px; border-radius: 9px; background: var(--surface); color: var(--ink-muted); font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
 .integration-error { color: var(--negative); }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .modal-footer .secondary-button { background: transparent; border-color: transparent; }
