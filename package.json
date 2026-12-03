@@ -19,7 +19,8 @@
     "desktop:update": "npm run desktop:build && npm run desktop:install",
     "capability:codex:prepare": "node scripts/prepare-capability-codex.mjs",
     "capability:pack": "node scripts/package-capability.mjs",
-    "capability:kit": "node scripts/build-capability-kit.mjs"
+    "capability:kit": "node scripts/build-capability-kit.mjs",
+    "capability:conformance": "node scripts/check-capability-compatibility.mjs"
   },
   "dependencies": {
     "@radix-ui/react-icons": "1.3.2",

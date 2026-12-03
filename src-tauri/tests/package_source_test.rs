@@ -1,6 +1,7 @@
 use app_lib::capability_runtime::{PlatformState, PackageInstallConsent};
 use std::{fs, io::{Cursor, Write}};
 use zip::{write::SimpleFileOptions, ZipWriter};
+use sha2::{Digest, Sha256};
 fn archive(version: &str, data: u64) -> Vec<u8> {
   let manifest=serde_json::json!({"formatVersion":2,"id":"example.source","name":"Source test","version":version,"hostApi":"1.0.0","dataVersion":data,"minPlatformVersion":"0.19.0","permissions":["storage"],"requiredServices":["storage"],"optionalServices":[],"entries":{"pages":{"main":{"entry":"main.js"}}},"assets":{}});
   let mut zip=ZipWriter::new(Cursor::new(Vec::new()));
@@ -19,7 +20,7 @@ fn reviewed_update_and_reinstall_preserve_data_without_inheriting_source_authori
   let state=PlatformState::load(root.clone()).unwrap();let first=archive("1.0.0",1);let update=archive("1.1.0",1);
   state.install_reviewed_package(&first,None,&consent(&state,&first)).unwrap();
   let context=state.isolated_context("example.source","1.0.0").unwrap();
-  let private=root.join("capability-private/example.source");fs::create_dir_all(&private).unwrap();fs::write(private.join("kept.json"),b"user edits").unwrap();
+  let private=root.join("capability-private/example.source");fs::create_dir_all(&private).unwrap();let kept=private.join(format!("{:x}.json",Sha256::digest(b"kept")));fs::write(&kept,br#""user edits""#).unwrap();
   let review=state.package_source_review(&update,"other-publisher.zip").unwrap();
   assert!(review.requires_replacement);assert!(review.retained_data);assert!(review.compatibility_error.is_none());
   assert_eq!(review.previous_source.unwrap().version,"1.0.0");
@@ -28,7 +29,7 @@ fn reviewed_update_and_reinstall_preserve_data_without_inheriting_source_authori
   assert!(state.install_reviewed_package(&update,Some("1.0.0".into()),&decision).unwrap_err().starts_with("PERMISSION_DENIED"));
   decision.allow_replacement=true;decision.grant_permissions=false;
   assert!(state.install_reviewed_package(&update,Some("1.0.0".into()),&decision).unwrap_err().starts_with("PERMISSION_DENIED"));
-  assert_eq!(fs::read(&registry).unwrap(),before);assert_eq!(fs::read(private.join("kept.json")).unwrap(),b"user edits");
+  assert_eq!(fs::read(&registry).unwrap(),before);assert_eq!(fs::read(&kept).unwrap(),br#""user edits""#);
   let stale=consent(&state,&update);state.set_capability_enabled("example.source",false).unwrap();
   assert!(state.install_reviewed_package(&update,Some("1.0.0".into()),&stale).unwrap_err().starts_with("CONFLICT"));
   let incompatible=archive("1.2.0",2);
@@ -44,6 +45,6 @@ fn reviewed_update_and_reinstall_preserve_data_without_inheriting_source_authori
   let mut denied=consent(&state,&wrong_bytes);denied.allow_replacement=false;
   assert!(state.install_reviewed_package(&wrong_bytes,None,&denied).is_err());assert!(state.list_capabilities().unwrap().is_empty());
   state.install_reviewed_package(&update,None,&consent(&state,&update)).unwrap();
-  assert_eq!(fs::read(private.join("kept.json")).unwrap(),b"user edits");
+  assert_eq!(fs::read(&kept).unwrap(),br#""user edits""#);
   fs::remove_dir_all(root).unwrap();
 }

@@ -24,6 +24,34 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Compatibility delivery — 0.43.0 tooling follow-up (T03):**
+`npm run capability:conformance` now runs the shared versioned legacy/format-2 fixture matrix through
+both public and native validators, together with the existing archive/source-review, independent-kit,
+profile separation and developer-integration checks. Its JSON report records exact versions,
+checkout/dirty state, fixture hashes, OS/WebKit, per-command outcomes and log paths. It explicitly
+marks installed and authenticated execution as not run. The
+[compatibility guide](capability-compatibility.md) documents the actual qualified macOS/WebKit pair,
+Codex-only support, the distinction between minimum declarations and tested historical binaries,
+legacy conversion, unsupported combinations and user-facing recovery guidance.
+
+The matrix contains 18 version-pinned reference packages and nine refusal cases. It found an old
+source-review test writing a pre-migration filename and non-JSON content; that fixture now uses the
+current hashed-key JSON format. Product validation was not relaxed. This is tooling/documentation
+for the existing 0.43.0 behavior; no new API or runtime version is introduced.
+
+Verification passed: 37 public-kit/profile checks and 15 native checks, with the same 27 manifest
+cases evaluated by both checkers. Result: `/tmp/nooki-conformance-20261203-final/report.json`;
+logs: `public-kit.log` and `native-installer.log` in that directory. The initial failure is retained
+at `/tmp/nooki-conformance-20261203/report.json`. T03 development/core delivery is complete;
+K9/T08 still require the actual second-profile developer walkthrough and assembled installed flows.
+
+Desktop build/install and strict deep signature verification passed for Nooki 0.43.0
+(700.95 MiB; native release compilation 50.21s). Installed SHA-256:
+`56aa4907b86ac683ca0da647ec0c78d8613763ecfc6b048c2ebef32289051802`. Built and installed code matches after signing normalization
+(`10d86a1d8724abd0270b1daeb23792f82c512db4288aaea2f913f78e7f0a5fa1`). Logs: `/tmp/nooki-conformance-desktop-{build,install}.log`
+and `/tmp/nooki-conformance-installed-identity.log`. The portable kit was exported after the desktop
+build to `dist/workbench-capability-dev.zip`.
+
 **Legacy conversion and checkpoint workflow — 0.43.0 development/core tests (T07):**
 An installed external v1 package can now upgrade to a same-ID format-2 package with an explicit
 `legacyMigration` declaration for its exact source version. Host source/replacement/permission review
@@ -2713,7 +2741,10 @@ last valid package available; diagnostics distinguish simulated, desktop and rea
 `src-tauri/src/developer_integration.rs`, profile/reload helper, trial-install tests.
 **Verification:** V-K, focused V-UI and V-N using failing and locally modified packages.
 
-### [ ] T03 — Establish the supported-version and platform compatibility matrix
+### [x] T03 — Establish the supported-version and platform compatibility matrix
+
+**Development/core delivery complete:** see the tooling follow-up above. Installed second-profile
+acceptance, authenticated Codex and all M1–M8 runtime claims remain in K9/T08.
 
 **Depends on:** T01, T02. **Size:** M.
 **Deliver:** Versioned legacy/new-format fixtures and a runnable conformance matrix with explicit

@@ -6,6 +6,7 @@
 - Design authority: [Capability platform design](capability-platform-design.md) and [ADR 0006](adr/0006-capabilities-as-the-product-core.md)
 - Task state and detailed acceptance: [implementation checklist](capability-platform-implementation-tasks.md), the single task-status record
 - Current review: [PR #38](https://github.com/T-X-R/nooki/pull/38)
+- Supported runtime and repeatable development matrix: [compatibility guide](capability-compatibility.md)
 
 ## Current execution policy — revised 2026-11-27
 
@@ -28,11 +29,12 @@ feature set. A feature can be marked development/core complete while its final a
 | 2 | Attach results to existing/new tasks, hand drafts to chat, and explicitly delegate independent Host work that survives package removal. | Remaining C07–C09 |
 | 3 | Versioned packages and isolated runtime, immediate commands and continuing services, transactional update/removal, local music and non-AI game packages. | R01–R06, R10–R12, R14 |
 | 4 | Presentation generation/export, retained binary assets, cross-package selection, editor reopening and headless/chat invocation. | R07–R09, R13, R15 |
-| **5 — in progress** | Complete exported development Skill/kit and developer workflow, supported compatibility behavior, schedules/weekly reports and legacy migration. | T01–T07 |
-| **6 — consolidated acceptance** | Run the complete assembled toolbox through the remaining desktop, lifecycle, compatibility, fault and upgrade scenarios; fix failures and record final acceptance. | Pending K2–K11 verification, C06e/C09 and reference-package acceptance, T08 |
+| 5 | Complete exported development Skill/kit and developer workflow, supported compatibility behavior, schedules/weekly reports and legacy migration. | T01–T07 |
+| **6 — in progress: consolidated acceptance** | Run the complete assembled toolbox through the remaining desktop, lifecycle, compatibility, fault and upgrade scenarios; fix failures and record final acceptance. | Pending K2–K11 verification, C06e/C09 and reference-package acceptance, T08 |
 
 Steps 1–4 and scheduled weekly reports have development/core evidence in the checklist; their
-remaining installed/authenticated acceptance stays pending. Remaining work focuses on compatibility/conformance delivery and consolidated acceptance.
+remaining installed/authenticated acceptance stays pending. Compatibility/conformance tooling is also delivered. Remaining work is the consolidated acceptance
+pass and fixes for any concrete failures it reveals.
 Legacy conversion and the public checkpoint example (0.43.0) now have development/core evidence. Ordered snapshot subscription/reconnection (0.41.0)
 and independent kit consistency/scaffolding (0.42.0) also have development/core evidence. Reuse the existing journal, Codex transport, selected snapshots, Library publication
 and document views when connecting the isolated runtime. Internal commits are allowed; an
