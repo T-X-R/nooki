@@ -72,38 +72,6 @@ fn read_files(path: &Path) -> Result<BTreeMap<String, String>, String> {
   }
   Ok(result)
 }
-// Retain the pre-turn working copies, including on a branch of a branch. Reading the
-// current source workspace here would also copy edits made after the branch point.
-pub(crate) fn fork_workspace(root: &Path, source: &str, child: &str, request: Option<&str>) -> Result<(), String> {
-  let target = state(root, child);
-  directory(&target)?;
-  write_json(&target.join("parent.json"), &source)?;
-  let Some(request) = request else { return Ok(()) };
-  let mut origin = source.to_string();
-  let mut visited = std::collections::HashSet::new();
-  while visited.insert(origin.clone()) {
-    let path = request_path(root, &origin, request, "input");
-    if path.exists() {
-      let input: Preparation = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-      // Older preparations recorded labels and source links in the document context.
-      let metadata: Vec<Value> = input.context.split_once(": ").and_then(|(_, json)| serde_json::from_str(json).ok()).unwrap_or_default();
-      let mut retained = Documents::default();
-      for (name, content) in input.before {
-        extension(&name)?;
-        let meta = metadata.iter().find(|item| item["path"] == name);
-        let label = meta.and_then(|m| m["name"].as_str()).unwrap_or(&name).to_owned();
-        let source = meta.and_then(|m| m.get("source")).filter(|v| !v.is_null()).cloned();
-        retained.files.insert(name, WorkingDocument { name: label, source, content });
-      }
-      return write_json(&target.join("documents.json"), &retained);
-    }
-    let parent = state(root, &origin).join("parent.json");
-    if !parent.exists() { return Ok(()); }
-    origin = serde_json::from_slice(&fs::read(parent).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-  }
-  Err("Invalid conversation branch ancestry".into())
-}
-
 pub fn workspaces(root: &Path) -> Result<Vec<PathBuf>, String> {
   let parent = root.join("conversation-workspaces");
   directory(&parent)?;

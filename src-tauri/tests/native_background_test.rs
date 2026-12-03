@@ -46,12 +46,14 @@ async fn editing_native_chats_retains_only_the_prefix_and_seeds_the_new_agent_on
             input.message = message.into();
             host.run(&input, &f.pool(), CancellationToken::new()).await.unwrap();
         }
-        let branch = host.fork_before(&original, "superseded-input", "user-superseded-input", "Edited").await.unwrap();
-        assert_eq!(branch["agent"], agent);
-        assert_eq!(branch["turns"].as_array().unwrap().len(), 1);
-        let child = branch["id"].as_str().unwrap();
+        let target = app_lib::conversation_host::EditTarget { turn_id:"superseded-input".into(), item_id:"user-superseded-input".into(), last_turn_id:"later-input".into() };
+        let retained = host.edit_history(&original, &target, "edited-input").await.unwrap();
+        assert_eq!(retained["agent"], agent);
+        assert_eq!(retained["turns"].as_array().unwrap().len(), 1);
+        assert_eq!(retained["id"], original);
+        assert!(host.reconnect(&original, "later-input", CancellationToken::new()).await.is_err());
         for message in ["edited-input", "follow-up"] {
-            let mut input = request(child, message);
+            let mut input = request(&original, message);
             input.message = message.into();
             f.host().run(&input, &f.pool(), CancellationToken::new()).await.unwrap();
         }
@@ -61,9 +63,10 @@ async fn editing_native_chats_retains_only_the_prefix_and_seeds_the_new_agent_on
         assert!(prompts[3].contains("edited-input") && prompts[3].contains("inherited-input"));
         assert!(!prompts[3].contains("superseded-input") && !prompts[3].contains("later-input"));
         assert!(prompts[4].contains("follow-up") && !prompts[4].contains("inherited-input"));
-        let history = f.host().read(child,None).await.unwrap();
+        let history = f.host().read(&original,None).await.unwrap();
         assert_eq!(history["turns"][1]["id"], "edited-input");
-        assert_eq!(f.host().read(&original,None).await.unwrap()["turns"][1]["id"], "superseded-input");
+        assert_eq!(history["turns"].as_array().unwrap().len(),3);
+        assert_eq!(history["turns"][2]["id"], "follow-up");
     }
 }
 

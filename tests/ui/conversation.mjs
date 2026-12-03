@@ -75,18 +75,20 @@ await page.addInitScript((installed)=>{
    old.approvals=old.approvals.filter(request=>request.id!==requestId);
    return;
   }
-  if(command==='conversation_read' && args.id==='edited-branch')return structuredClone(window.qa.branch);
   if(command==='conversation_read'){await new Promise(r=>setTimeout(r,window.qa.readDelay));return structuredClone(args.id==='old'?old:current??{id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]})}
-  if(command==='conversation_fork'){
-   window.qa.fork=args;
-   window.qa.branch={id:'edited-branch',name:args.title,preview:'',createdAt:10,updatedAt:10,turns:[]};
-   return structuredClone(window.qa.branch);
+  if(command==='conversation_edit_history'){
+   window.qa.editRequest=args;
+   await new Promise(resolve=>window.qa.applyEdit=resolve);
+   const index=old.turns.findIndex(turn=>turn.id===args.edit.turnId);
+   if(index<0 || args.threadId!==old.id) throw new Error('Unexpected edit target');
+   old.turns=old.turns.slice(0,index);
+   return structuredClone(old);
   }
   if(command==='conversation_create'){await new Promise(r=>setTimeout(r,700));if(window.qa.failCreate){window.qa.failCreate=false;throw new Error('模拟创建失败')}return {id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]}}
-  if(command==='conversation_run' && args.request.threadId==='edited-branch'){
+  if(command==='conversation_run' && args.request.threadId==='old'){
    window.qa.edited=args.request;
-   window.qa.branch.turns=[{id:'edited-turn',status:'completed',items:[{id:'edited-answer',type:'agentMessage',text:'分支的回复'}]}];
-   return {threadId:'edited-branch',turnId:'edited-turn'};
+   old.turns.push({id:'edited-turn',status:'completed',items:[{id:'edited-user',type:'userMessage',clientId:args.request.requestId,content:[{type:'text',text:args.request.message}]},{id:'edited-answer',type:'agentMessage',text:'重新生成的回复'}]});
+   return {threadId:old.id,turnId:'edited-turn'};
   }
   if(command==='conversation_run')return new Promise(resolve=>{
    window.qa.options=args.request.options;
@@ -394,17 +396,19 @@ const bubble=page.locator('.conversation-user').filter({hasText:'附件.txt'});
 const actions=bubble.locator('..');
 await actions.getByRole('button',{name:'复制消息'}).click();
 assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'马上显示的新会话');
-const beforeEdit=await bubble.locator('.conversation-message-body').boundingBox();
+const rowWidth=(await actions.boundingBox()).width;
 await actions.getByRole('button',{name:'编辑消息'}).click();
 await actions.screenshot({path:'/private/tmp/nooki-edit-message.png'});
 const edit=bubble.getByRole('textbox',{name:'编辑消息'});
 assert.equal(await bubble.locator('.conversation-message-body').count(),0,'Editing replaces the message body inside its bubble');
 const editingBounds=await edit.boundingBox();
-assert.ok(Math.abs(editingBounds.x-beforeEdit.x)<=1 && Math.abs(editingBounds.width-beforeEdit.width)<=1,'The editor occupies the original text column');
+assert.ok((await bubble.boundingBox()).width>=rowWidth-1,'The editor spans the conversation column');
+assert.equal(await bubble.getByRole('button',{name:'取消'}).isVisible(),true);
+assert.equal(await bubble.getByRole('button',{name:'发送',exact:true}).isVisible(),true);
 assert.equal(await edit.evaluate(el=>el===document.activeElement),true);
 assert.equal(await edit.inputValue(),'马上显示的新会话');
 await edit.fill('第一行\n第二行\n第三行');
-assert.ok((await edit.boundingBox()).height>editingBounds.height*2,'The bubble grows for multiline edits');
+assert.ok((await edit.boundingBox()).height>editingBounds.height,'The bubble grows for multiline edits');
 await edit.fill('取消这次编辑');
 await edit.press('Escape');
 assert.equal(await user.locator('.conversation-message-body').innerText(),'马上显示的新会话');
@@ -484,15 +488,24 @@ await composer.fill('原会话的草稿');
 const original=page.locator('.conversation-user-row').filter({hasText:'测试消息'}).first();
 await original.getByRole('button',{name:'编辑消息'}).click();
 await page.locator('.conversation-user').getByRole('textbox',{name:'编辑消息'}).fill('换个角度');
-await page.getByRole('button',{name:'发送到新分支'}).click();
+const submitEdit=page.locator('.conversation-user.is-editing').getByRole('button',{name:'发送',exact:true});
+assert.equal(await submitEdit.isDisabled(),true,'A running turn must settle before editing history');
+await page.evaluate(()=>{window.qa.old.turns.at(-1).status='completed';window.dispatchEvent(new Event('focus'))});
+await submitEdit.click();
+await page.waitForFunction(()=>!!window.qa.applyEdit);
+assert.equal(await original.count(),0,'The pending replacement renders at the edited position');
+assert.equal(await page.locator('.conversation-user').getByText('换个角度',{exact:true}).count(),1);
+await page.evaluate(()=>window.qa.applyEdit());
 await page.waitForFunction(()=>window.qa.edited?.message==='换个角度');
-assert.deepEqual(await page.evaluate(()=>window.qa.fork),{threadId:'old',turnId:'t1',itemId:'u1',title:'分支 · 换个角度'});
-await page.getByText('分支的回复',{exact:true}).waitFor();
-await page.getByRole('button',{name:'历史测试会话',exact:true}).click();
-await original.waitFor();
+const editRequest=await page.evaluate(()=>window.qa.editRequest);
+assert.equal(editRequest.threadId,'old');
+assert.deepEqual(editRequest.edit,{turnId:'t1',itemId:'u1',lastTurnId:'approval-turn'});
+await page.getByText('重新生成的回复',{exact:true}).waitFor();
 assert.equal(await composer.inputValue(),'原会话的草稿');
-assert.equal(await original.locator('.conversation-message-body').innerText(),'测试消息');
+assert.equal(await original.count(),0);
+assert.equal(await page.locator('.conversation-user').getByText('换个角度',{exact:true}).count(),1);
+assert.equal(await page.getByRole('button',{name:'历史测试会话',exact:true}).getAttribute('aria-current'),'page');
 assert.deepEqual(errors,[]);
-console.log('PASS: loading feedback, public summaries, capability confirmation, live scrolling, process scrolling, immediate session listing, message reconciliation and nested folder saving and per-turn process disclosure');
+console.log('PASS: loading feedback, public summaries, capability confirmation, live scrolling, process scrolling, immediate session listing, message reconciliation and nested folder saving, per-turn process disclosure and in-place message regeneration');
 
 } finally { await browser.close(); }

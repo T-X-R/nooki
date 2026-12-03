@@ -1,11 +1,12 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { applyConversationEvent, retainPublicSummary, type ApprovalRequests, type Conversation, type ConversationEvent } from './conversation-model.ts'
+import { applyConversationEvent, retainPublicSummary, type ApprovalRequests, type Conversation, type ConversationEvent, type ConversationInput } from './conversation-model.ts'
 
 const listeners = new Set<() => void>()
 let cache: Readonly<Record<string, Conversation>> = {}
 let listening: Promise<unknown> | undefined
 const approvalEvents: Record<string, ApprovalRequests> = {}
+const edits: Record<string, number> = {}
 const revisions: Record<string, number> = {}
 function emit() { listeners.forEach((listener) => listener()) }
 function desktop() { if (!window.__TAURI_INTERNALS__) throw new Error('对话需要桌面版 Nooki 和已安装的 agent / Desktop Nooki and an installed agent are required') }
@@ -44,20 +45,22 @@ export const conversationClient = {
       : await invoke<Conversation>('conversation_create_board_thread', { title: taskTitle })
     cache = { ...cache, [thread.id]: thread }; emit(); return thread
   },
-  async fork(threadId: string, turnId: string, itemId: string, title: string) {
+  async revert(threadId: string, edit: NonNullable<ConversationInput['edit']>, requestId: string) {
     await this.connect()
-    const thread = await invoke<Conversation>('conversation_fork', { threadId, turnId, itemId, title })
-    cache = { ...cache, [thread.id]: thread }; emit()
+    const thread = await invoke<Conversation>('conversation_edit_history', { threadId, edit, requestId })
+    edits[threadId] = (edits[threadId] ?? 0) + 1
+    cache = { ...cache, [threadId]: thread }; emit()
     window.dispatchEvent(new Event('workbench:conversations-changed'))
-    return thread
   },
   async read(id: string, cursor?: string | null) {
     await this.connect()
     if (cache[id]?.archived && !cache[id]?.taskId) throw new Error('会话已归档，请先恢复 / Restore this archived conversation first')
+    const editBefore = edits[id]
     const approvalBefore = approvalEvents[id]
     const before = revisions[id] ?? 0
     const thread = await invoke<Conversation>('conversation_read', { id, cursor: cursor ?? null })
     if (cache[id]?.archived && !cache[id]?.taskId) throw new Error('会话已归档，请先恢复 / Restore this archived conversation first')
+    if (editBefore !== edits[id]) return cache[id]
     const previous = cache[id]
     if (approvalEvents[id] !== approvalBefore) thread.approvals = approvalEvents[id]
     if (previous) {

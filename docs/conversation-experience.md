@@ -34,6 +34,6 @@ Pending command, file and permission requests belong to the native connection an
 
 ## Editing a message
 
-Editing a user turn opens a separate branch with the same agent. The branch starts before that turn and sends the edited text as its next user message. The source chat, subsequent replies and unsent composer draft remain available. The first turn starts a fresh conversation. Codex forks through the preceding native turn. Claude Code and pi start fresh native sessions and receive the inherited transcript as historical context on the first prompt. Each branch restores the working documents captured before the selected turn when that snapshot exists.
+The edit form fills the user's message bubble, with Cancel and Send in its lower right corner. Send replaces the selected turn and all later turns in the same chat. It preserves the workspace files, the selected message's attachments and the unsent composer draft. The host checks the current history boundary before applying the edit. Codex uses native history reversion for paginated chats. Legacy runtimes retain a prefix under the original Nooki chat ID. Claude Code and pi receive the retained transcript on the first replacement prompt. A busy chat must finish its pending work before replacing history.
 
 Message actions copy the user's text or the agent's original Markdown. Library saving is available on generated file cards and in their previews.

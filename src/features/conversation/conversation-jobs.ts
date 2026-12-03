@@ -10,8 +10,11 @@ import { validateAttachments } from './conversation-documents.ts'
 export { CONVERSATION_OWNER } from './conversation-model.ts'
 
 export const respond: TaskJob = {
-  async recover(value, { step, executionId, signal }) {
+  async recover(value, context) {
     const input = value as ConversationInput
+    // Before the turn step is recorded, only the idempotent preparation can have run.
+    if (input.edit && context.previousStage !== undefined && context.previousStage !== 'codex-turn') return respond.run(value, context)
+    const { step, executionId, signal } = context
     return step('codex-turn', async (): Promise<ConversationResult> => {
       signal.throwIfAborted()
       const result = await invoke<ConversationResult>('conversation_reconnect', { threadId: input.threadId, requestId: executionId.split(':')[0], executionId })
@@ -42,6 +45,13 @@ export const respond: TaskJob = {
     // Board sessions cannot read files with tools, so their captured source text travels inline.
     const context = libraryContext(documents, !input.boardTask) + folderAttachmentContext(input.folders ?? [])
     if (new TextEncoder().encode(context + input.message).length > 100_000) throw new Error('引用资料过长，请减少资料后重新发送 / Message and references exceed 100 KB')
+    const edit = input.edit
+    if (edit) await step('edit-history', async () => {
+      signal.throwIfAborted()
+      const { conversationClient } = await import('./conversation-client.ts')
+      await conversationClient.revert(input.threadId, edit, executionId.split(':')[0])
+      return true
+    })
     return step('codex-turn', async (): Promise<ConversationResult> => {
       signal.throwIfAborted()
       if (!window.__TAURI_INTERNALS__) throw new Error('请在桌面 App 中连接 agent / Desktop Nooki and an installed agent are required')

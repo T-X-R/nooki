@@ -4,30 +4,40 @@ use app_lib::conversation_host::{ConversationApprovalMode, TurnOptions};
 use std::{path::PathBuf, sync::{Arc, Mutex}};
 use tokio_util::sync::CancellationToken;
 #[tokio::test]
-async fn editing_forks_at_the_user_message_and_isolates_working_copies() {
-  let (root, bridge, _) = fixture();
-  let source = bridge.create().await.unwrap();
-  let id = source["id"].as_str().unwrap();
-  bridge.run(id, "first", "", "first", CancellationToken::new()).await.unwrap();
-  let file = conversation_documents::workspace(&root, id).join("draft.md");
-  std::fs::write(&file, "at the branch point").unwrap();
-  bridge.run(id, "second", "", "second", CancellationToken::new()).await.unwrap();
-  std::fs::write(&file, "only in the original").unwrap();
-  bridge.run(id, "third", "", "third", CancellationToken::new()).await.unwrap();
-  let fork = bridge.fork_before(id, "turn-2", "user-2", "Branch").await.unwrap();
-  let child = fork["id"].as_str().unwrap();
-  assert_ne!(id, child);
-  assert_eq!(fork["turns"].as_array().unwrap().len(), 1);
-  assert_eq!(fork["turns"][0]["id"], "turn-1");
-  bridge.run(child, "edited", "", "edited", CancellationToken::new()).await.unwrap();
-  assert_eq!(std::fs::read_to_string(conversation_documents::workspace(&root, child).join("draft.md")).unwrap(), "at the branch point");
-  assert_eq!(std::fs::read_to_string(file).unwrap(), "only in the original");
-  assert_eq!(bridge.read(id,None).await.unwrap()["turns"].as_array().unwrap().len(), 3);
-  assert_eq!(bridge.read(child,None).await.unwrap()["turns"].as_array().unwrap().len(), 2);
-  assert!(bridge.fork_before(id,"turn-2","user-1","Invalid").await.is_err());
-  let first = bridge.fork_before(id,"turn-1","user-1","First").await.unwrap();
-  assert_eq!(first["turns"], json!([]));
-  drop(bridge); let _ = std::fs::remove_dir_all(root);
+async fn editing_replaces_the_suffix_in_the_same_chat_and_keeps_its_workspace() {
+  for paginated in [false, true] {
+    let (root, bridge, _) = fixture();
+    if paginated { std::fs::create_dir_all(root.join("conversation-workspace")).unwrap(); std::fs::write(root.join("conversation-workspace/paginated"), "").unwrap(); }
+    let source = bridge.create().await.unwrap();
+    let id = source["id"].as_str().unwrap();
+    for (request,message) in [("first","first"),("second","second"),("third","third")] {
+      bridge.run(id,message,"",request,CancellationToken::new()).await.unwrap();
+    }
+    let file = conversation_documents::workspace(&root, id).join("draft.md");
+    std::fs::write(&file, "already saved locally").unwrap();
+    let mut target = app_lib::conversation_host::EditTarget { turn_id:"turn-2".into(),item_id:"user-2".into(),last_turn_id:"wrong".into() };
+    assert!(bridge.edit_history(id,&target,"edit").await.is_err());
+    target.last_turn_id = "turn-3".into();
+    let retained = bridge.edit_history(id,&target,"edit").await.unwrap();
+    assert_eq!(retained["id"], id);
+    assert_eq!(retained["turns"].as_array().unwrap().len(), 1);
+    assert_eq!(bridge.edit_history(id,&target,"edit").await.unwrap()["turns"], retained["turns"]);
+    bridge.run(id,"revised","","edit",CancellationToken::new()).await.unwrap();
+    drop(bridge);
+    let bridge = CodexConversations::new(root.join("codex").to_string_lossy().into(),root.clone(),Arc::new(|_|{}));
+    let history = bridge.read(id,None).await.unwrap();
+    assert_eq!(history["turns"].as_array().unwrap().len(),2);
+    assert_eq!(history["turns"][1]["items"][0]["content"][0]["text"],"revised");
+    let listed = bridge.list(None,false).await.unwrap();
+    assert_eq!(listed["data"].as_array().unwrap().len(),1);
+    assert_eq!(listed["data"][0]["id"],id);
+    let first = app_lib::conversation_host::EditTarget {turn_id:"turn-1".into(),item_id:"user-1".into(),last_turn_id:"turn-2".into()};
+    assert_eq!(bridge.edit_history(id,&first,"first-edit").await.unwrap()["turns"],json!([]));
+    bridge.run(id,"new beginning","","first-edit",CancellationToken::new()).await.unwrap();
+    assert_eq!(bridge.read(id,None).await.unwrap()["turns"].as_array().unwrap().len(),1);
+    assert_eq!(std::fs::read_to_string(file).unwrap(),"already saved locally");
+    drop(bridge); let _ = std::fs::remove_dir_all(root);
+  }
 }
 
 #[tokio::test]

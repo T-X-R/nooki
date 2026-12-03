@@ -69,6 +69,7 @@ pub(crate) fn merge(root: &Path, session: &mut NativeSession) -> Result<(), Stri
     let mut states = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
+        if path.file_name().and_then(|n| n.to_str()).is_some_and(|id| session.superseded_runs.contains(id)) { continue; }
         if path.join("state.json").exists() { states.push(snapshot(&path)?); }
     }
     states.sort_by_key(|state| state["createdAt"].as_u64().unwrap_or_default());

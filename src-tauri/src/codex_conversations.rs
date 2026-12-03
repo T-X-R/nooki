@@ -30,6 +30,8 @@ struct Client {
   reader: Mutex<Option<tokio::task::AbortHandle>>,
   pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>,
   next: AtomicU64,
+  routes: Mutex<crate::codex_edits::Routes>,
+  edit_lock: AsyncMutex<()>,
   alive: AtomicBool,
   events: broadcast::Sender<Value>,
   fresh: Mutex<HashSet<String>>,
@@ -73,7 +75,11 @@ impl Client {
     if result.is_err() { self.alive.store(false, Ordering::Relaxed); }
     result.map_err(|_| "Codex connection closed".into())
   }
-  async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
+  async fn request(&self, method: &str, mut params: Value) -> Result<Value, String> {
+    if let Some(chat) = params["threadId"].as_str() {
+      let native = self.routes.lock().map_err(|_| "Chat routing unavailable")?.native(chat)?.to_owned();
+      params["threadId"] = json!(native);
+    }
     let id = self.next.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = oneshot::channel();
     self.pending.lock().map_err(|_| "Codex requests unavailable")?.insert(id, sender);
@@ -87,7 +93,13 @@ impl Client {
       Err(error) => Err(error),
     };
     self.pending.lock().map_err(|_| "Codex requests unavailable")?.remove(&id);
-    result
+    let mut result = result?;
+    let routes = self.routes.lock().map_err(|_| "Chat routing unavailable")?;
+    if let Some(thread) = result.get_mut("thread") { routes.project(thread); }
+    if method == "thread/list" {
+      if let Some(threads) = result["data"].as_array_mut() { threads.retain_mut(|t| routes.project(t)); }
+    }
+    Ok(result)
   }
 }
 
@@ -139,7 +151,8 @@ impl CodexConversations {
     };
     let (writer, mut reader) = connection.split();
     let (events, _) = broadcast::channel(2048);
-    let client = Arc::new(Client { connection: AsyncMutex::new(writer), reader: Mutex::new(None), pending: Mutex::new(HashMap::new()), next: AtomicU64::new(1), alive: AtomicBool::new(true), events, fresh: Mutex::new(HashSet::new()), answers: AsyncMutex::new(HashSet::new()), manual_threads: Mutex::new(HashSet::new()), approvals: AsyncMutex::new(Vec::new()) });
+    let routes = if self.goal_requests { Default::default() } else { crate::codex_edits::Routes::load(&self.root)? };
+    let client = Arc::new(Client { routes: Mutex::new(routes), edit_lock: AsyncMutex::new(()), connection: AsyncMutex::new(writer), reader: Mutex::new(None), pending: Mutex::new(HashMap::new()), next: AtomicU64::new(1), alive: AtomicBool::new(true), events, fresh: Mutex::new(HashSet::new()), answers: AsyncMutex::new(HashSet::new()), manual_threads: Mutex::new(HashSet::new()), approvals: AsyncMutex::new(Vec::new()) });
     let weak = Arc::downgrade(&client);
     let sink = self.sink.clone();
     let capability_bridge = self.capability_bridge.clone();
@@ -149,7 +162,15 @@ impl CodexConversations {
         if message.is_close() { break; }
         let Message::Text(line) = message else { continue };
         let Some(client) = weak.upgrade() else { break };
-        let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+        let Ok(mut message) = serde_json::from_str::<Value>(&line) else { continue };
+        if let Some(native) = message["params"]["threadId"].as_str() {
+          let chat = client.routes.lock().ok().and_then(|r| r.public(native).map(str::to_owned));
+          let Some(chat) = chat else {
+            if message.get("id").is_some() { let _ = client.send(json!({"id":message["id"],"error":{"code":-32000,"message":"This turn was replaced"}})).await; }
+            continue;
+          };
+          message["params"]["threadId"] = json!(chat);
+        }
         if message.get("method").is_some() && message.get("id").is_some() {
           if goal_requests { sink(message); continue; }
           let method = message["method"].as_str().unwrap_or("");
@@ -280,30 +301,53 @@ impl CodexConversations {
     let _=client.request("thread/name/set",json!({"threadId":thread["id"],"name":title})).await;
     thread["name"]=json!(title);Ok(thread)
   }
-  pub async fn fork_before(&self, id: &str, turn_id: &str, item_id: &str, title: &str) -> Result<Value, String> {
+  pub async fn edit_history(&self, id: &str, edit: &crate::conversation_host::EditTarget, request: &str) -> Result<Value, String> {
     let client = self.connect().await?;
-    let source = self.owned_thread(&client, id, true).await?;
-    let prefix = crate::conversation_host::turns_before(source["turns"].as_array().ok_or("Invalid Codex history")?, turn_id, item_id)?;
-    let request = source["turns"][prefix.len()]["items"].as_array().and_then(|items| items.iter().find(|item| item["id"] == item_id)).and_then(|item| item["clientId"].as_str());
-    let Some(last) = prefix.last() else {
-      let child = self.create_named(title).await?;
-      conversation_documents::fork_workspace(&self.root, id, child["id"].as_str().ok_or("Missing fork id")?, request)?;
-      return Ok(child);
-    };
-    let result = client.request("thread/fork", json!({"threadId":id,"lastTurnId":last["id"],"cwd":self.workspace(),
-      "approvalPolicy":"never","sandbox":"read-only","developerInstructions":self.developer_instructions(id)})).await?;
-    let mut thread = result["thread"].clone();
-    let child = thread["id"].as_str().filter(|child| *child != id).ok_or("Codex did not create an independent branch")?;
-    let history = thread["turns"].as_array().ok_or("Could not verify fork history")?;
-    if !history.iter().map(|t| &t["id"]).eq(prefix.iter().map(|t| &t["id"])) {
-      return Err("Codex did not fork at the selected message. Update Codex and try again.".into());
+    let _guard = client.edit_lock.lock().await;
+    if request.is_empty() || !request.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid edit request".into()); }
+    let receipt = self.root.join("codex-edit-receipts").join(format!("{request}.json"));
+    if client.routes.lock().map_err(|_| "Chat routing unavailable")?.applied(id, request) {
+      return self.read(id, None).await;
     }
-    conversation_documents::fork_workspace(&self.root, id, child, request)?;
-    if self.capability_tools_enabled(id) { self.remember_capability_tools(child)?; }
-    client.request("thread/name/set", json!({"threadId":child,"name":title})).await?;
-    thread["name"] = json!(title);
-    for turn in thread["turns"].as_array_mut().unwrap() { sanitize_turn(turn); }
-    Ok(thread)
+    let intent = read_receipt(&receipt, id)?;
+    if intent.as_ref().is_some_and(|r| r["done"] == true) { return self.read(id, None).await; }
+    let source = self.owned_thread(&client, id, true).await?;
+    let turns = source["turns"].as_array().ok_or("Invalid Codex history")?;
+    let ids: Vec<_> = turns.iter().map(|t| &t["id"]).collect();
+    if intent.as_ref().is_some_and(|r| r["prefix"] == json!(ids)) {
+      // The app closed after the server reverted but before the local acknowledgement.
+      write_receipt(&receipt, &json!({"threadId":id,"done":true}))?;
+      return self.read(id, None).await;
+    }
+    let prefix = edit.prefix(turns)?;
+    if source["status"]["type"] == "active" { return Err("Wait for the current turn to finish".into()); }
+    if source["historyMode"] == "paginated" {
+      write_receipt(&receipt, &json!({"threadId":id,"prefix":ids[..prefix.len()]}))?;
+      client.request("thread/resume", json!({"threadId":id,"excludeTurns":true})).await?;
+      client.request("thread/revert", json!({"threadId":id,"beforeTurnId":edit.turn_id})).await?;
+      write_receipt(&receipt, &json!({"threadId":id,"done":true}))?;
+    } else {
+      let mut params = json!({"cwd":self.workspace(),"approvalPolicy":"never","sandbox":"read-only","developerInstructions":self.developer_instructions(id)});
+      let result = if let Some(last) = prefix.last() {
+        params["threadId"] = json!(id);
+        params["lastTurnId"] = last["id"].clone();
+        client.request("thread/fork", params).await?
+      } else {
+        if self.capability_tools_enabled(id) { params["dynamicTools"] = json!([capability_dynamic_tool(&self.root)]); }
+        client.request("thread/start", params).await?
+      };
+      let thread = &result["thread"];
+      let child = thread["id"].as_str().filter(|child| *child != id).ok_or("Missing replacement thread")?;
+      if !thread["turns"].as_array().is_some_and(|history| history.iter().map(|t| &t["id"]).eq(prefix.iter().map(|t| &t["id"]))) {
+        return Err("Codex did not retain the selected history boundary".into());
+      }
+      if let Some(title) = source["name"].as_str().filter(|s| !s.is_empty()) {
+        client.request("thread/name/set", json!({"threadId":child,"name":title})).await?;
+      }
+      client.routes.lock().map_err(|_| "Chat routing unavailable")?.replace(&self.root,id,child,&source["createdAt"],request)?;
+    }
+    if prefix.is_empty() { client.fresh.lock().map_err(|_| "Codex session state unavailable")?.insert(id.into()); }
+    self.read(id, None).await
   }
   pub async fn create_board_thread(&self, title: &str) -> Result<Value, String> {
     let title = title.trim();

@@ -95,7 +95,7 @@ pub(crate) async fn run(
     if let Some(branch) = session.branch.as_ref().filter(|branch| !session.native_started && branch.inherited_turns > 0) {
         let turns = session.turns.get(..branch.inherited_turns).ok_or("Missing branch history")?;
         let prefix: Vec<_> = turns.iter().map(|turn| &turn["items"]).collect();
-        message.push_str("\n\nEarlier turns in this branch (historical context):\n");
+        message.push_str("\n\nEarlier turns in this conversation (historical context):\n");
         message.push_str(&serde_json::to_string(&prefix).map_err(|e| e.to_string())?);
     }
     let context = TurnContext {
@@ -534,7 +534,7 @@ mod tests {
                     .into_owned(),
             ),
             native_started: false,
-            branch: None,
+            branch: None, last_edit: None, superseded_runs: Default::default(),
             preview: String::new(),
             created_at: None,
             updated_at: 0,

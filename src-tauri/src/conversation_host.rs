@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::Digest;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
@@ -46,6 +46,10 @@ pub(crate) struct NativeSession {
     pub(crate) native_started: bool,
     #[serde(default)]
     pub(crate) branch: Option<Branch>,
+    #[serde(default)]
+    pub(crate) superseded_runs: BTreeSet<String>,
+    #[serde(default)]
+    pub(crate) last_edit: Option<String>,
     pub(crate) preview: String,
     #[serde(default)]
     pub(crate) created_at: Option<u64>,
@@ -56,15 +60,27 @@ pub(crate) struct NativeSession {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Branch {
-    title: String,
+    title: Option<String>,
     pub(crate) inherited_turns: usize,
 }
 
-pub(crate) fn turns_before<'a>(turns: &'a [Value], turn_id: &str, item_id: &str) -> Result<&'a [Value], String> {
-    let index = turns.iter().position(|turn| turn["id"] == turn_id).ok_or("Message turn not found")?;
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct EditTarget {
+    pub turn_id: String,
+    pub item_id: String,
+    pub last_turn_id: String,
+}
+impl EditTarget {
+  pub(crate) fn prefix<'a>(&self, turns: &'a [Value]) -> Result<&'a [Value], String> {
+    if turns.last().is_none_or(|turn| turn["id"] != self.last_turn_id) || turns.iter().any(|turn| turn["status"] == "inProgress") {
+        return Err("会话已更新，请刷新后重新编辑 / The conversation changed. Refresh before editing.".into());
+    }
+    let index = turns.iter().position(|turn| turn["id"] == self.turn_id).ok_or("Message turn not found")?;
     let first = turns[index]["items"].as_array().and_then(|items| items.iter().find(|item| item["type"] == "userMessage"));
-    if !first.is_some_and(|item| item["id"] == item_id) { return Err("Message is not the start of this turn".into()); }
+    if !first.is_some_and(|item| item["id"] == self.item_id) { return Err("Message is not the start of this turn".into()); }
     Ok(&turns[..index])
+  }
 }
 
 impl ConversationHost {
@@ -129,7 +145,7 @@ impl ConversationHost {
         let created_at = session.created_at.unwrap_or_else(|| {
             session.id.split('-').nth(1).and_then(|value| value.parse::<u64>().ok()).unwrap_or_default()
         });
-        json!({"id": session.id, "agent": session.agent, "name":session.branch.as_ref().map(|branch| &branch.title), "preview": session.preview, "createdAt": created_at as f64 / 1000.0, "updatedAt": session.updated_at, "archived": session.archived, "status": {"type": if session.turns.iter().any(|turn| turn["status"] == "inProgress") { "active" } else { "idle" }}, "turns": session.turns})
+        json!({"id": session.id, "agent": session.agent, "name":session.branch.as_ref().and_then(|branch| branch.title.as_ref()), "preview": session.preview, "createdAt": created_at as f64 / 1000.0, "updatedAt": session.updated_at, "archived": session.archived, "status": {"type": if session.turns.iter().any(|turn| turn["status"] == "inProgress") { "active" } else { "idle" }}, "turns": session.turns})
     }
     pub fn owns(&self, id: &str) -> Result<bool, String> {
         Ok(self.load()?.sessions.contains_key(id))
@@ -188,6 +204,8 @@ impl ConversationHost {
             archived: false,
             turns: Vec::new(),
             branch: None,
+            superseded_runs: BTreeSet::new(),
+            last_edit: None,
         }
     }
     fn insert_native(&self, session: NativeSession) -> Result<Value, String> {
@@ -197,18 +215,30 @@ impl ConversationHost {
         self.save(&catalog)?;
         Ok(Self::view(&session))
     }
-    pub async fn fork_before(&self, id: &str, turn_id: &str, item_id: &str, title: &str) -> Result<Value, String> {
-        let title = title.trim();
-        if title.is_empty() || title.chars().count() > 120 { return Err("Invalid branch title".into()); }
-        if let Some(source) = self.session(id)? {
-            let turns = turns_before(&source.turns, turn_id, item_id)?;
-            let mut child = Self::new_native(&source.agent);
-            child.branch = Some(Branch { title: title.into(), inherited_turns: turns.len() });
-            child.turns = turns.to_vec();
-            crate::conversation_documents::fork_workspace(&self.root, id, &child.id, Some(turn_id))?;
-            return self.insert_native(child);
+    pub async fn edit_history(&self, id: &str, edit: &EditTarget, request: &str) -> Result<Value, String> {
+        if request.is_empty() || !request.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid edit request".into()); }
+        {
+            let _guard = self.catalog_writes.lock().map_err(|_| "Conversation catalog unavailable")?;
+            let mut catalog = self.load()?;
+            if let Some(session) = catalog.sessions.get_mut(id) {
+                crate::native_background::merge(&self.root, session)?;
+                if session.last_edit.as_deref() == Some(request) { return Ok(Self::view(session)); }
+                let keep = edit.prefix(&session.turns)?.len();
+                session.superseded_runs.extend(session.turns.iter().filter_map(|turn| turn["id"].as_str().map(str::to_owned)));
+                session.turns.truncate(keep);
+                let fresh = Self::new_native(&session.agent);
+                session.native_id = fresh.native_id;
+                session.session_file = fresh.session_file;
+                session.native_started = false;
+                session.branch = Some(Branch { title: session.branch.take().and_then(|b| b.title), inherited_turns: keep });
+                session.last_edit = Some(request.into());
+                session.preview = session.turns.first().and_then(|t| t["items"][0]["content"][0]["text"].as_str()).unwrap_or("").chars().take(120).collect();
+                let view = Self::view(session);
+                self.save(&catalog)?;
+                return Ok(view);
+            }
         }
-        self.codex.fork_before(id, turn_id, item_id, title).await
+        self.codex.edit_history(id, edit, request).await
     }
     pub async fn create_capability_thread(&self,title:&str)->Result<Value,String>{self.codex.create_named(title).await}
     pub async fn create_board_thread(&self, title: &str) -> Result<Value, String> {
@@ -236,6 +266,7 @@ impl ConversationHost {
                 (self.sink)(json!({"method":"turn/completed","params":{"threadId":thread_id,"turn":turn}}));
                 return Ok(json!({"threadId":thread_id,"turnId":turn["id"],"artifacts":turn["artifacts"]}));
             }
+            if session.superseded_runs.contains(request_id) { return Err("This turn was replaced by a message edit".into()); }
             return crate::native_background::observe(&self.root, thread_id, request_id, &self.sink, cancelled).await;
         }
         self.codex.reconnect(thread_id, request_id, cancelled).await
@@ -294,6 +325,7 @@ impl ConversationHost {
             if session.turns.iter().any(|turn| turn["items"].as_array().is_some_and(|items| items.iter().any(|item| item["clientId"] == request.request_id))) {
                 return self.reconnect(&request.thread_id, &request.request_id, cancelled).await;
             }
+            if session.superseded_runs.contains(&request.request_id) { return Err("This turn was replaced by a message edit".into()); }
             crate::native_background::start(&self.root, &session, pool.agents(), request, &skills, &self.worker_executable, self.capability_endpoint.as_ref())?;
             return crate::native_background::observe(&self.root, &request.thread_id, &request.request_id, &self.sink, cancelled).await;
         }

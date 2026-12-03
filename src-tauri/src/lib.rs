@@ -9,6 +9,7 @@ mod app_update;
 mod desktop_pet;
 pub mod task_worker;
 pub mod codex_conversations;
+mod codex_edits;
 mod codex_background;
 pub mod conversation_documents;
 pub mod conversation_host;
@@ -291,9 +292,9 @@ async fn conversation_create(agent: Option<String>, state: tauri::State<'_, Plat
   bridge.create(&selected).await
 }
 #[tauri::command]
-async fn conversation_fork(thread_id: String, turn_id: String, item_id: String, title: String, state: tauri::State<'_, PlatformState>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
+async fn conversation_edit_history(thread_id: String, edit: conversation_host::EditTarget, request_id: String, state: tauri::State<'_, PlatformState>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
   if task_goals::conversation_card(state.data_dir(), &thread_id)?.is_some() { return Err("Task conversations are controlled by their Goal worker".into()); }
-  bridge.fork_before(&thread_id, &turn_id, &item_id, &title).await
+  bridge.edit_history(&thread_id, &edit, &request_id).await
 }
 #[tauri::command]
 async fn conversation_create_board_thread(title: String, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
@@ -847,7 +848,7 @@ pub fn run() {
       conversation_handoff_host::conversation_handoff_sources,
       capability_schedules::capability_schedule_pending, capability_schedules::capability_schedule_list, capability_schedules::capability_schedule_control, capability_schedules::capability_schedule_failed,
       capability_conversations::capability_conversation_pending, capability_conversations::capability_conversation_dispatch_failed, capability_conversations::capability_conversation_sources, capability_conversations::capability_conversation_result,
-      conversation_models, conversation_list, conversation_change, conversation_create, conversation_fork, conversation_create_board_thread, conversation_read, conversation_answer_approval, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
+      conversation_models, conversation_list, conversation_change, conversation_create, conversation_edit_history, conversation_create_board_thread, conversation_read, conversation_answer_approval, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
       library_capture_sources, library_read_snapshot,
       library_management::library_organization, library_management::library_change,
       library_management::library_history,

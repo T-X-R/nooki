@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Write, path::{Component, Path}};
 use tauri::Manager;
 
-const ROOTS: &[&str] = &["activity-events.json", "artifact-library", "capability-private", "document-library", "document-history", "library-organization.json", "source-snapshots", "document-grants", "codex-turn-receipts", "conversation-document-state", "conversation-workspaces", "conversation-agents.json", "conversation-handoffs.json", "capability-conversations.json", "capability-schedules.json", "capability-agent-runs.json", "capability-tool-threads.json", "agent-sessions", "tasks.json", "task-board.json", "task-inputs", "task-outputs"];
+const ROOTS: &[&str] = &["activity-events.json", "artifact-library", "capability-private", "document-library", "document-history", "library-organization.json", "source-snapshots", "document-grants", "codex-turn-receipts", "codex-edit-receipts", "codex-edited-chats.json", "conversation-document-state", "conversation-workspaces", "conversation-agents.json", "conversation-handoffs.json", "capability-conversations.json", "capability-schedules.json", "capability-agent-runs.json", "capability-tool-threads.json", "agent-sessions", "tasks.json", "task-board.json", "task-inputs", "task-outputs"];
 const LIMIT: usize = 128_000_000;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +70,11 @@ pub fn validate(backup: &Backup) -> Result<(), String> {
       for doc in docs { document_library::validate_id(doc.reference["documentId"].as_str().ok_or("Invalid snapshot reference")?)?; }
     }
     if name.starts_with("document-grants/") { serde_json::from_str::<crate::document_grants::DocumentGrant>(content).map_err(|_| "Invalid document grant")?; }
+    if name == "codex-edited-chats.json" { crate::codex_edits::Routes::parse(content.as_bytes())?; }
+    if name.starts_with("codex-edit-receipts/") {
+      let receipt: serde_json::Value = serde_json::from_str(content).map_err(|_| "Invalid edit receipt")?;
+      if !receipt["threadId"].is_string() || !(receipt["done"] == true || receipt["prefix"].as_array().is_some_and(|ids| ids.iter().all(|id| id.is_string()))) { return Err("Invalid edit receipt".into()); }
+    }
     if name.starts_with("codex-turn-receipts/") {
       let receipt: serde_json::Value = serde_json::from_str(content).map_err(|_| "Invalid turn receipt")?;
       if !receipt["threadId"].is_string() || !receipt["turnId"].is_string() { return Err("Invalid turn receipt".into()); }
