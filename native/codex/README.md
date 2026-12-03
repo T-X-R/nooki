@@ -67,18 +67,22 @@ A distribution build must pin its own actual binary digest; rebuilding is not as
 After building the pinned source, stage the component before `npm run desktop:build`:
 
 ```sh
-npm run capability:codex:prepare -- /absolute/path/to/codex-app-server /absolute/path/to/patched-codex
+npm run capability:codex:prepare -- /absolute/path/to/codex-app-server /absolute/path/to/patched-codex /absolute/path/to/official/codex-code-mode-host
 npm run desktop:build
 npm run desktop:install
 ```
 
-The preparation command checks the patched source hashes, strips/signs a copy, and records its actual
-binary digest and pinned catalog default. The binary, license copy and generated manifest are ignored
+The code-mode host comes from the same-version official npm distribution pinned in `source.json`.
+Verify its package integrity and extract `vendor/aarch64-apple-darwin/bin/codex-code-mode-host`.
+The preparation command checks the patched source hashes and the official helper digest, signs both
+executables, and records their actual
+binary digests and pinned catalog default. The binary, license copy and generated manifest are ignored
 build artifacts. `build.rs` embeds that manifest in Nooki; runtime loading checks its source pin and
-the actual bundled binary. Missing staging leaves the service unavailable, rather than selecting an
+both actual bundled executables before approval and native launch. The helper digest is included in
+the approved policy. Missing or modified helpers fail before a model request. Missing staging leaves the service unavailable, rather than selecting an
 arbitrary executable. This is a local development distribution; optimized release builds, upstream
 source/dependency release audits, update/rollback and broader platform acceptance remain pending.
-The current development component is large (about 695 MB before app packaging).
+The current development component and tool host total about 766 MB before app packaging.
 
 The Host reads only Codex configuration for model/profile/provider selection; it does not read or
 copy credential contents. New approvals require the native file login to exist. The component owns

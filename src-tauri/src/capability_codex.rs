@@ -11,6 +11,7 @@ use std::{fs::{self,File,OpenOptions},io::{Read,Write},path::{Path,PathBuf},sync
 pub(crate) struct Settings {
     pub binary:PathBuf,
     pub component:ComponentIdentity,
+    pub code_mode_host_sha256:Option<String>,
     pub model:String,
     pub questions:bool,
     pub authentication:Authentication,
@@ -34,6 +35,11 @@ impl Settings {
         if format!("{:x}",hash.finalize())!=self.component.sha256 || self.component.protocol_revision!=2 {
             return Err("UNSUPPORTED_SERVICE: capability Codex component differs from its pinned identity".into());
         }
+        if let Some(expected)=&self.code_mode_host_sha256 {
+            let path=self.binary.with_file_name("codex-code-mode-host");
+            let bytes=fs::read(path).map_err(|_|"UNSUPPORTED_SERVICE: capability Codex tool host is missing")?;
+            if digest(&bytes)!=*expected {return Err("UNSUPPORTED_SERVICE: capability Codex tool host differs from its pinned identity".into());}
+        }
         Ok(ResolvedPolicy{digest:digest(self.policy_json().as_bytes()),component:self.component.clone()})
     }
     /// Recover the approved model from retained configuration, then verify the complete original
@@ -54,8 +60,10 @@ impl Settings {
         } Ok(settings)
     }
     fn policy_json(&self)->String {
-        json!({"policy":"nooki-codex-local-v2","configuration":self.config_template(),
-            "authentication":self.authentication,"component":self.component}).to_string()
+        let mut policy=json!({"policy":"nooki-codex-local-v2","configuration":self.config_template(),
+            "authentication":self.authentication,"component":self.component});
+        if let Some(digest)=&self.code_mode_host_sha256 {policy["codeModeHostSha256"]=json!(digest);}
+        policy.to_string()
     }
     fn config_template(&self)->Value {
         let mut filesystem=serde_json::Map::new();
@@ -74,6 +82,7 @@ impl Settings {
         if self.questions {config["features"]["default_mode_request_user_input"]=json!(true);}
         #[cfg(test)]
         if let Authentication::Fixture{url}=&self.authentication {
+            if self.code_mode_host_sha256.is_some() {config["features"]["code_mode"]=json!(true);}
             config["model_provider"]=json!("nooki_fixture");
             config["model_providers"]=json!({"nooki_fixture":{"name":"Nooki synthetic local fixture","base_url":url,
                 "wire_api":"responses","requires_openai_auth":false,"supports_websockets":false,"request_max_retries":0,"stream_max_retries":0}});
@@ -329,13 +338,19 @@ pub(crate) mod tests {
             }
             let asking=request["input"].to_string().contains("ask-user-probe") && !request["input"].as_array().unwrap().iter().any(|i|i["type"]=="function_call_output");
             let structured=request["input"].to_string().contains("structured-probe");
-            let item=if structured {
+            let tool_probe=request["input"].to_string().contains("read-approved-tool-probe");
+            let tool_output=request["input"].as_array().unwrap().iter().find(|i|i["type"]=="custom_tool_call_output");
+            let item=if tool_probe && tool_output.is_none() {
+                json!({"id":"tool-read","type":"custom_tool_call","call_id":"read-approved","name":"exec",
+                    "input":"text(await tools.exec_command({cmd: 'cat ../codex/nooki-approved-input/approved.json', shell: '/bin/sh', login: false}))"})
+            } else if structured {
                 assert_eq!(request["text"]["format"]["schema"]["properties"]["summary"]["type"],"string");
                 let text=if request["input"].to_string().contains("invalid-structured-probe"){r#"{"summary":17}"#}else{r#"{"summary":"Ready"}"#};
                 json!({"id":"structured-final","type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":text}]})
             } else if asking {
                 json!({"id":"question-call","type":"function_call","call_id":"question-one","name":"request_user_input","arguments":json!({"questions":[{"id":"title","header":"Title","question":"Choose the meeting title","options":[{"label":"Release notes","description":"Use the release title"},{"label":"Team notes","description":"Use the team title"}]}]}).to_string()})
             } else {
+                if tool_probe {assert!(tool_output.unwrap()["output"].to_string().contains("read-approved-tool-probe"),"the native tool must actually read approved input: {tool_output:?}");}
                 if request["input"].to_string().contains("ask-user-probe"){assert!(request["input"].to_string().contains("Release notes"));}
                 json!({"id":"message-1","type":"message","role":"assistant","content":[{"type":"output_text","text":"Meeting notes ready"}]})
             };
@@ -352,7 +367,7 @@ pub(crate) mod tests {
     fn retained_configuration_preserves_the_original_question_policy() {
         let root=std::env::temp_dir().join(format!("nooki-retained-policy-{}",crate::capability_authority::nonce().unwrap()));fs::create_dir(&root).unwrap();
         let binary=root.join("component");fs::write(&binary,b"synthetic").unwrap();
-        let mut settings=Settings{binary,component:ComponentIdentity{protocol_revision:2,sha256:digest(b"synthetic")},questions:false,model:"old-model".into(),authentication:Authentication::Fixture{url:"http://127.0.0.1:1".into()}};
+        let mut settings=Settings{binary,code_mode_host_sha256:None,component:ComponentIdentity{protocol_revision:2,sha256:digest(b"synthetic")},questions:false,model:"old-model".into(),authentication:Authentication::Fixture{url:"http://127.0.0.1:1".into()}};
         let policy=settings.policy().unwrap();
         let scope=runs::Scope{installation:InvocationContext{capability_id:"example.meeting".into(),capability_version:"1.0.0".into(),generation:"a".repeat(64)},restore_id:None};
         let intent=runs::Intent{instructions:"Retain policy".into(),sources:vec![],agent_id:"codex".into(),policy_digest:policy.digest,component:Some(policy.component),output_schema:None};
@@ -370,10 +385,11 @@ pub(crate) mod tests {
         let component=ComponentIdentity{protocol_revision:2,sha256:digest(&fs::read(&binary).unwrap())};
         let root=std::env::temp_dir().join(format!("nooki-host-execution-{}",crate::capability_authority::nonce().unwrap()));fs::create_dir(&root).unwrap();
         let (url,count,server)=responses().await;
-        let settings=Settings{binary,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}};
+        let host_digest=digest(&fs::read(binary.with_file_name("codex-code-mode-host")).expect("bundled tool host required"));
+        let settings=Settings{binary,code_mode_host_sha256:Some(host_digest),component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}};
         let policy=settings.policy().unwrap();
         let scope=runs::Scope{installation:InvocationContext{capability_id:"example.meeting".into(),capability_version:"1.0.0".into(),generation:"a".repeat(64)},restore_id:None};
-        let intent=runs::Intent{instructions:"nooki-native-model-probe: summarize synthetic meeting notes".into(),sources:vec![],agent_id:"codex".into(),
+        let intent=runs::Intent{instructions:"nooki-native-model-probe: read-approved-tool-probe".into(),sources:vec![],agent_id:"codex".into(),
             policy_digest:policy.digest,component:Some(policy.component),output_schema:None};
         let run=runs::approve(&root,&scope,"meeting",&intent,||Ok(()),||Ok(vec![])).unwrap();
         runs::claim_submission(&root,&scope,&run.id,|_|Ok(())).unwrap();
@@ -400,7 +416,7 @@ pub(crate) mod tests {
         let reopened=Session::open(&root,launch.clone(),&settings,Arc::new(|_|{})).await.unwrap();
         assert_eq!(reopened.thread().await.unwrap().thread_id,turn.thread_id);
         assert_eq!(reopened.observe().await.unwrap(),Some((turn.clone(),Some(outcome.clone()))));
-        assert!(reopened.submit().await.is_err());assert_eq!(count.load(Ordering::SeqCst),1);
+        assert!(reopened.submit().await.is_err());assert_eq!(count.load(Ordering::SeqCst),2);
         assert_eq!(runs::get(&root,&scope,&run.id,||Ok(())).unwrap().outcome,Some(outcome));
         let mut process=reopened.process.lock().await.take().unwrap();process.kill().await.unwrap();process.wait().await.unwrap();drop(reopened);
         server.abort();let _=server.await;fs::remove_dir_all(root).unwrap();

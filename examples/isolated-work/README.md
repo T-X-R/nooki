@@ -6,13 +6,16 @@ save → publish/open in the Library → create a sourced todo → attach retain
 → explicitly delegate independent work or hand a draft to chat. Task creation/attachment does not
 start execution; chat handoff does not send. Host questions and all approvals stay outside the package.
 
-It requires Nooki 0.22.0 on the qualified native runtime, with a configured dedicated Codex component
+It requires Nooki 0.44.2 on the qualified native runtime, with a configured dedicated Codex component
 for generation. An unavailable component/login is shown explicitly. There is no alternate Agent,
 ordinary chat or model-client fallback. Declared permissions must be approved during installation.
 
 The package retains one workflow in private storage. Exact requests and keys are saved before effects;
 reopening observes the same run, and uncertain replies reuse the same intent. Cancellation reports the
 native observed state. Selected inputs and the Agent request remain fixed after preparing generation.
+After a terminal result, **Prepare another request** unlocks the inputs and uses a fresh request key.
+Current notes remain available until the new result arrives; published notes, tasks and original run
+records remain retained. An uncertain or running request must be reconciled before starting another.
 Save editor changes before leaving. Publishing again updates the same Library note. Follow-up actions
 retain their original submitted text even if the editor later changes. Independent delegated tasks
 survive package removal; use the task board to answer questions, observe or stop them.

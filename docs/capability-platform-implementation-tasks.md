@@ -34,6 +34,27 @@ meeting, retained-result and independent-delegation paths have development/core 
 their installed/authenticated acceptance remains in the consolidated final pass. Preserve all
 remaining C07–C09, R01–R15 and T01–T08 scope; the change moves broad tests, not features.
 
+**Authenticated tool startup correction — 0.44.2 (C06e/T08):**
+The owner asked the assistant to operate the official login flow. The independent workspace now
+reports ChatGPT login. Its first actual model response exposed a packaging defect: the native server
+was present but `codex-code-mode-host` was missing, so the model could not read approved inputs.
+The official same-version helper is now integrity-pinned, bundled and checked before approval and
+launch; its digest is part of the approved policy. A missing/changed-helper regression failed before
+the fix and passes afterward. The native fixture now executes the actual tool against approved input
+and verifies recovery without resubmitting the turn. Core checks passed (38; five opt-in tests remain
+separate), and the focused native tool/reconnect test passed. Logs: `/tmp/nooki-tool-host-{red,green,core,native}.log`.
+The notes example 1.0.2 can prepare a new request after a terminal outcome while retaining current
+notes, published outputs and tasks. Revoked old-installation requests unlock a new request and require
+fresh document selection. Its focused UI regression passed. Installed authenticated
+generation completed with a valid synthetic summary, Library publication, non-running todo, attached delivery,
+saved chat draft and explicitly delegated independent task. That task reached review with a Markdown
+draft after the package page was stopped. Its delivery and retained attachment were inspected in the UI; the saved chat draft was sent with
+synthetic sources and received three review suggestions. After package removal, Library notes and the
+independent task remained available. Remaining M1–M8 gates are still in progress; the earlier unusable response is not counted as a successful summary.
+The same installed pass found page replacement waiting on exit animation frames. The shell now
+replaces pages immediately; the suspended-frame navigation regression failed before and passed after
+the fix (`/tmp/nooki-navigation-{red,green}.log`).
+
 **Fresh-workspace login correction — 0.44.1 (T02/T08):**
 Installed acceptance found that Codex 0.170.0 rejects a nonexistent `CODEX_HOME` before login.
 The copied command now creates only the empty independent directory before invoking Codex; opt-in
@@ -41,8 +62,8 @@ and merely viewing status still create no account files. A subprocess regression
 shell-quoted command against a stub CLI with an apostrophe in the profile path, verifies the separate
 HOME/CODEX_HOME and login arguments, and leaves the new directory empty. It failed before the fix;
 all four native profile tests pass afterward (`/tmp/nooki-login-directory-{red,green}.log`).
-No authenticated call is inferred: ordinary Codex reports ChatGPT login, whereas the independent
-acceptance directory reports `Not logged in`. The owner must authenticate that separate workspace.
+At this earlier checkpoint the independent directory was not logged in. The later official login
+and tool-startup correction are recorded above.
 
 The installed 0.44.0 window is responding again. Its checkpoint 2.0 page created a new Job, displayed
 the deliberate first failure, and completed explicit retry on attempt 2 with both checkpoints retained.

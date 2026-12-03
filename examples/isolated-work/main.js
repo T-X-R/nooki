@@ -3,10 +3,11 @@ export async function mount({ root, host }) {
   const text = (zh, en) => host.environment.getSnapshot().language === 'zh' ? zh : en
   root.innerHTML = '<main><h1></h1><p class="intro"></p><section><button data-action="select"></button><p data-source></p><label><span data-label="instructions"></span><textarea data-instructions rows="3" maxlength="10000"></textarea></label><button data-action="generate"></button><button data-action="cancel"></button><p data-progress role="status"></p></section><section><label><span data-label="notes"></span><textarea data-notes rows="12" maxlength="5000"></textarea></label><div class="actions"><button data-action="save"></button><button data-action="publish"></button><button data-action="open"></button></div></section><section class="actions"><button data-action="task"></button><button data-action="attach"></button><button data-action="delegate"></button><button data-action="chat"></button></section><p data-status role="status"></p><p role="alert"></p></main>'
   const query = selector => root.querySelector(selector), button = name => query(`[data-action=${name}]`)
+  const restart = document.createElement('button'); restart.dataset.action = 'restart'; button('cancel').after(restart)
   const instructions = query('[data-instructions]'), notes = query('[data-notes]'), status = query('[data-status]'), error = query('[role=alert]')
   instructions.value = state.agent?.input.instructions ?? text('请整理所选资料的摘要、决定和后续行动。', 'Summarize the selected documents, decisions and next actions.')
   notes.value = state.body ?? ''
-  let busy = false, run = null, unsubscribe, available = false
+  let busy = false, run = null, unsubscribe, available = false, revoked = false
   const save = () => host.storage.set('workflow', state)
   const newKey = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join('')
   const render = () => {
@@ -17,6 +18,8 @@ export async function mount({ root, host }) {
     query('[data-label=notes]').textContent = text('笔记（最多 5000 字符，编辑后请保存）', 'Notes (up to 5,000 characters; save your edits)')
     const labels = { select: ['选择资料', 'Choose documents'], generate: [state.agent ? '继续同一次请求' : '请 Codex 整理', state.agent ? 'Continue same request' : 'Ask Codex'], cancel: ['停止 Codex', 'Stop Codex'], save: ['保存编辑', 'Save edits'], publish: ['发布到资料库', 'Publish to Library'], open: ['打开已发布笔记', 'Open published note'], task: ['创建后续待办', 'Create follow-up todo'], attach: ['将笔记附加到任务', 'Attach notes to a task'], delegate: ['交给 Codex 独立执行', 'Delegate to Codex'], chat: ['交给聊天继续讨论', 'Hand draft to chat'] }
     for (const [name, label] of Object.entries(labels)) { button(name).textContent = text(...label); button(name).disabled = busy }
+    restart.textContent = text('重新整理', 'Prepare another request')
+    restart.disabled = busy || (!revoked && (!run || !['completed', 'failed', 'cancelled'].includes(run.status)))
     button('select').disabled = busy || Boolean(state.agent)
     instructions.disabled = busy || Boolean(state.agent); notes.disabled = busy
     button('generate').disabled = busy || !available || !state.sources.length
@@ -47,13 +50,18 @@ export async function mount({ root, host }) {
     unsubscribe?.()
     unsubscribe = host.agents.subscribe(id, snapshot => {
       run = snapshot
-      if (snapshot.status === 'completed' && !state.body) {
+      if (snapshot.status === 'completed' && (!state.body || state.replaceNotes)) {
+        state.replaceNotes = false
         state.body = snapshot.result.data.notes; notes.value = state.body
         void save().catch(failure => { error.textContent = failure.message })
       }
       if (snapshot.error) error.textContent = snapshot.error.message
       render()
-    }, failure => { error.textContent = failure.message })
+    }, failure => {
+      revoked = failure.code === 'PERMISSION_DENIED'
+      error.textContent = revoked ? text('旧请求的访问权已撤销。可重新整理并选择资料。', 'Access to the previous request was revoked. Prepare another request and choose documents again.') : failure.message
+      render()
+    })
   }
   button('select').onclick = () => act(async () => {
     const selected = await host.library.requestSelection({ kinds: ['document'], purpose: text('让 Codex 整理笔记，并用于后续待办和聊天。', 'Prepare notes with Codex and retain inputs for follow-up tasks and chat.'), limit: 3 })
@@ -65,6 +73,12 @@ export async function mount({ root, host }) {
     if (result.status === 'started') { run = result.run; observe(run.id) }
   })
   button('cancel').onclick = () => act(async () => { run = await host.agents.cancel(run.id) })
+  restart.onclick = () => act(async () => {
+    // Retain the current notes and all published/handed-off work while preparing a new request.
+    delete state.agent; state.replaceNotes = true
+    if (revoked) state.sources = []
+    await save(); unsubscribe?.(); run = null; revoked = false
+  })
   button('save').onclick = () => act(async () => { state.body = notes.value; await save(); status.textContent = text('编辑已保存。', 'Edits saved.') })
   button('publish').onclick = () => act(async () => {
     state.body = notes.value; state.documentKey ??= newKey(); await save()

@@ -3,6 +3,12 @@
   "revision": "29eb79e9866b3262a777fdf8195c1b9e63684c91",
   "version": "0.170.0",
   "protocolRevision": 2,
+  "codeModeHost": {
+    "package": "@openai/codex@0.170.0-darwin-arm64",
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.170.0-darwin-arm64.tgz",
+    "integrity": "sha512-sQyOGJabAUTEWCKe1O6GNsE7NKnHCHSjzLrazfYUgw8OFsFDeAQGVEwzvpXTK1yW1hJiLLAMRzC/W2Vu7m9DwQ==",
+    "sha256": "7007fd77fcc428d80542dc272013a187691f5aab3014b0c7a4f11fad3b47c40e"
+  },
   "sourceArchiveSha256": "af62862cf5eb25b0ef0c45d2a964b1337a31b502c0627257d8339f582d431c60",
   "patchSha256": "2127461c8b75f75d61c3dac9e72bbc10341e70de013bbd864cc18e321b19da0b",
   "files": {

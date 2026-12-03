@@ -6,7 +6,7 @@ use std::{fs,path::Path};
 
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Distribution {protocol_revision:u32,sha256:String,patch_sha256:String,revision:String,default_model:String,target:String}
+struct Distribution {protocol_revision:u32,sha256:String,code_mode_host_sha256:String,patch_sha256:String,revision:String,default_model:String,target:String}
 
 pub(crate) fn settings(resources:&Path,codex_home:&Path)->Result<Settings,String> {
     if !cfg!(all(target_os="macos",target_arch="aarch64")) {return Err("UNSUPPORTED_SERVICE: capability Codex distribution is unavailable for this platform".into());}
@@ -37,6 +37,7 @@ fn resolve(resources:&Path,codex_home:&Path,manifest:&str)->Result<Settings,Stri
     }
     let model=match selected("model") {Some(v)=>v.as_str().ok_or("UNSUPPORTED_SERVICE: invalid Codex model")?.to_string(),None=>distribution.default_model};
     let settings=Settings {questions:true,binary:resources.join("capability-codex/codex-app-server"),model,
+        code_mode_host_sha256:Some(distribution.code_mode_host_sha256),
         component:ComponentIdentity{protocol_revision:distribution.protocol_revision,sha256:distribution.sha256},
         authentication:Authentication::CodexFile{path:codex_home.join("auth.json")}};
     settings.policy()?;Ok(settings)
@@ -53,7 +54,17 @@ mod tests {
         let source:serde_json::Value=serde_json::from_str(include_str!("../../native/codex/source.json")).unwrap();
         let mut manifest=serde_json::json!({"protocolRevision":2,"sha256":format!("{:x}",Sha256::digest(b"synthetic binary identity")),
             "patchSha256":source["patchSha256"],"revision":source["revision"],"defaultModel":"pinned-default","target":"aarch64-apple-darwin"});
-        let home=root.join("home");assert_eq!(resolve(&root,&home,&manifest.to_string()).unwrap().model,"pinned-default");
+        let home=root.join("home");
+        assert!(resolve(&root,&home,&manifest.to_string()).is_err(),"a component without its tool host must be unavailable");
+        let host=root.join("capability-codex/codex-code-mode-host");
+        fs::write(&host,b"synthetic tool host").unwrap();
+        manifest["codeModeHostSha256"]=serde_json::json!(format!("{:x}",Sha256::digest(b"synthetic tool host")));
+        let settings=resolve(&root,&home,&manifest.to_string()).unwrap();
+        assert_eq!(settings.model,"pinned-default");
+        fs::write(&host,b"changed tool host").unwrap();
+        assert!(settings.policy().is_err(),"a changed tool host must fail before launch");
+        fs::remove_file(&host).unwrap();assert!(settings.policy().is_err());
+        fs::write(&host,b"synthetic tool host").unwrap();
         fs::write(home.join("config.toml"),"model='base'\nprofile='work'\n[profiles.work]\nmodel='selected'\n").unwrap();
         assert_eq!(resolve(&root,&home,&manifest.to_string()).unwrap().model,"selected");
         assert!(!home.join("auth.json").exists());

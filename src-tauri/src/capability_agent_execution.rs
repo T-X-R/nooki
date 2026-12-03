@@ -223,7 +223,7 @@ mod tests {
             "entrypoints":["page"],"permissions":["agents.run"],"minPlatformVersion":"0.12.0"})).unwrap();
         state.install_capability(manifest).unwrap();
         let (url,count,server)=crate::capability_codex::tests::responses().await;
-        let executor=Executor::new(Settings{binary,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}},Arc::new(|_,_|{}));
+        let executor=Executor::new(Settings{binary,code_mode_host_sha256:None,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}},Arc::new(|_,_|{}));
         let host=crate::capability_agent_host::AgentHost{executor:Some(executor)};
         for (index,(key,mode)) in [("normal","normal"),("hold-for-cancellation","direct"),("hold-for-cancellation-parent","parent"),("hold-for-cancellation-revoke","revoke")].into_iter().enumerate() {
             let cancel=mode!="normal";
@@ -273,7 +273,7 @@ mod tests {
         state.install_capability(serde_json::from_value(json!({"id":"example.meeting","name":"Meeting","version":"1.0.0",
             "entrypoints":["page","job"],"permissions":["agents.run"],"minPlatformVersion":"0.14.0"})).unwrap()).unwrap();
         let (url,count,server)=crate::capability_codex::tests::responses().await;
-        let settings=Settings{binary,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}};
+        let settings=Settings{binary,code_mode_host_sha256:None,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}};
         let host=crate::capability_agent_host::AgentHost{executor:Some(Executor::new(settings.clone(),Arc::new(|_,_|{})))};
         for (key,orphan) in [("cold-completed",false),("hold-for-cancellation-orphan",true)] {
             if orphan {state.write_tasks(&[json!({"id":"prior-job","attempt":1,"status":"running","capabilityId":"example.meeting","capabilityVersion":"1.0.0"})]).unwrap();}
@@ -323,7 +323,7 @@ mod tests {
         let state=PlatformState::load(root.clone()).unwrap();
         let manifest:CapabilityManifest=serde_json::from_value(json!({"id":"example.meeting","name":"Meeting notes","version":"1.0.0","entrypoints":["page"],"permissions":["agents.run"],"minPlatformVersion":"0.12.0"})).unwrap();
         state.install_capability(manifest).unwrap();let (url,count,server)=crate::capability_codex::tests::responses().await;
-        let executor=Executor::new(Settings{binary,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}},Arc::new(|_,_|{}));
+        let executor=Executor::new(Settings{binary,code_mode_host_sha256:None,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}},Arc::new(|_,_|{}));
         let ticket=review::begin(&state,"main",json!({"requestId":"question","capabilityId":"example.meeting","version":"1.0.0","key":"question","proposal":{"instructions":"nooki-native-model-probe: ask-user-probe","sources":[],"agentId":"codex","outputSchema":null}}),|agent|executor.policy(agent)).unwrap();
         let approved=review::approve(&state,"main",json!({"handle":ticket["handle"]}),|agent|executor.policy(agent)).unwrap();
         let id=approved["runId"].as_str().unwrap();executor.start(&state,"main","example.meeting","1.0.0",id).await.unwrap();
@@ -357,7 +357,7 @@ mod tests {
         let state=PlatformState::load(root.clone()).unwrap();
         let manifest:CapabilityManifest=serde_json::from_value(json!({"id":"example.meeting","name":"Meeting notes","version":"1.0.0","entrypoints":["page"],"permissions":["agents.run"],"minPlatformVersion":"0.12.0"})).unwrap();
         state.install_capability(manifest).unwrap();let (url,count,server)=crate::capability_codex::tests::responses().await;
-        let executor=Executor::new(Settings{binary,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}},Arc::new(|_,_|{}));
+        let executor=Executor::new(Settings{binary,code_mode_host_sha256:None,component,questions:true,model:"mock-model".into(),authentication:Authentication::Fixture{url}},Arc::new(|_,_|{}));
         for invalid in [false,true] {
             let key=if invalid{"invalid-structured-probe"}else{"structured-probe"};
             let ticket=review::begin(&state,"main",json!({"requestId":key,"capabilityId":"example.meeting","version":"1.0.0","key":key,"proposal":{"instructions":format!("nooki-native-model-probe: {key}"),"sources":[],"agentId":"codex","outputSchema":{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}}}),|agent|executor.policy(agent)).unwrap();

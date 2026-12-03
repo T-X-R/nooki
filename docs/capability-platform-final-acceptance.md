@@ -6,30 +6,41 @@ Development/core delivery is separate from installed and authenticated acceptanc
 
 ## Current assembled baseline
 
-- Application: Nooki 0.44.1; implementation commit `5bf17cd840543bc90773e15225b24958a8c21d75`.
-- Contract: 0.38.0; exported development kit: 0.42.1.
+- Application: Nooki 0.44.2, including the native tool-host and notes-recovery correction.
+- Contract: 0.38.0; exported development kit: 0.42.2.
 - Qualified runtime: macOS 15.6.1 (24G90), arm64, WebKit 20621.3.11.11.3.
 - Primary independent workspace: `/private/tmp/nooki-profile-dTd99F`.
 - Second empty workspace: `/private/tmp/nooki-profile-rNdd4K`.
 - Local inventory, owner authorization and receipts: `/tmp/nooki-final-acceptance-17__b279/`.
 
-The documentation delivery rebuilt and reinstalled 0.44.1 as required by the repository workflow.
+The preceding documentation delivery rebuilt and reinstalled 0.44.1 as required by the repository workflow.
 Strict deep signing verification and built/installed normalized identity passed; the installed binary
 is unchanged from `5bf17cd` (`33f9adb87b9d6ae9ce72f1834d16030b274aa98172c7a6bf798d9d6e2a2a2c47`).
 Logs: `/tmp/nooki-final-receipt-desktop-{build,install}.log` and
 `/tmp/nooki-final-receipt-installed-identity.log`. The kit was re-exported after the build.
 
+The 0.44.2 correction was rebuilt and reinstalled (768.29 MiB). Strict deep signing and
+built/installed normalized identity passed. The installed raw application SHA-256 is
+`d722a50becaf074c4d51fb6e34010c6ae502b1c312fd0c55d3c65c2faf655c9a`; normalized identity is
+`0b296728f51b33c7c27cd5eb1f72eba04c2787010367f919b6851945987e80ea`. Both native executable
+digests match the embedded distribution. Logs: `/tmp/nooki-tool-host-desktop-{build,install}.log`
+and `/tmp/nooki-tool-host-installed-identity.log`. Exported kit 0.42.2 contains notes example 1.0.2.
+
 The owner approved twelve self-built archives and their declared synthetic-data test scope, including
 reviewed Codex, chat, delegation and scheduled drafts. Checkpoint rollback received separate approval
-before discarding its three synthetic private-data differences. No credentials were copied or exposed.
-Ordinary Codex reports ChatGPT login; the primary independent directory reports `Not logged in`.
-The second workspace remains Agent-disabled. No real model result is claimed.
+before discarding its three synthetic private-data differences. Credentials were not manually copied.
+At the owner's request, the assistant operated the official Codex sign-in flow; the primary independent
+directory now reports ChatGPT login. The first authenticated response could not read its source because
+the code-mode tool host was absent from the app bundle. It is not counted as a successful summary.
+The 0.44.2 correction bundles the pinned official helper and checks its identity before execution.
+Its actual native tool/read/reconnect regression and 38 related core checks pass. The installed 0.44.2
+component returned a valid structured summary of the synthetic meeting. The second workspace remains Agent-disabled.
 
 ## Observed installed flows
 
 | Scenario | Evidence established | Remaining scope |
 | --- | --- | --- |
-| M1: meeting work | Work package installed through source/permission review; synthetic document selected through the Host picker. | Authenticated generation and the complete publish/task/attachment/chat/delegation/cancellation flow. |
+| M1: meeting work | Native work package 1.0.2 selected the synthetic meeting, completed an authenticated Codex summary, published notes, created a non-running todo and attached a retained note copy. Host-reviewed handoff saved a chat draft without sending. Explicit delegation started an independent Codex task; after stopping the capability page, the task produced a Markdown draft and entered review. Its delivery preview and retained attachment were read in the UI. The saved chat draft was adopted and sent with synthetic sources; Codex returned three relevant review suggestions. After uninstall, the published note remained readable and the independent task remained in review. | Reconcile focused parent/child cancellation, active delegation removal, and negative-case evidence. |
 | M2: retained presentations | Created and exported A; reopened its exact contents; cancelled navigation preserved unsaved B; save-and-leave retained B separately. Removed the producer, then selected A directly in the independent reader and displayed both slides and embedded image. Missing-editor fallback retained original export; cancelled export reported cancellation. | Reopen from an actual chat result and reconcile the remaining negative cases with supporting core/native evidence below. |
 | M3: local music | Native synthetic WAV selection and service review; playback/pause without a Job; navigation to another capability retained playback; disable stopped the service; uninstall removed the package. Restart showed no playback or file grant and required selection/review again. | The literal chat-navigation variant and final assembled evidence reconciliation. |
 | M4: game and isolation | Saved card state survived navigation and application restart. The deliberate infinite loop was stopped by the Host; the game then accepted another card click. The ordinary fixture completed checks and its red body style remained inside its page while the shell retained its appearance. | Reconcile the existing native boundary evidence; a screenshot alone does not prove every DOM/storage invariant. |
@@ -79,6 +90,18 @@ forward restored interaction without recreating the workspace. This did not esta
 `second-profile-receipt.json` records the installed Skill, one completed Job on attempt 2, another
 cancelled Job on attempt 1, and exactly one published document. Native installation, run/retry and
 cancellation were observed through the ordinary UI, then checked against its stored records.
+
+`authenticated-work-receipt.json` records the actual isolated Codex run, published workflow and
+independent delegated task. The task's retained result is `笔记后续工作草稿.md`, with the requested
+three-point outline and proposed validation steps. It correctly leaves actual package-removal
+validation pending rather than claiming to have performed it.
+
+Installed navigation also exposed a shell animation dependency: the sidebar accepted a route change,
+but `AnimatePresence mode="wait"` kept the old page until exit animation frames resumed. A browser
+regression suspends frames before navigation and failed on the old implementation. Page replacement
+now unmounts/mounts synchronously; that regression passes, and installed navigation between task
+board, execution chat, draft inbox and Library succeeded without waiting for exit frames. This does not claim to fix the separate
+desktop-control `noWindowsAvailable` condition.
 
 Return to the primary workspace for the remaining authenticated and headless scenarios. All original gates remain
 open unless their complete requirements have direct, appropriately scoped evidence.

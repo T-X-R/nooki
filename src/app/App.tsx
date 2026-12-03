@@ -224,14 +224,9 @@ function App() {
       <div className="app-workspace" inert={updates.installing}>
         <Sidebar activeConversationId={activeConversationId} onOpenConversation={(id) => { setConversationTarget(id ?? 'new'); navigate('conversations') }} activeView={view} activeCapabilityId={activeCapabilityId} installed={installedCapabilities.filter((cap) => cap.manifest.id !== LEGACY_REVIEW)} onNavigate={navigate} onOpenCapability={openCapability} />
         <main className="app-main">
-          <AnimatePresence mode="wait">
-            <motion.div
+            <div
               key={view}
               className="page-frame"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
             >
               {view !== 'library' && view !== 'today' && <Topbar onOpenCommand={() => setCommandOpen(true)} />}
               <div className={view === 'today' ? 'page-wrap task-board-wrap' : 'page-wrap'}>
@@ -244,8 +239,7 @@ function App() {
               {view === 'capability' && activeCapabilityId && getCapabilityModule(activeCapabilityId) && <CapabilityErrorBoundary key={`${activeCapabilityId}:${getCapabilityModule(activeCapabilityId)!.manifest.version}:${pageTarget ? pageTargetKey(pageTarget) : "default"}`} onBack={() => navigate('capabilities')} language={language}><CapabilityPage module={getCapabilityModule(activeCapabilityId)!} target={pageTarget} review={pageReview} onOpened={pageOpened} onReturn={returnRoute ? returnToSource : undefined} /></CapabilityErrorBoundary>}
               {view === 'settings' && <SettingsPage onOpenConversation={(id) => { setConversationTarget(id); navigate('conversations') }} installed={installedCapabilities} onNotice={showNotice} agents={agents} capabilityAgent={capabilityAgent} onChooseAgent={chooseAgent} onRefreshAgents={refreshAgents} updates={updates} />}
               </div>
-            </motion.div>
-          </AnimatePresence>
+            </div>
         </main>
       </div>
       <AnimatePresence>

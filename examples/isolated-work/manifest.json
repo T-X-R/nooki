@@ -4,7 +4,7 @@
   "name": "Notes and follow-up",
   "description": "Turn selected documents into Codex notes, retained results and follow-up work.",
   "locales": { "zh": { "name": "笔记与后续工作" }, "en": { "name": "Notes and follow-up" } },
-  "version": "1.0.0", "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.22.0",
+  "version": "1.0.2", "hostApi": "1.0.0", "dataVersion": 1, "minPlatformVersion": "0.44.2",
   "permissions": ["storage", "documents.read-selected", "documents.publish", "agents.run", "board.create", "board.attach-delivery", "board.request-delegation", "conversations.handoff"],
   "requiredServices": ["environment", "storage", "library", "documents", "agents", "board", "conversations"],
   "optionalServices": [],

@@ -15,7 +15,7 @@ const host = {
       if (qa.failStart) { qa.failStart = false; throw Object.assign(new Error('Unknown outcome; retry the saved request'), { code: 'OUTCOME_UNKNOWN' }) }
       return { status: 'started', run: { id: 'run', agentId: 'codex', status: 'running', result: null } }
     },
-    subscribe: (id, listener) => { qa.observations.push(id); listener({ id, agentId: 'codex', status: 'completed', result: { text: '{"notes":"# Prepared notes"}', data: { notes: '# Prepared notes' } } }); return () => {} },
+    subscribe: (id, listener, failure) => { qa.observations.push(id); if (qa.revoked) { failure({ code: 'PERMISSION_DENIED', message: 'PERMISSION_DENIED' }); return () => {} } listener({ id, agentId: 'codex', status: 'completed', result: { text: '{"notes":"# Prepared notes"}', data: { notes: '# Prepared notes' } } }); return () => {} },
     cancel: async () => { throw new Error('Completed run cannot be cancelled by this fixture') },
   },
   documents: { publish: async document => { qa.publications.push(copy(document)) }, open: async reference => { qa.opened = reference } },
