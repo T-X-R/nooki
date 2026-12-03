@@ -206,7 +206,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .capability-catalog > header,.capability-catalog .capability-card header,.capability-catalog .capability-card footer { display: flex; align-items: center; gap: 10px; }
 .capability-catalog > header { justify-content: space-between; }
 .capability-catalog h2 { font-size: 17px; }.capability-catalog small { color: var(--ink-muted); font-size: 12px; font-weight: 450; }
+.capability-catalog .library-field { min-inline-size: 8rem; }
 .capability-catalog .library-field > span { position: absolute; clip-path: inset(50%); }
+.capability-catalog .conversation-destination-menu > button { padding-inline: 7px; }
 .capability-catalog .capability-cards { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; margin-top: 14px; }
 .capability-catalog .capability-card { display: flex; flex-direction: column; align-items: stretch; gap: 13px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
 .capability-catalog .capability-card header h3 { font-size: 16px; }
