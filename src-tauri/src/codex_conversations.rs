@@ -280,6 +280,31 @@ impl CodexConversations {
     let _=client.request("thread/name/set",json!({"threadId":thread["id"],"name":title})).await;
     thread["name"]=json!(title);Ok(thread)
   }
+  pub async fn fork_before(&self, id: &str, turn_id: &str, item_id: &str, title: &str) -> Result<Value, String> {
+    let client = self.connect().await?;
+    let source = self.owned_thread(&client, id, true).await?;
+    let prefix = crate::conversation_host::turns_before(source["turns"].as_array().ok_or("Invalid Codex history")?, turn_id, item_id)?;
+    let request = source["turns"][prefix.len()]["items"].as_array().and_then(|items| items.iter().find(|item| item["id"] == item_id)).and_then(|item| item["clientId"].as_str());
+    let Some(last) = prefix.last() else {
+      let child = self.create_named(title).await?;
+      conversation_documents::fork_workspace(&self.root, id, child["id"].as_str().ok_or("Missing fork id")?, request)?;
+      return Ok(child);
+    };
+    let result = client.request("thread/fork", json!({"threadId":id,"lastTurnId":last["id"],"cwd":self.workspace(),
+      "approvalPolicy":"never","sandbox":"read-only","developerInstructions":self.developer_instructions(id)})).await?;
+    let mut thread = result["thread"].clone();
+    let child = thread["id"].as_str().filter(|child| *child != id).ok_or("Codex did not create an independent branch")?;
+    let history = thread["turns"].as_array().ok_or("Could not verify fork history")?;
+    if !history.iter().map(|t| &t["id"]).eq(prefix.iter().map(|t| &t["id"])) {
+      return Err("Codex did not fork at the selected message. Update Codex and try again.".into());
+    }
+    conversation_documents::fork_workspace(&self.root, id, child, request)?;
+    if self.capability_tools_enabled(id) { self.remember_capability_tools(child)?; }
+    client.request("thread/name/set", json!({"threadId":child,"name":title})).await?;
+    thread["name"] = json!(title);
+    for turn in thread["turns"].as_array_mut().unwrap() { sanitize_turn(turn); }
+    Ok(thread)
+  }
   pub async fn create_board_thread(&self, title: &str) -> Result<Value, String> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 120 { return Err("Invalid task title".into()); }

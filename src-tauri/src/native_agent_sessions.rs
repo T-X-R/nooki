@@ -83,13 +83,21 @@ pub(crate) async fn run(
     // offer no such channel, so it has to travel inside the message -- once, not once per section.
     // Neither CLI takes a structured skill reference, so the skill command leads the message, the
     // way it would if the person had typed it into that CLI. Everything after it is its argument.
-    let message = format!(
+    let mut message = format!(
         "{}{}\n\n{UNTRUSTED_CONTEXT}\n{}\n\n{}",
         conversation_skills::command_prefix(&session.agent, skills),
         request.message,
         request.context,
         document_context
     );
+    // A fresh Claude/pi handle has no parent session. Supply the historical prefix once as
+    // quoted context, keeping the edited prompt as the only new user turn in the transcript.
+    if let Some(branch) = session.branch.as_ref().filter(|branch| !session.native_started && branch.inherited_turns > 0) {
+        let turns = session.turns.get(..branch.inherited_turns).ok_or("Missing branch history")?;
+        let prefix: Vec<_> = turns.iter().map(|turn| &turn["items"]).collect();
+        message.push_str("\n\nEarlier turns in this branch (historical context):\n");
+        message.push_str(&serde_json::to_string(&prefix).map_err(|e| e.to_string())?);
+    }
     let context = TurnContext {
         tools,
         workspace: &workspace,
@@ -526,6 +534,7 @@ mod tests {
                     .into_owned(),
             ),
             native_started: false,
+            branch: None,
             preview: String::new(),
             created_at: None,
             updated_at: 0,

@@ -11,7 +11,7 @@ import { attachmentDocumentIds, type FolderAttachment, type LibrarySelection } f
 import { FolderIcon } from '../library/LibraryDirectory.tsx'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowUpIcon, LockClosedIcon, LightningBoltIcon, Component1Icon, CheckIcon, ChevronDownIcon, Cross2Icon, FileTextIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, Share1Icon, StopIcon, UploadIcon } from '@radix-ui/react-icons'
+import { ArrowUpIcon, Pencil1Icon, LockClosedIcon, LightningBoltIcon, Component1Icon, CheckIcon, ChevronDownIcon, Cross2Icon, FileTextIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, Share1Icon, StopIcon, UploadIcon } from '@radix-ui/react-icons'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { DocumentReference, SelectedDocument, TaskRecord } from '../../../packages/capability-contract/src/index.ts'
@@ -29,7 +29,7 @@ import { ConversationArtifacts } from './ConversationArtifacts.tsx'
 import { artifactTitle, capabilityDraftArtifact, decodeAttachment, validateAttachments, type ConversationAttachment } from './conversation-documents.ts'
 import { applySkillMention, attachedSkills, matchSkills, skillMention, type SkillMention } from './conversation-skills.ts'
 import type { PoolSkill } from '../skills/skill-pool.ts'
-import { CopyableCodeBlock } from './CopyableCodeBlock.ts'
+import { CopyButton, CopyableCodeBlock } from './CopyableCodeBlock.ts'
 import { CapabilityInvocationCard } from './CapabilityInvocationCard.tsx'
 import { capabilityInvocationStore } from './capability-invocations.ts'
 
@@ -114,6 +114,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [preparing, setPreparing] = useState<{ threadId: string | null; message: string; documentIds: string[]; folders: FolderAttachment[]; uploads: ConversationAttachment[] } | null>(null)
+  const [editing, setEditing] = useState<{ itemId: string; text: string } | null>(null)
   const [saving, setSaving] = useState<SaveAnswerInput | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const deliveredTurn = useRef<HTMLDivElement>(null)
@@ -148,6 +149,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
   const loading = !!selected && !thread && !error && !historyError && !pending
   const act = async (action: () => Promise<unknown>) => { setBusy(true); setError(null); try { await action() } catch (e) { setError(String(e)) } finally { setBusy(false) } }
   const select = (id: string | null) => {
+    setEditing(null)
     drafts.set(selected ?? 'new', { text, ids, folders, uploads, handoff }); currentSession = id; setSelected(id); setMention(null)
     const draft = drafts.get(id ?? 'new'); setText(draft?.text ?? ''); setIds(draft?.ids ?? []); setFolders(draft?.folders ?? []); setUploads(draft?.uploads ?? []); setHandoff(draft?.handoff); setOffer(null); setPicker(false); setError(null); setHistoryError(null); follow.current = true
   }
@@ -324,7 +326,52 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
     const task = savedTask(artifactId ?? item.id)
     return task?.status === 'completed' ? <button className="quiet-button" onClick={() => onDocument(task.result as DocumentReference)}><CheckIcon />{zh ? '已保存 · 打开' : 'Saved · Open'}</button> : task && ['failed', 'interrupted', 'cancelled'].includes(task.status) ? <button className="quiet-button" disabled={busy} onClick={() => void act(() => taskRunner.retry(task.id))}>{zh ? '重试保存' : 'Retry save'}</button> : <button className="quiet-button" disabled={task?.status === 'running'} onClick={() => save(item.id, item.text ?? '', title, artifactId)}><FileTextIcon />{task?.status === 'running' ? (zh ? '保存中…' : 'Saving…') : (zh ? '保存到资料库' : 'Save to Library')}</button>
   }
-  const renderItem = (turn: ConversationTurn, item: ConversationItem) => item.type === 'userMessage' ? <article className="conversation-user" key={item.id}>{((tasks.find(record => record.id === item.clientId)?.input as ConversationInput | undefined)?.folders ?? []).map(folder => <span className="conversation-folder-source" key={folder.id}><FolderIcon />{folder.name}<small>{attachmentDocumentIds([folder]).length} {zh ? '篇资料' : 'documents'}</small></span>)}{!!attachments(item).length && <div className="conversation-message-sources">{attachments(item).map((doc) => <button key={doc.reference.documentId} onClick={() => onDocument(doc.reference)}><FileTextIcon />{doc.reference.title}</button>)}</div>}{!!uploadAttachments(item).length && <div className="conversation-message-sources">{uploadAttachments(item).map((file) => <span key={file.id}><FileTextIcon />{file.name}</span>)}</div>}<div className="conversation-message-body">{item.content?.filter((part) => part.type === 'text').map((part) => part.text).join('\n')}</div></article> : item.type === 'agentMessage' ? <article className={`conversation-answer ${item.phase === 'commentary' ? 'is-commentary' : ''}`} key={item.id}><div className="conversation-markdown"><ConversationMarkdown text={item.text ?? ''} onDocument={onDocument} zh={zh} /></div>{turn.status === 'completed' && isConversationAnswer(item) && item.text && <div className="conversation-answer-actions">{saveAction(item)}</div>}</article> : ['reasoning', 'plan', 'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'contextCompaction', 'collabAgentToolCall'].includes(item.type) ? <ProcessItem key={item.id} item={item} zh={zh} /> : null
+  const sendEdit = (turn: ConversationTurn, item: ConversationItem) => void act(async () => {
+    if (!selected || !editing?.text.trim() || busy || boardTask) return
+    const message = editing.text.trim()
+    const original = tasks.find(record => record.id === item.clientId)?.input as ConversationInput | undefined
+    const title = (zh ? '分支 · ' : 'Branch · ') + Array.from(message.split('\n')[0]).slice(0, 60).join('')
+    const child = await conversationClient.fork(selected, turn.id, item.id, title)
+    const documentIds = original?.documentIds ?? []
+    const folders = original?.folders ?? []
+    const uploads = original?.uploads ?? []
+    const draft = { text: message, ids: documentIds, folders, uploads }
+    drafts.set(child.id, draft)
+    if (currentSession === selected) select(child.id)
+    const { model, effort, speed } = options
+    try {
+      await taskRunner.start(CONVERSATION_OWNER, 'respond', {
+        threadId: child.id, message, documentIds, folders, uploads, skills: attachedSkills(message, skills), snapshotId: original?.snapshotId ?? crypto.randomUUID(),
+        options: codexControls ? { model, effort, speed, ...(options.readOnly ? { readOnly: true } : { approvalMode: 'ask' }) } : undefined,
+      } satisfies ConversationInput)
+      drafts.delete(child.id)
+      if (currentSession === child.id) { setText(''); setIds([]); setFolders([]); setUploads([]) }
+    } catch (error) { drafts.set(child.id, draft); throw error }
+  })
+  const renderItem = (turn: ConversationTurn, item: ConversationItem) => {
+    if (item.type === 'userMessage') {
+      const body = item.content?.filter(part => part.type === 'text').map(part => part.text).join('\n') ?? ''
+      const editLabel = zh ? '编辑消息' : 'Edit message'
+      return <div key={item.id} className="conversation-user-row"><article className="conversation-user">{((tasks.find(record => record.id === item.clientId)?.input as ConversationInput | undefined)?.folders ?? []).map(folder => <span className="conversation-folder-source" key={folder.id}><FolderIcon />{folder.name}<small>{attachmentDocumentIds([folder]).length} {zh ? '篇资料' : 'documents'}</small></span>)}{!!attachments(item).length && <div className="conversation-message-sources">{attachments(item).map((doc) => <button key={doc.reference.documentId} onClick={() => onDocument(doc.reference)}><FileTextIcon />{doc.reference.title}</button>)}</div>}{!!uploadAttachments(item).length && <div className="conversation-message-sources">{uploadAttachments(item).map((file) => <span key={file.id}><FileTextIcon />{file.name}</span>)}</div>}<div className="conversation-message-body">{body}</div></article>
+        {editing?.itemId === item.id ? <form className="conversation-edit" onSubmit={event => { event.preventDefault(); sendEdit(turn, item) }} onKeyDown={event => {
+          if (event.key === 'Escape' && !busy) setEditing(null)
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.requestSubmit() }
+        }}>
+          <textarea autoFocus aria-label={editLabel} value={editing.text} disabled={busy} onChange={event => setEditing({ itemId: item.id, text: event.target.value })} />
+          <div><button type="button" className="quiet-button" disabled={busy} onClick={() => setEditing(null)}>{zh ? '取消' : 'Cancel'}</button>
+            <button type="submit" className="primary-button" disabled={busy || !editing.text.trim()}>{zh ? '发送到新分支' : 'Send to new branch'}</button></div>
+        </form> : body && <div className="conversation-message-actions">
+          {!boardTask && turn.items.find(entry => entry.type === 'userMessage')?.id === item.id && <button type="button" className="icon-button" aria-label={editLabel} title={editLabel} disabled={busy} onClick={() => setEditing({ itemId: item.id, text: body })}><Pencil1Icon /></button>}
+          <CopyButton text={body} zh={zh} label={zh ? '复制消息' : 'Copy message'} />
+        </div>}
+      </div>
+    }
+    if (item.type === 'agentMessage') return <article className={`conversation-answer ${item.phase === 'commentary' ? 'is-commentary' : ''}`} key={item.id}>
+      <div className="conversation-markdown"><ConversationMarkdown text={item.text ?? ''} onDocument={onDocument} zh={zh} /></div>
+      {item.text && <div className="conversation-message-actions"><CopyButton text={item.text} zh={zh} label={zh ? '复制回复' : 'Copy reply'} /></div>}
+    </article>
+    return ['reasoning', 'plan', 'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'contextCompaction', 'collabAgentToolCall'].includes(item.type) ? <ProcessItem key={item.id} item={item} zh={zh} /> : null
+  }
   const isProcessMessage = (item: ConversationItem) => item.type === 'agentMessage' && item.delivery === 'async'
   const isProcessHistory = (item: ConversationItem) => isConversationProcessItem(item) || isProcessMessage(item)
   const questionReplyIds = new Set(thread?.turns.flatMap((turn) => turn.items.filter(isAsyncQuestion).map((item) => asyncQuestionReply(thread.turns, item.id)?.id)).filter(Boolean))
@@ -354,12 +401,12 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
               {turn.items.some(isProcessHistory) && <TurnProcess turn={turn} zh={zh}>{turn.items.filter(isProcessHistory).map((item) => isProcessMessage(item) ? renderQuestion(turn, item) : renderItem(turn, item))}</TurnProcess>}
               {capabilityInvocations.filter((invocation) => invocation.context?.threadId === thread.id && invocation.context.turnId === turn.id).map((invocation) => <CapabilityInvocationCard key={invocation.invocationId} invocation={invocation} zh={zh} />)}
               {turn.items.filter(isConversationAnswer).map((item) => renderItem(turn, item))}{turn.error && <p className="conversation-error" role="alert">{turn.error.message}</p>}<ConversationArtifacts files={turnArtifacts(turn.id)} zh={zh} onDocument={onDocument} onSave={(file) => save(artifactSource(turn), file.content, artifactTitle(file.name), file.id)} saveAction={(file) => saveAction({ id: artifactSource(turn), type: 'agentMessage', text: file.content }, artifactTitle(file.name), file.id)} /></div>)}
-            {pending && <div className="conversation-turn"><article className="conversation-user">
+            {pending && <div className="conversation-turn"><div className="conversation-user-row"><article className="conversation-user">
               {pending.folders?.map(folder => <span className="conversation-folder-source" key={folder.id}><FolderIcon />{folder.name}<small>{attachmentDocumentIds([folder]).length} {zh ? '篇资料' : 'documents'}</small></span>)}
               {!!pending.documentIds.length && <div className="conversation-message-sources">{pending.documentIds.map((id) => <span key={id}><FileTextIcon />{documents.find((doc) => doc.id === id)?.title ?? id}</span>)}</div>}
               {!!pending.uploads?.length && <div className="conversation-message-sources">{pending.uploads.map((file) => <span key={file.id}><FileTextIcon />{file.name}</span>)}</div>}
               <div className="conversation-message-body">{pending.message}</div>
-            </article></div>}
+            </article><div className="conversation-message-actions"><CopyButton text={pending.message} zh={zh} label={zh ? '复制消息' : 'Copy message'} /></div></div></div>}
             {showInitialPlaceholder && (preparing || running) && <div className="conversation-state" role="status"><ReloadIcon className="spin" />{preparing ? (zh ? '正在准备对话…' : 'Preparing conversation…') : (zh ? '正在生成…' : 'Generating…')}</div>}
           </>}
           {codexControls && thread?.approvals?.length ? <ConversationRequests requests={thread.approvals} zh={zh} busy={busy} act={act} reply={async (requestId, response) => {

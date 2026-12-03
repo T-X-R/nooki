@@ -31,3 +31,9 @@ The add menu lists Library documents, local attachments, usable skills and enabl
 Ordinary Codex chats default to **Ask for approval**. Codex can edit its workspace and sends requests for extra access to the chat. **Approve for me** keeps the workspace sandbox and routes escalation to the Codex automatic reviewer. **Full access** runs with the local account’s filesystem and network access. Each submitted or queued turn captures its selected mode. Starting another chat resets the choice, and existing read-only preferences remain restrictive until the user chooses a mode.
 
 Pending command, file and permission requests belong to the native connection and thread. Opening the conversation shows outstanding requests. Allowing a permissions request grants only the requested scope for that turn.
+
+## Editing a message
+
+Editing a user turn opens a separate branch with the same agent. The branch starts before that turn and sends the edited text as its next user message. The source chat, subsequent replies and unsent composer draft remain available. The first turn starts a fresh conversation. Codex forks through the preceding native turn. Claude Code and pi start fresh native sessions and receive the inherited transcript as historical context on the first prompt. Each branch restores the working documents captured before the selected turn when that snapshot exists.
+
+Message actions copy the user's text or the agent's original Markdown. Library saving is available on generated file cards and in their previews.

@@ -56,9 +56,16 @@
 .conversation-markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .conversation-markdown td, .conversation-markdown th { padding: 7px 10px; border: 1px solid var(--line); text-align: left; }
 .conversation-markdown blockquote { padding-left: 14px; border-left: 2px solid var(--line); color: var(--ink-muted); }
-.conversation-answer-actions { margin-top: 8px; }
-.conversation-answer-actions .quiet-button { gap: 6px; color: var(--ink-soft); font-size: 10px; }
-.conversation-answer-actions svg { width: 12px; height: 12px; }
+.conversation-user-row { margin-bottom: 20px; }
+.conversation-user-row > .conversation-user { margin-bottom: 0; }
+.conversation-message-actions { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
+.conversation-user-row > .conversation-message-actions { justify-content: flex-end; }
+.conversation-message-actions .icon-button { width: 28px; height: 28px; color: var(--ink-muted); }
+.conversation-message-actions .icon-button:hover { color: var(--ink); }
+.conversation-message-actions svg { width: 15px; height: 15px; }
+.conversation-edit { width: min(100%, 540px); margin: 8px 0 0 auto; }
+.conversation-edit textarea { box-sizing: border-box; width: 100%; min-height: 72px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-strong); color: var(--ink); font: inherit; }
+.conversation-edit > div { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .conversation-answer.is-commentary .conversation-markdown { color: var(--ink-muted); font-size: 11px; }
 .conversation-process { margin: 10px 0; border-left: 2px solid var(--line); padding-left: 11px; color: var(--ink-muted); }
 .conversation-process summary { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 10px; list-style: none; }

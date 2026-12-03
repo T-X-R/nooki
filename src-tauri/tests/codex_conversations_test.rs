@@ -4,6 +4,33 @@ use app_lib::conversation_host::{ConversationApprovalMode, TurnOptions};
 use std::{path::PathBuf, sync::{Arc, Mutex}};
 use tokio_util::sync::CancellationToken;
 #[tokio::test]
+async fn editing_forks_at_the_user_message_and_isolates_working_copies() {
+  let (root, bridge, _) = fixture();
+  let source = bridge.create().await.unwrap();
+  let id = source["id"].as_str().unwrap();
+  bridge.run(id, "first", "", "first", CancellationToken::new()).await.unwrap();
+  let file = conversation_documents::workspace(&root, id).join("draft.md");
+  std::fs::write(&file, "at the branch point").unwrap();
+  bridge.run(id, "second", "", "second", CancellationToken::new()).await.unwrap();
+  std::fs::write(&file, "only in the original").unwrap();
+  bridge.run(id, "third", "", "third", CancellationToken::new()).await.unwrap();
+  let fork = bridge.fork_before(id, "turn-2", "user-2", "Branch").await.unwrap();
+  let child = fork["id"].as_str().unwrap();
+  assert_ne!(id, child);
+  assert_eq!(fork["turns"].as_array().unwrap().len(), 1);
+  assert_eq!(fork["turns"][0]["id"], "turn-1");
+  bridge.run(child, "edited", "", "edited", CancellationToken::new()).await.unwrap();
+  assert_eq!(std::fs::read_to_string(conversation_documents::workspace(&root, child).join("draft.md")).unwrap(), "at the branch point");
+  assert_eq!(std::fs::read_to_string(file).unwrap(), "only in the original");
+  assert_eq!(bridge.read(id,None).await.unwrap()["turns"].as_array().unwrap().len(), 3);
+  assert_eq!(bridge.read(child,None).await.unwrap()["turns"].as_array().unwrap().len(), 2);
+  assert!(bridge.fork_before(id,"turn-2","user-1","Invalid").await.is_err());
+  let first = bridge.fork_before(id,"turn-1","user-1","First").await.unwrap();
+  assert_eq!(first["turns"], json!([]));
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
 async fn async_question_answers_steer_the_original_turn_and_survive_history() {
   let (root, bridge, events) = fixture(); let bridge = Arc::new(bridge);
   let thread = bridge.create().await.unwrap(); let id = thread["id"].as_str().unwrap().to_string();

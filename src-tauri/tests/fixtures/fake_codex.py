@@ -122,6 +122,12 @@ for line in connections():
             out({'id':9900,'method':'item/commandExecution/requestApproval','params':{'threadId':t['id'],'turnId':t['turns'][-1]['id'],'command':'echo fixture','reason':'Fixture approval'}})
     elif method=='thread/name/set':
         threads[p['threadId']]['name']=p['name'];persist();reply({})
+    elif method=='thread/fork':
+        parent=threads[p['threadId']]
+        stop=next(i+1 for i,t in enumerate(parent['turns']) if t['id']==p['lastTurnId'])
+        tid='session-'+str(len(threads)+1)
+        threads[tid]={**parent,'id':tid,'cwd':p['cwd'],'turns':parent['turns'][:stop]}
+        persist();reply({'thread':threads[tid]})
     elif method=='thread/start':
         tid='session-'+str(len(threads)+1)
         threads[tid]={'id':tid,'cwd':p.get('cwd',os.getcwd()),'preview':'','source':'vscode','updatedAt':1,'status':{'type':'idle'},'turns':[]}

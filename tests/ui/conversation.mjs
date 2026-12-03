@@ -75,8 +75,19 @@ await page.addInitScript((installed)=>{
    old.approvals=old.approvals.filter(request=>request.id!==requestId);
    return;
   }
+  if(command==='conversation_read' && args.id==='edited-branch')return structuredClone(window.qa.branch);
   if(command==='conversation_read'){await new Promise(r=>setTimeout(r,window.qa.readDelay));return structuredClone(args.id==='old'?old:current??{id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]})}
+  if(command==='conversation_fork'){
+   window.qa.fork=args;
+   window.qa.branch={id:'edited-branch',name:args.title,preview:'',createdAt:10,updatedAt:10,turns:[]};
+   return structuredClone(window.qa.branch);
+  }
   if(command==='conversation_create'){await new Promise(r=>setTimeout(r,700));if(window.qa.failCreate){window.qa.failCreate=false;throw new Error('模拟创建失败')}return {id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]}}
+  if(command==='conversation_run' && args.request.threadId==='edited-branch'){
+   window.qa.edited=args.request;
+   window.qa.branch.turns=[{id:'edited-turn',status:'completed',items:[{id:'edited-answer',type:'agentMessage',text:'分支的回复'}]}];
+   return {threadId:'edited-branch',turnId:'edited-turn'};
+  }
   if(command==='conversation_run')return new Promise(resolve=>{
    window.qa.options=args.request.options;
    window.qa.startTurn=()=>{
@@ -90,7 +101,7 @@ await page.addInitScript((installed)=>{
     current.turns[0].status='completed';
     current.turns[0].completedAt=165; current.turns[0].durationMs=65000;
     window.qa.emit('turn/completed',{threadId:current.id,turn:current.turns[0]});
-    resolve({threadId:current.id,turnId:current.turns[0].id});
+    resolve({threadId:current.id,turnId:current.turns[0].id,artifacts:[{id:"result-file",name:"result.md",content:"保存测试正文",before:null}]});
    };
   });
   throw new Error('Unexpected '+command);
@@ -163,6 +174,9 @@ assert.equal(await page.locator('.conversation-toolbar').getByText('Codex', {exa
 assert.equal(await page.getByRole('button', {name:'刷新对话'}).count(), 0);
 const historyProcess=page.locator('.conversation-turn-process');
 await historyProcess.waitFor();
+const markdownAnswer=page.locator('.conversation-answer').filter({has:page.locator('.conversation-code-block')});
+await markdownAnswer.getByRole('button',{name:'复制回复'}).click();
+assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await page.evaluate(()=>window.qa.old.turns[0].items.find(i=>i.id==='old-answer').text));
 const weeklyCard=page.locator('.conversation-artifact').filter({hasText:'工作周报.md'});
 await weeklyCard.waitFor();
 await weeklyCard.getByRole('button',{name:'预览',exact:true}).click();
@@ -372,7 +386,21 @@ await page.evaluate(()=>window.dispatchEvent(new Event('focus'))); await page.wa
 assert.equal(await liveProcess.getAttribute('open'),'', 'Refreshing completed history preserves a manual expansion');
 assert.equal(await liveProcess.locator(':scope > summary').innerText(),'用时 1分 5秒', 'Completed duration stays fixed after refresh');
 await liveProcess.locator(':scope > summary').click();
-await page.getByRole('button',{name:'保存到资料库',exact:true}).click();
+const finalAnswer=page.locator('.conversation-answer').filter({hasText:'保存测试正文'});
+assert.equal(await finalAnswer.getByRole('button',{name:'保存到资料库'}).count(),0);
+await finalAnswer.getByRole('button',{name:'复制回复'}).click();
+assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'保存测试正文');
+const actions=user.locator('..');
+await actions.getByRole('button',{name:'复制消息'}).click();
+assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'马上显示的新会话');
+await actions.getByRole('button',{name:'编辑消息'}).click();
+await actions.screenshot({path:'/private/tmp/nooki-edit-message.png'});
+const edit=actions.getByRole('textbox',{name:'编辑消息'});
+assert.equal(await edit.inputValue(),'马上显示的新会话');
+await edit.fill('取消这次编辑');
+await edit.press('Escape');
+assert.equal(await user.locator('.conversation-message-body').innerText(),'马上显示的新会话');
+await page.locator('.conversation-artifact').filter({hasText:'result.md'}).getByRole('button',{name:'保存到资料库',exact:true}).click();
 const dialog=page.getByRole('dialog',{name:'保存到资料库',exact:true});
 const folderPicker=dialog.getByRole('button',{name:/^保存到文件夹 /});
 await folderPicker.waitFor();
@@ -444,6 +472,18 @@ await reject.waitFor({state:'hidden'});
 assert.deepEqual(await page.evaluate(()=>window.qa.approvalReplies),[
  {threadId:'old',requestId:12,decision:'accept'},{threadId:'old',requestId:13,decision:'decline'},
 ]);
+await composer.fill('原会话的草稿');
+const original=page.locator('.conversation-user-row').filter({hasText:'测试消息'}).first();
+await original.getByRole('button',{name:'编辑消息'}).click();
+await original.getByRole('textbox',{name:'编辑消息'}).fill('换个角度');
+await original.getByRole('button',{name:'发送到新分支'}).click();
+await page.waitForFunction(()=>window.qa.edited?.message==='换个角度');
+assert.deepEqual(await page.evaluate(()=>window.qa.fork),{threadId:'old',turnId:'t1',itemId:'u1',title:'分支 · 换个角度'});
+await page.getByText('分支的回复',{exact:true}).waitFor();
+await page.getByRole('button',{name:'历史测试会话',exact:true}).click();
+await original.waitFor();
+assert.equal(await composer.inputValue(),'原会话的草稿');
+assert.equal(await original.locator('.conversation-message-body').innerText(),'测试消息');
 assert.deepEqual(errors,[]);
 console.log('PASS: loading feedback, public summaries, capability confirmation, live scrolling, process scrolling, immediate session listing, message reconciliation and nested folder saving and per-turn process disclosure');
 

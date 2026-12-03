@@ -35,6 +35,39 @@ impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.ro
 fn request(thread: &str, id: &str) -> ConversationRequest { ConversationRequest {thread_id:thread.into(),request_id:id.into(),message:"write a document".into(),context:String::new(),documents:DocumentInputs::default(),skills:vec![]} }
 
 #[tokio::test]
+async fn editing_native_chats_retains_only_the_prefix_and_seeds_the_new_agent_once() {
+    for agent in ["claude", "pi"] {
+        let f = Fixture::new(agent, "branch");
+        fs::write(f.root.join("timeline"), "").unwrap();
+        let host = f.host();
+        let original = host.create(agent).await.unwrap()["id"].as_str().unwrap().to_owned();
+        for message in ["inherited-input", "superseded-input", "later-input"] {
+            let mut input = request(&original, message);
+            input.message = message.into();
+            host.run(&input, &f.pool(), CancellationToken::new()).await.unwrap();
+        }
+        let branch = host.fork_before(&original, "superseded-input", "user-superseded-input", "Edited").await.unwrap();
+        assert_eq!(branch["agent"], agent);
+        assert_eq!(branch["turns"].as_array().unwrap().len(), 1);
+        let child = branch["id"].as_str().unwrap();
+        for message in ["edited-input", "follow-up"] {
+            let mut input = request(child, message);
+            input.message = message.into();
+            f.host().run(&input, &f.pool(), CancellationToken::new()).await.unwrap();
+        }
+        let sent = fs::read_to_string(f.root.join("prompts")).unwrap();
+        let prompts: Vec<_> = sent.lines().collect();
+        assert_eq!(prompts.len(), 5);
+        assert!(prompts[3].contains("edited-input") && prompts[3].contains("inherited-input"));
+        assert!(!prompts[3].contains("superseded-input") && !prompts[3].contains("later-input"));
+        assert!(prompts[4].contains("follow-up") && !prompts[4].contains("inherited-input"));
+        let history = f.host().read(child,None).await.unwrap();
+        assert_eq!(history["turns"][1]["id"], "edited-input");
+        assert_eq!(f.host().read(&original,None).await.unwrap()["turns"][1]["id"], "superseded-input");
+    }
+}
+
+#[tokio::test]
 async fn both_agents_survive_detached_observers_and_finish_once() {
     for agent in ["claude","pi"] {
         for finish_offline in [false,true] {

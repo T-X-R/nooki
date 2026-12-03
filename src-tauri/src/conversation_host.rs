@@ -16,13 +16,14 @@ use sha2::Digest;
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 use tokio_util::sync::CancellationToken;
 
 pub struct ConversationHost {
     root: PathBuf,
+    catalog_writes: Mutex<()>,
     codex: CodexConversations,
     sink: Arc<dyn Fn(Value) + Send + Sync>,
     worker_executable: PathBuf,
@@ -43,6 +44,8 @@ pub(crate) struct NativeSession {
     pub(crate) session_file: Option<String>,
     #[serde(default)]
     pub(crate) native_started: bool,
+    #[serde(default)]
+    pub(crate) branch: Option<Branch>,
     pub(crate) preview: String,
     #[serde(default)]
     pub(crate) created_at: Option<u64>,
@@ -51,10 +54,24 @@ pub(crate) struct NativeSession {
     pub(crate) turns: Vec<Value>,
 }
 
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct Branch {
+    title: String,
+    pub(crate) inherited_turns: usize,
+}
+
+pub(crate) fn turns_before<'a>(turns: &'a [Value], turn_id: &str, item_id: &str) -> Result<&'a [Value], String> {
+    let index = turns.iter().position(|turn| turn["id"] == turn_id).ok_or("Message turn not found")?;
+    let first = turns[index]["items"].as_array().and_then(|items| items.iter().find(|item| item["type"] == "userMessage"));
+    if !first.is_some_and(|item| item["id"] == item_id) { return Err("Message is not the start of this turn".into()); }
+    Ok(&turns[..index])
+}
+
 impl ConversationHost {
     pub fn new(binary: String, root: PathBuf, sink: Arc<dyn Fn(Value) + Send + Sync>) -> Self {
         Self {
             root: root.clone(),
+            catalog_writes: Mutex::new(()),
             codex: CodexConversations::new(binary, root, sink.clone()),
             sink,
             worker_executable: std::env::current_exe().unwrap_or_default(),
@@ -104,14 +121,15 @@ impl ConversationHost {
             .unwrap_or_default()
     }
     fn id(agent: &str) -> String {
-        format!("{agent}-{}-{}", Self::now(), std::process::id())
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        format!("{agent}-{}-{}-{}", Self::now(), std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
     fn view(session: &NativeSession) -> Value {
         // Older catalogs encode creation milliseconds in the native session ID.
         let created_at = session.created_at.unwrap_or_else(|| {
             session.id.split('-').nth(1).and_then(|value| value.parse::<u64>().ok()).unwrap_or_default()
         });
-        json!({"id": session.id, "agent": session.agent, "preview": session.preview, "createdAt": created_at as f64 / 1000.0, "updatedAt": session.updated_at, "archived": session.archived, "status": {"type": if session.turns.iter().any(|turn| turn["status"] == "inProgress") { "active" } else { "idle" }}, "turns": session.turns})
+        json!({"id": session.id, "agent": session.agent, "name":session.branch.as_ref().map(|branch| &branch.title), "preview": session.preview, "createdAt": created_at as f64 / 1000.0, "updatedAt": session.updated_at, "archived": session.archived, "status": {"type": if session.turns.iter().any(|turn| turn["status"] == "inProgress") { "active" } else { "idle" }}, "turns": session.turns})
     }
     pub fn owns(&self, id: &str) -> Result<bool, String> {
         Ok(self.load()?.sessions.contains_key(id))
@@ -148,6 +166,9 @@ impl ConversationHost {
         if !matches!(agent, "claude" | "pi") {
             return Err("该 agent 没有 Conversation adapter".into());
         }
+        self.insert_native(Self::new_native(agent))
+    }
+    fn new_native(agent: &str) -> NativeSession {
         let id = Self::id(agent);
         let native_id = if agent == "claude" {
             uuid_for(&id)
@@ -155,7 +176,7 @@ impl ConversationHost {
             id.clone()
         };
         let now = Self::now();
-        let session = NativeSession {
+        NativeSession {
             id: id.clone(),
             agent: agent.into(),
             native_id,
@@ -166,11 +187,28 @@ impl ConversationHost {
             updated_at: now,
             archived: false,
             turns: Vec::new(),
-        };
+            branch: None,
+        }
+    }
+    fn insert_native(&self, session: NativeSession) -> Result<Value, String> {
+        let _guard = self.catalog_writes.lock().map_err(|_| "Conversation catalog unavailable")?;
         let mut catalog = self.load()?;
-        catalog.sessions.insert(id, session.clone());
+        catalog.sessions.insert(session.id.clone(), session.clone());
         self.save(&catalog)?;
         Ok(Self::view(&session))
+    }
+    pub async fn fork_before(&self, id: &str, turn_id: &str, item_id: &str, title: &str) -> Result<Value, String> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 120 { return Err("Invalid branch title".into()); }
+        if let Some(source) = self.session(id)? {
+            let turns = turns_before(&source.turns, turn_id, item_id)?;
+            let mut child = Self::new_native(&source.agent);
+            child.branch = Some(Branch { title: title.into(), inherited_turns: turns.len() });
+            child.turns = turns.to_vec();
+            crate::conversation_documents::fork_workspace(&self.root, id, &child.id, Some(turn_id))?;
+            return self.insert_native(child);
+        }
+        self.codex.fork_before(id, turn_id, item_id, title).await
     }
     pub async fn create_capability_thread(&self,title:&str)->Result<Value,String>{self.codex.create_named(title).await}
     pub async fn create_board_thread(&self, title: &str) -> Result<Value, String> {
@@ -208,24 +246,27 @@ impl ConversationHost {
             ConversationAction::Restore => "restore",
             ConversationAction::Delete => "delete",
         };
-        let mut catalog = self.load()?;
-        if let Some(session) = catalog.sessions.get_mut(id) {
-            match action_name {
-                "archive" => session.archived = true,
-                "restore" => session.archived = false,
-                "delete" if session.archived => {
-                    catalog.sessions.remove(id);
+        {
+            let _guard = self.catalog_writes.lock().map_err(|_| "Conversation catalog unavailable")?;
+            let mut catalog = self.load()?;
+            if let Some(session) = catalog.sessions.get_mut(id) {
+                match action_name {
+                    "archive" => session.archived = true,
+                    "restore" => session.archived = false,
+                    "delete" if session.archived => {
+                        catalog.sessions.remove(id);
+                    }
+                    "delete" => {
+                        return Err(
+                            "只有已归档会话可以永久删除 / Only archived conversations can be deleted"
+                                .into(),
+                        )
+                    }
+                    _ => unreachable!(),
                 }
-                "delete" => {
-                    return Err(
-                        "只有已归档会话可以永久删除 / Only archived conversations can be deleted"
-                            .into(),
-                    )
-                }
-                _ => unreachable!(),
+                self.save(&catalog)?;
+                return Ok(());
             }
-            self.save(&catalog)?;
-            return Ok(());
         }
         self.codex.change(id, action).await
     }

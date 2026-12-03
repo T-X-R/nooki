@@ -44,6 +44,13 @@ export const conversationClient = {
       : await invoke<Conversation>('conversation_create_board_thread', { title: taskTitle })
     cache = { ...cache, [thread.id]: thread }; emit(); return thread
   },
+  async fork(threadId: string, turnId: string, itemId: string, title: string) {
+    await this.connect()
+    const thread = await invoke<Conversation>('conversation_fork', { threadId, turnId, itemId, title })
+    cache = { ...cache, [thread.id]: thread }; emit()
+    window.dispatchEvent(new Event('workbench:conversations-changed'))
+    return thread
+  },
   async read(id: string, cursor?: string | null) {
     await this.connect()
     if (cache[id]?.archived && !cache[id]?.taskId) throw new Error('会话已归档，请先恢复 / Restore this archived conversation first')
