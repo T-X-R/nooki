@@ -19,7 +19,7 @@ import { parseReferenceHref } from '../../../packages/capability-contract/src/re
 import { taskRunner } from '../../platform/tasks.ts'
 import { conversationQueue } from './conversation-queue.ts'
 import { conversationClient } from './conversation-client.ts'
-import { CONVERSATION_OWNER, type ApprovalMode, type ConversationOptions, conversationAgentName, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
+import { CONVERSATION_OWNER, type ApprovalMode, type ConversationOptions, conversationAgentName, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionReply, waitingForResponse, conversationDuration, type ConversationInput, type ConversationItem, type ConversationResult, type ConversationTurn, type SaveAnswerInput } from './conversation-model.ts'
 import { listLibraryDocuments, searchLibraryContent, type LibraryDocumentMetadata } from '../../platform/document-library.ts'
 import './conversation.css'
 import { createGreetingRotation, type conversationGreetings } from './conversation-greetings.ts'
@@ -37,6 +37,11 @@ import { capabilityInvocationStore } from './capability-invocations.ts'
 const openingGreetings = createGreetingRotation()
 const drafts = new Map<string, { text: string; ids: string[]; folders: FolderAttachment[]; uploads: ConversationAttachment[]; handoff?: { id: string; title: string } }>()
 let currentSession: string | null = null
+function focusMessageEnd(editor: HTMLTextAreaElement | null) {
+  if (!editor) return
+  editor.focus()
+  editor.setSelectionRange(editor.value.length, editor.value.length)
+}
 function ConversationMarkdown({ text, onDocument, zh }: { text: string; onDocument(ref: DocumentReference): void; zh: boolean }) {
   return <Markdown remarkPlugins={[remarkGfm]} components={{ pre: ({ children }) => <CopyableCodeBlock zh={zh}>{children}</CopyableCodeBlock>, a: ({ href, children }) => {
     const ref = parseReferenceHref(href ?? '')
@@ -143,8 +148,9 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
   const queues = useSyncExternalStore(conversationQueue.subscribe, conversationQueue.snapshot)
   const queue = selected ? queues[selected] : undefined
   const queueFollowUp = !boardTask && (!!running || !!queue)
+  const runningTurn = running && thread?.turns.find(turn => turn.items.some(item => item.type === 'userMessage' && item.clientId === running.id))
   const pending = running
-    ? (thread?.turns.some((turn) => turn.items.some((item) => item.type === 'userMessage' && item.clientId === running.id)) ? null : running.input as ConversationInput)
+    ? (runningTurn ? null : running.input as ConversationInput)
     : preparing?.threadId === selected ? preparing : null
   const replacingTurn = (running?.input as ConversationInput | undefined)?.edit?.turnId
   const editIndex = replacingTurn ? thread?.turns.findIndex(turn => turn.id === replacingTurn) : undefined
@@ -356,7 +362,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
           {((tasks.find(record => record.id === item.clientId)?.input as ConversationInput | undefined)?.folders ?? []).map(folder => <span className="conversation-folder-source" key={folder.id}><FolderIcon />{folder.name}<small>{attachmentDocumentIds([folder]).length} {zh ? '篇资料' : 'documents'}</small></span>)}{!!attachments(item).length && <div className="conversation-message-sources">{attachments(item).map((doc) => <button key={doc.reference.documentId} onClick={() => onDocument(doc.reference)}><FileTextIcon />{doc.reference.title}</button>)}</div>}{!!uploadAttachments(item).length && <div className="conversation-message-sources">{uploadAttachments(item).map((file) => <span key={file.id}><FileTextIcon />{file.name}</span>)}</div>}
           {edit ? <form onSubmit={event => { event.preventDefault(); sendEdit(turn, item) }}>
             <div className="conversation-message-editor" data-text={edit.text}>
-              <textarea autoFocus aria-label={editLabel} value={edit.text} disabled={busy} onChange={event => setEditing({ itemId: item.id, text: event.target.value })} onKeyDown={event => {
+              <textarea ref={focusMessageEnd} aria-label={editLabel} value={edit.text} disabled={busy} onChange={event => setEditing({ itemId: item.id, text: event.target.value })} onKeyDown={event => {
                 if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
               }} />
             </div>
@@ -383,7 +389,10 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
   const questionReplyIds = new Set(thread?.turns.flatMap((turn) => turn.items.filter(isAsyncQuestion).map((item) => asyncQuestionReply(thread.turns, item.id)?.id)).filter(Boolean))
   const renderQuestion = (turn: ConversationTurn, item: ConversationItem) => isAsyncQuestion(item) ? <ConversationQuestion key={item.id} threadId={thread!.id} turnId={turn.id} item={item} active={turn.status === 'inProgress'} reply={asyncQuestionReply(thread!.turns, item.id)} zh={zh} /> : <aside className="conversation-question" key={item.id}><strong>{zh ? '执行中的消息' : 'Message during the task'}</strong><ConversationMarkdown text={item.text ?? ''} onDocument={onDocument} zh={zh} /></aside>
   const taskHint = (task: TaskRecord) => task.status === 'interrupted' ? (zh ? '会话连接已断开，可重新连接以核对执行状态。' : 'The connection was lost. Reconnect to check the execution state.') : task.status === 'cancelled' ? (zh ? '已请求停止，可重新连接核对状态，或发送新消息继续。' : 'Stop requested. Reconnect to check its state, or send a message to continue.') : task.error
-  const showInitialPlaceholder = conversationTasks.filter((task) => task.job === 'respond').length <= 1 && waitingForInitialResponse(thread?.turns ?? [], !!thread?.nextCursor)
+  const latestTurn = visibleTurns?.at(-1)
+  const showResponseStatus = running
+    ? waitingForResponse(runningTurn ?? (latestTurn?.status === 'inProgress' ? latestTurn : undefined))
+    : !!pending
   const empty = !goalTask && !loading && !pending && !thread?.turns.length && !running
   return <div className="conversation-page">
     <header className="conversation-toolbar">
@@ -413,7 +422,7 @@ export function ConversationPage({ onSelected, language, selectedAgent, agents, 
               {!!pending.uploads?.length && <div className="conversation-message-sources">{pending.uploads.map((file) => <span key={file.id}><FileTextIcon />{file.name}</span>)}</div>}
               <div className="conversation-message-body">{pending.message}</div>
             </article><div className="conversation-message-actions"><CopyButton text={pending.message} zh={zh} label={zh ? '复制消息' : 'Copy message'} /></div></div></div>}
-            {showInitialPlaceholder && (preparing || running) && <div className="conversation-state" role="status"><ReloadIcon className="spin" />{preparing ? (zh ? '正在准备对话…' : 'Preparing conversation…') : (zh ? '正在生成…' : 'Generating…')}</div>}
+            {showResponseStatus && <div className="conversation-state" role="status"><ReloadIcon className="spin" />{!running ? (zh ? '正在准备对话…' : 'Preparing conversation…') : (zh ? '正在生成…' : 'Generating…')}</div>}
           </>}
           {codexControls && thread?.approvals?.length ? <ConversationRequests requests={thread.approvals} zh={zh} busy={busy} act={act} reply={async (requestId, response) => {
             const requestToken = thread.approvals?.find(request => request.id === requestId)?.requestToken

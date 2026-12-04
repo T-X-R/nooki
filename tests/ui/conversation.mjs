@@ -92,6 +92,16 @@ await page.addInitScript((installed)=>{
   }
   if(command==='conversation_run')return new Promise(resolve=>{
    window.qa.options=args.request.options;
+   if(current){
+    const turn={id:'follow-up',status:'inProgress',items:[{id:'follow-up-user',type:'userMessage',clientId:args.request.requestId,content:[{type:'text',text:args.request.message}]}]};
+    window.qa.startFollowUp=()=>{current.turns.push(turn);window.qa.emit('turn/started',{threadId:current.id,turn})};
+    window.qa.finishFollowUp=()=>{
+     turn.status='completed';turn.items.push({id:'follow-up-answer',type:'agentMessage',text:'第二轮回复'});
+     window.qa.emit('turn/completed',{threadId:current.id,turn});
+     resolve({threadId:current.id,turnId:turn.id,artifacts:[]});
+    };
+    return;
+   }
    window.qa.startTurn=()=>{
     const user={id:'native-user',type:'userMessage',clientId:args.request.requestId,content:[{type:'text',text:args.request.message}]};
     const turn={id:'native-turn',status:'inProgress',startedAt:100,items:[user,{id:'native-progress',type:'agentMessage',phase:'commentary',text:'核对资料的进展'},{id:'native-summary',type:'reasoning',summary:['公开思考摘要']},{id:'native-tool',type:'commandExecution',command:'read document',aggregatedOutput:'工具结果',status:'completed'}]};
@@ -407,6 +417,12 @@ assert.equal(await bubble.getByRole('button',{name:'取消'}).isVisible(),true);
 assert.equal(await bubble.getByRole('button',{name:'发送',exact:true}).isVisible(),true);
 assert.equal(await edit.evaluate(el=>el===document.activeElement),true);
 assert.equal(await edit.inputValue(),'马上显示的新会话');
+const end = (await edit.inputValue()).length;
+assert.deepEqual(await edit.evaluate(el=>[el.selectionStart,el.selectionEnd]),[end,end]);
+await edit.press('ArrowLeft');
+await edit.press('x');
+assert.equal(await edit.inputValue(),'马上显示的新会x话');
+assert.equal(await edit.evaluate(el=>el.selectionStart),end);
 await edit.fill('第一行\n第二行\n第三行');
 assert.ok((await edit.boundingBox()).height>editingBounds.height,'The bubble grows for multiline edits');
 await edit.fill('取消这次编辑');
@@ -455,8 +471,16 @@ await page.getByRole('textbox',{name:'消息',exact:true}).fill('第二轮继续
 await page.getByRole('button',{name:'发送消息',exact:true}).click();
 assert.equal(await composer.inputValue(), '', 'A follow-up message clears as soon as it is submitted');
 await page.locator('.conversation-user').filter({hasText:'第二轮继续修改'}).waitFor();
-assert.equal(await page.getByText('正在生成…',{exact:true}).count(),0, 'Follow-up turns need no generation placeholder');
+await page.getByText('正在生成…',{exact:true}).waitFor();
 assert.equal(await page.getByText('正在准备对话…',{exact:true}).count(),0);
+await page.waitForFunction(()=>!!window.qa.startFollowUp);
+await page.evaluate(()=>window.qa.startFollowUp());
+const followUpRow=page.locator('.conversation-user-row').filter({hasText:'第二轮继续修改'});
+await followUpRow.getByRole('button',{name:'编辑消息'}).waitFor();
+assert.equal(await page.getByText('正在生成…',{exact:true}).isVisible(),true,'Waiting survives native acknowledgement of the follow-up');
+await page.evaluate(()=>window.qa.finishFollowUp());
+await page.getByText('第二轮回复',{exact:true}).waitFor();
+assert.equal(await page.getByText('正在生成…',{exact:true}).count(),0);
 // Opening a running chat restores its outstanding native approvals.
 await page.evaluate(()=>{
  const thread=window.qa.old;
@@ -493,6 +517,7 @@ assert.equal(await submitEdit.isDisabled(),true,'A running turn must settle befo
 await page.evaluate(()=>{window.qa.old.turns.at(-1).status='completed';window.dispatchEvent(new Event('focus'))});
 await submitEdit.click();
 await page.waitForFunction(()=>!!window.qa.applyEdit);
+await page.getByText('正在生成…',{exact:true}).waitFor();
 assert.equal(await original.count(),0,'The pending replacement renders at the edited position');
 assert.equal(await page.locator('.conversation-user').getByText('换个角度',{exact:true}).count(),1);
 await page.evaluate(()=>window.qa.applyEdit());

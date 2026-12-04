@@ -53,10 +53,10 @@ export function asyncQuestionAnswered(turns: readonly ConversationTurn[], itemId
   return !!asyncQuestionReply(turns, itemId)
 }
 
-export function waitingForInitialResponse(turns: readonly ConversationTurn[], hasEarlierTurns = false): boolean {
-  if (hasEarlierTurns || turns.length > 1) return false
-  const turn = turns[0]
-  return !turn || (turn.status === 'inProgress' && !turn.items.some((item) => isConversationProcessItem(item) || (item.type === 'agentMessage' && !!item.text?.trim())))
+export function waitingForResponse(turn?: ConversationTurn): boolean {
+  return !turn || (turn.status === 'inProgress' && !turn.items.some(item =>
+    item.type === 'agentMessage' ? !!item.text?.trim() || isAsyncQuestion(item) : isConversationProcessItem(item)
+  ))
 }
 
 export function conversationDuration(turn: ConversationTurn, zh: boolean): string | null {
