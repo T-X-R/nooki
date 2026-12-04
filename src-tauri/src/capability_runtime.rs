@@ -37,6 +37,8 @@ pub struct CapabilityManifest {
   pub id: String,
   pub version: String,
   pub name: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub icon: Option<String>,
   #[serde(default)]
   pub description: String,
   #[serde(default)]
@@ -493,6 +495,7 @@ impl PlatformState {
       "pages" => "page", "commands" => "command", "jobs" => "job", _ => "service",
     }).collect::<Vec<_>>();
     display["entrypoints"] = serde_json::json!(entries);
+    if let Some(icon) = crate::capability_icons::archive_icon(bytes, &inspection.manifest)? { display["icon"] = serde_json::json!(icon); }
     let manifest: CapabilityManifest = serde_json::from_value(display).map_err(|_| "INVALID_INPUT: invalid archive metadata")?;
     validate_manifest(&manifest)?;
     let mut registry = self.registry.write().map_err(|_| "RESOURCE_UNAVAILABLE: registry")?;

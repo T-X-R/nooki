@@ -46,8 +46,23 @@ for (const prefix of ['assets/starter/', ...(template === 'legacy' ? [] : [`asse
 }
 const manifest = JSON.parse(await readFile(join(target, 'manifest.json'), 'utf8'))
 manifest.id = id
+if (template !== 'legacy') {
+  manifest.minPlatformVersion = '0.45.0'
+  manifest.icon = 'assets/icon.svg'
+  manifest.assets['assets/icon.svg'] = 'image/svg+xml'
+  let hash = 2166136261
+  for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0
+  const color = ['#98b8e7','#a6c9a1','#d2b18b','#b9a6d9','#8fc8c4','#db9fb0'][hash % 6]
+  const cells = []
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) {
+    if ((hash >>> (y * 3 + x)) & 1) for (const column of x === 2 ? [2] : [x, 4 - x]) cells.push(`<rect x="${4 + column * 3}" y="${4 + y * 3}" width="3" height="3" rx="0.7"/>`)
+  }
+  if (!cells.length) cells.push('<circle cx="12" cy="12" r="7"/>')
+  await mkdir(join(target, 'assets'), { recursive: true })
+  await writeFile(join(target, 'assets/icon.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}">${cells.join('')}</svg>\n`)
+}
 await writeFile(join(target, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 if (template !== 'legacy') {
   await writeFile(join(target, 'index.html'), '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Nooki package preview</title></head><body><div id="preview-toolbar"></div><div id="root"></div><script type="module" src="/preview/isolated.ts"></script></body></html>\n')
 }
-console.log(`Created ${target} (${template})\nNext: npm install, npm run dev, npm run check, npm run pack`)
+console.log(`Created ${target} (${template})\nNext: ${template === 'legacy' ? 'choose a built-in manifest.icon name' : 'design assets/icon.svg for the requested capability'}, then npm install, npm run dev, npm run check, npm run pack`)

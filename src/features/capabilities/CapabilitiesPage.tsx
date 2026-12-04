@@ -9,6 +9,7 @@ import { LibraryMenu } from '../library/LibraryMenu.tsx'
 import { useWorkbench } from '../../platform/preferences.ts'
 import { CapabilityIcon, capabilityCopy } from './capability-presentation.tsx'
 import { DeveloperCenterModal } from './DeveloperCenterModal.tsx'
+import { CapabilityIconDialog } from './CapabilityIconDialog.tsx'
 import { PackageImportModal } from './PackageImportModal.tsx'
 
 type CapabilityFilter = 'all' | 'enabled' | 'disabled'
@@ -21,6 +22,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
   const [rollbackTarget, setRollbackTarget] = useState<{ id: string; review: CapabilityRollbackReview } | null>(null)
   const [rollbackBusy, setRollbackBusy] = useState(false)
   const [rollbackError, setRollbackError] = useState('')
+  const [iconTarget, setIconTarget] = useState<InstalledCapability | null>(null)
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const available = listAvailableCapabilities()
   const installedById = new Map(installed.map((capability) => [capability.manifest.id, capability]))
@@ -101,13 +103,14 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
           const copy = capabilityCopy(capability, language)
           const issue = getCapabilityLoadError(id)
           return <article className="capability-card" key={id}>
-            <header><div className="capability-card-icon"><CapabilityIcon name={capability.manifest.icon} /></div>
+            <header><div className="capability-card-icon"><CapabilityIcon capability={capability} /></div>
               <div><h3>{copy.name}</h3><small>v{capability.manifest.version}</small></div></header>
             <p>{copy.description}</p>{issue && <p role="alert">{issue}</p>}
             <footer><span className={current?.enabled ? 'is-enabled' : ''}>{current ? current.enabled ? t('enabled') : t('disabled') : t('available')}</span>
               {current ? <><button className="secondary-button" disabled={current.enabled && !!issue} onClick={() => current.enabled ? onOpenCapability(id) : void toggle(id, true)}>
                 {current.enabled ? t('openCapability') : t('enableCapability')}{current.enabled && <ArrowRightIcon />}</button>
                 <LibraryMenu label={zh ? `${copy.name}的更多操作` : `More actions for ${copy.name}`} icon={<DotsHorizontalIcon />}>
+                  <button role="menuitem" onClick={() => setIconTarget(current)}>{zh ? '更换图标' : 'Change icon'}</button>
                   {current.enabled && <button role="menuitem" onClick={() => void toggle(id, false)}>{t('disableCapability')}</button>}
                   {current.previousPackageVersion && <button role="menuitem" onClick={() => void rollback(id)}>{zh ? '回退版本' : 'Roll back'}</button>}
                   <button role="menuitem" className="library-delete-action" onClick={() => void uninstall(id)}>{t('uninstallCapability')}</button>
@@ -118,6 +121,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
         {!filteredCapabilities.length && <div className="capability-filter-empty"><span>{t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => setFilter('all')}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
       </section>}
 
+      {iconTarget && <CapabilityIconDialog capability={iconTarget} onClose={() => setIconTarget(null)} />}
       {rollbackTarget && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="rollback-title" aria-busy={rollbackBusy}>
         <div className="modal-header"><h2 id="rollback-title">{language === 'zh' ? '回退代码和包内数据' : 'Roll back code and private data'}</h2></div>
         <p>{rollbackTarget.review.fromVersion} → {rollbackTarget.review.toVersion}</p>

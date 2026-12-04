@@ -45,6 +45,7 @@ export async function kitFiles() {
   for (const [source, target] of [
     ['packages/capability-contract/src/compatibility.json', 'assets/starter/contract/compatibility.json'],
     ['packages/capability-contract/src/index.ts', 'assets/starter/contract/index.ts'],
+    ['packages/capability-contract/src/icons.mjs', 'assets/starter/contract/icons.mjs'],
     ['packages/capability-contract/src/isolated-host.mjs', 'assets/starter/contract/isolated-host.mjs'],
     ['packages/capability-contract/src/references.ts', 'assets/starter/contract/references.ts'],
     ['packages/capability-ui/src/index.tsx', 'assets/starter/ui/index.tsx'],

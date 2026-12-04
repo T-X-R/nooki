@@ -117,7 +117,7 @@ export function AccessSettings({ language, installed }: { language: Language; in
       const filtered = rows.filter(row => modules[row.module][language].toLowerCase().includes(query.trim().toLowerCase()))
       return <section key={id} className="module-package">
         <button className="module-header" aria-expanded={open === id} onClick={() => { setOpen(open === id ? '' : id); setQuery('') }}>
-          <span className="capability-card-icon"><CapabilityIcon name={cap.manifest.icon} /></span>
+          <span className="capability-card-icon"><CapabilityIcon capability={cap} /></span>
           <strong>{name}</strong><small>{zh ? `已开通 ${count} / ${rows.length} 个模块` : `${count} of ${rows.length} modules enabled`}</small><ChevronRightIcon />
         </button>
         {open === id && <div className="module-body">

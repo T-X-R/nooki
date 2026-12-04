@@ -1,5 +1,6 @@
 // Format-2 inputs are built JavaScript/CSS plus declared passive assets. Never import package code.
 import Ajv from 'ajv/dist/2020.js'
+import {iconNames,iconDataUrl} from '../packages/capability-contract/src/icons.mjs'
 import {readFile,lstat,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises'
 import {resolve,join,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -14,6 +15,10 @@ export function validateArchiveManifest(manifest){
  if(Buffer.byteLength(JSON.stringify(manifest))>65536||!validate(manifest))throw new Error(`Invalid format-2 manifest: ${ajv.errorsText(validate.errors)}`)
  if(manifest.id.startsWith('workbench.')||!manifest.name.trim())throw new Error('Invalid package identity')
  const api=numeric(manifest.hostApi),minimum=numeric(manifest.minPlatformVersion)
+ if(manifest.icon!==undefined){
+  if(!minimum||compare(minimum,[0,45,0])<0)throw new Error('Package icons require Nooki 0.45.0')
+  if(!iconNames.includes(manifest.icon)&&!['image/svg+xml','image/png'].includes(manifest.assets[manifest.icon]))throw new Error('Package icon must name a declared SVG or PNG asset')
+ }
  if(!api||api[0]!==numeric(hostApi)[0]||compare(api,numeric(hostApi))>0)throw new Error(`Unsupported Host API; this kit supports ${hostApi}`)
  if(!numeric(manifest.version)||!minimum||compare(minimum,numeric(compatibility.minimum))<0)throw new Error('Format 2 requires numeric versions and Nooki 0.19.0 or later')
  if(Object.values(manifest.entries.services??{}).some(entry=>entry.controlSchema)&&compare(minimum,[0,31,0])<0)throw new Error('Service controls require Nooki 0.31.0')
@@ -47,7 +52,7 @@ export function validateArchiveManifest(manifest){
  }
  return manifest
 }
-const media={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',wav:'audio/wav',mp3:'audio/mpeg',ogg:'audio/ogg',woff2:'font/woff2',json:'application/json',txt:'text/plain',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}
+const media={svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',wav:'audio/wav',mp3:'audio/mpeg',ogg:'audio/ogg',woff2:'font/woff2',json:'application/json',txt:'text/plain',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}
 export async function archiveFiles(directory,manifest){
  validateArchiveManifest(manifest)
  const declared=new Map([['manifest.json','application/json']])
@@ -64,6 +69,7 @@ export async function archiveFiles(directory,manifest){
   let current=resolve(directory)
   for(const segment of path.split('/')){current=join(current,segment);const stat=await lstat(current);if(stat.isSymbolicLink())throw new Error(`Linked package resource: ${path}`)}
   const stat=await lstat(current);if(!stat.isFile()||stat.size>16*1024*1024)throw new Error(`Invalid or oversized file: ${path}`)
+  if(path===manifest.icon||type==='image/svg+xml')iconDataUrl(type,await readFile(current))
   total+=stat.size;if(total>64*1024*1024)throw new Error('Expanded package exceeds 64 MiB')
   if(type.startsWith('text/')||type==='application/json'){
    const text=new TextDecoder('utf-8',{fatal:true}).decode(await readFile(current))

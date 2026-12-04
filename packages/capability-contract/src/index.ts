@@ -27,6 +27,7 @@ export type CapabilityManifest = {
   version: string
   name: string
   description?: string
+  /** Built-in icon name; format-2 also accepts a declared assets/*.svg or *.png icon (Nooki 0.45.0+). */
   icon?: string
   locales?: Partial<Record<CapabilityLanguage, CapabilityManifestTranslation>>
   entrypoints: CapabilityEntrypoint[]
@@ -404,7 +405,7 @@ export type CapabilityModule = {
 
 /** Static archive format 2. This declaration is inspectable without importing any executable. */
 export type ArchiveEntry = { entry: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown> }
-export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'description' | 'locales' | 'version' | 'permissions' | 'minPlatformVersion'> & {
+export type ArchiveManifestV2 = Pick<CapabilityManifest, 'id' | 'name' | 'description' | 'locales' | 'version' | 'permissions' | 'minPlatformVersion' | 'icon'> & {
   formatVersion: 2
   hostApi: string
   dataVersion: number
