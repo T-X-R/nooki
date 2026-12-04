@@ -11,7 +11,7 @@ import { connectPageNavigation, leaveCurrentPage, pageTargetKey, openPageTarget 
 import type { CapabilityPageTarget, DocumentReference } from '../../packages/capability-contract/src/index.ts'
 import { getCapabilityAgent, listAgentTools, setCapabilityAgent, type AgentTool } from '../platform/agent-tools.ts'
 import type { InstalledCapability } from '../platform/capability-host.ts'
-import { getCapabilityModule, getInstalledCapabilityPackagesWithState } from '../platform/capability-runtime.ts'
+import { getCapabilityLoadError, getCapabilityModule, getInstalledCapabilityPackagesWithState } from '../platform/capability-runtime.ts'
 import { libraryOrganization } from '../platform/document-library.ts'
 import { emptyOrganization, type Organization } from '../platform/library-store.ts'
 import { taskRunner } from '../platform/tasks.ts'
@@ -232,7 +232,7 @@ function App() {
       <AgentQuestions language={language} />
       <RunningServices language={language} />
       <div className="app-workspace" inert={updates.installing}>
-        <Sidebar activeView={view} onNavigate={navigate} onNewConversation={() => { setConversationTarget('new'); navigate('conversations') }} />
+        <Sidebar activeView={view} activeCapabilityId={activeCapabilityId} installed={installedCapabilities.filter(item => getCapabilityModule(item.manifest.id) && !getCapabilityLoadError(item.manifest.id))} onOpenCapability={openCapability} onNavigate={navigate} onNewConversation={() => { setConversationTarget('new'); navigate('conversations') }} />
         <main className="app-main">
           <Topbar location={pageName} onOpenCommand={() => setCommandOpen(true)} />
           <div key={view} className="page-frame">

@@ -41,7 +41,7 @@ fn safe_path(path:&str)->bool {
 }
 fn media_type(path:&str)->Option<&'static str> {
     match path.rsplit('.').next()? {
-        "png"=>Some("image/png"),"jpg"|"jpeg"=>Some("image/jpeg"),"webp"=>Some("image/webp"),"gif"=>Some("image/gif"),
+        "svg"=>Some("image/svg+xml"),"png"=>Some("image/png"),"jpg"|"jpeg"=>Some("image/jpeg"),"webp"=>Some("image/webp"),"gif"=>Some("image/gif"),
         "wav"=>Some("audio/wav"),"mp3"=>Some("audio/mpeg"),"ogg"=>Some("audio/ogg"),"woff2"=>Some("font/woff2"),
         "json"=>Some("application/json"),"txt"=>Some("text/plain"),"pptx"=>Some("application/vnd.openxmlformats-officedocument.presentationml.presentation"),_=>None,
     }
@@ -57,6 +57,10 @@ pub fn validate(value:&Value)->Result<(),String> {
     let api=semver::Version::parse(value["hostApi"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid Host API version")?;
     let rules=compatibility();let supported=semver::Version::parse(rules["hostApi"].as_str().unwrap()).unwrap();
     if api.major!=supported.major || api>supported {return Err(format!("INCOMPATIBLE_VERSION: Host API {supported} does not satisfy the package"));}
+    if let Some(icon)=value["icon"].as_str(){
+        if !crate::capability_icons::builtin(icon) && !value["assets"][icon].as_str().is_some_and(|mime|["image/svg+xml","image/png"].contains(&mime)){return Err("INVALID_INPUT: package icon must name a declared SVG or PNG asset".into());}
+        if semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: icon version")?<semver::Version::new(0,45,0){return Err("INCOMPATIBLE_VERSION: package icons require Nooki 0.45.0".into());}
+    }
     let minimum=semver::Version::parse(value["minPlatformVersion"].as_str().unwrap()).map_err(|_|"INCOMPATIBLE_VERSION: invalid minimum platform version")?;
     if value["entries"]["services"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) && minimum<semver::Version::new(0,31,0) {return Err("INCOMPATIBLE_VERSION: service controls require Nooki 0.31.0".into());}
     if value["entries"]["jobs"].as_object().is_some_and(|entries|entries.values().any(|e|e.get("controlSchema").is_some())) {return Err("INVALID_INPUT: only continuing services accept controlSchema".into());}
@@ -156,6 +160,7 @@ pub fn inspect(bytes:&[u8])->Result<Inspection,String> {
     let mut inventory=Vec::new();
     for (path,content) in files {
         let mime=&declared[&path];
+        if value["icon"].as_str()==Some(path.as_str()) || mime=="image/svg+xml" {crate::capability_icons::validate(mime,&content)?;}
         if mime.starts_with("text/") || mime=="application/json" {
             let text=std::str::from_utf8(&content).map_err(|_|"INVALID_INPUT: code and text assets must be UTF-8")?;
             if (mime=="text/javascript" || mime=="text/css") && text.trim().is_empty() {return Err("INVALID_INPUT: empty executable or style entry".into());}

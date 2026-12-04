@@ -130,6 +130,7 @@
       },
       "additionalProperties": {
         "enum": [
+          "image/svg+xml",
           "image/png",
           "image/jpeg",
           "image/webp",
@@ -180,6 +181,11 @@
           "$ref": "#/$defs/js"
         }
       }
+    },
+    "icon": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^(?:document|file-text|pencil-2|magic-wand|chat|cards|notebook|presentation|checklist|text|chart|code|music|assets/[a-zA-Z0-9_./-]+\\.(?:svg|png))$"
     }
   },
   "$defs": {

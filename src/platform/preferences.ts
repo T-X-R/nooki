@@ -22,6 +22,10 @@ export type WorkbenchState = {
   view: View
   theme: Theme
   language: Language
+  capabilityIconOverrides: Record<string, string>
+  setCapabilityIcon: (id: string, icon?: string) => void
+  capabilityRailExpanded: boolean
+  setCapabilityRailExpanded: (expanded: boolean) => void
   setView: (view: View) => void
   setTheme: (theme: Theme) => void
   setLanguage: (language: Language) => void
@@ -29,10 +33,21 @@ export type WorkbenchState = {
 
 export const useWorkbench = create<WorkbenchState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       view: 'today',
       theme: 'light',
       language: 'zh',
+      capabilityIconOverrides: {},
+      setCapabilityIcon: (id, icon) => {
+        const previous = get().capabilityIconOverrides
+        const capabilityIconOverrides = { ...previous }
+        if (icon) capabilityIconOverrides[id] = icon
+        else delete capabilityIconOverrides[id]
+        try { set({ capabilityIconOverrides }) }
+        catch (error) { set({ capabilityIconOverrides: previous }); throw error }
+      },
+      capabilityRailExpanded: true,
+      setCapabilityRailExpanded: (expanded) => set({ capabilityRailExpanded: expanded }),
       setView: (view) => set({ view }),
       setTheme: (theme) => set({ theme }),
       setLanguage: (language) => set({ language }),
