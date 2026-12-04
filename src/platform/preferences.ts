@@ -22,6 +22,8 @@ export type WorkbenchState = {
   view: View
   theme: Theme
   language: Language
+  capabilityRailExpanded: boolean
+  setCapabilityRailExpanded: (expanded: boolean) => void
   setView: (view: View) => void
   setTheme: (theme: Theme) => void
   setLanguage: (language: Language) => void
@@ -33,6 +35,8 @@ export const useWorkbench = create<WorkbenchState>()(
       view: 'today',
       theme: 'light',
       language: 'zh',
+      capabilityRailExpanded: true,
+      setCapabilityRailExpanded: (expanded) => set({ capabilityRailExpanded: expanded }),
       setView: (view) => set({ view }),
       setTheme: (theme) => set({ theme }),
       setLanguage: (language) => set({ language }),
