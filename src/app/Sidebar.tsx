@@ -59,7 +59,7 @@ export function Sidebar({ activeView, activeCapabilityId, installed, onNavigate,
     {capabilities.length > 0 && <div className="capability-rail">
       <button className="capability-rail-toggle" aria-label={toggleLabel} title={toggleLabel} aria-expanded={capabilityRailExpanded} aria-controls="capability-nav"
         onClick={() => { setHint(null); setCapabilityRailExpanded(!capabilityRailExpanded) }}><ChevronDownIcon /></button>
-      <nav id="capability-nav" className="capability-nav" aria-label={groupLabel} hidden={!capabilityRailExpanded} onScroll={() => setHint(null)}>
+      <nav id="capability-nav" className="capability-nav" aria-label={groupLabel} aria-hidden={!capabilityRailExpanded} inert={!capabilityRailExpanded} onScroll={() => setHint(null)}>
         {capabilities.map(item => railButton(`capability:${item.manifest.id}`, capabilityCopy(item, language).name, <CapabilityIcon name={item.manifest.icon} />, () => onOpenCapability(item.manifest.id), true))}
       </nav>
     </div>}
