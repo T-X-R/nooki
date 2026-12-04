@@ -92,13 +92,13 @@ svg { flex: none; }
 .brand-name svg { width: 100%; height: 100%; }
 .primary-nav, .rail-footer { display: grid; flex: none; gap: 8px; }
 .rail-footer { margin-top: auto; padding-top: 36px; }
-.capability-rail { display: flex; flex: 0 1 auto; min-height: 0; flex-direction: column; align-items: center; width: 64px; margin-top: 8px; }
+.capability-rail { display: flex; flex: 1; min-height: 0; overflow: hidden; flex-direction: column; align-items: center; width: 64px; margin-top: 8px; }
 .capability-rail-toggle { display: flex; flex: none; align-items: center; justify-content: center; gap: 5px; width: 48px; height: 24px; padding: 0; border-radius: 5px; background: transparent; color: #a3aab9; }
 .capability-rail-toggle::before, .capability-rail-toggle::after { content: ''; width: 12px; height: 1px; background: #444b58; }
 .capability-rail-toggle svg { width: 14px; height: 14px; transition: transform .2s ease; }
 .capability-rail-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .capability-rail-toggle:hover { color: #fff; }
-.capability-nav { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 64px; min-height: 0; padding: 6px 0 2px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #626b7c transparent; opacity: 1; transform: translateY(0); visibility: visible; transition: opacity .18s ease-out, transform .2s ease-out, visibility 0s; }
+.capability-nav { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 8px; width: 64px; min-height: 0; padding: 6px 0 2px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #626b7c transparent; opacity: 1; transform: translateY(0); visibility: visible; transition: opacity .18s ease-out, transform .2s ease-out, visibility 0s; }
 .capability-nav[aria-hidden="true"] { opacity: 0; transform: translateY(-6px); visibility: hidden; pointer-events: none; transition: opacity .16s ease-in, transform .18s ease-in, visibility 0s .18s; }
 .capability-nav .rail-button { flex: none; color: #b4bfed; }
 .capability-nav .rail-button[aria-current], .capability-nav .rail-button:hover { color: #fff; }
