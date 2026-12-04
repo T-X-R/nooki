@@ -6,7 +6,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
-export type TaskContext = Pick<CapabilityTaskContext, 'signal' | 'step'> & { executionId: string; commandId?: string }
+export type TaskContext = Pick<CapabilityTaskContext, 'signal' | 'step'> & { executionId: string; commandId?: string; previousStage?: string | null }
 export type TaskJob = { run(input: unknown, context: TaskContext): Promise<unknown>; recover?(input: unknown, context: TaskContext): Promise<unknown> }
 export type JobAdmission = { label: string; requestId: string }
 export type JobStartOptions = { id: string; context: string; admission: JobAdmission; parentExecutionId?: string; scheduleId?: string; schedulePolicy?: string; scheduledAt?: number; effect?: TaskRecord['executionEffect'] }
@@ -120,7 +120,7 @@ export function createTaskRunner(dependencies: TaskRunnerDependencies) {
         let stepActive = false
         const operation = recovering ? definition.recover! : definition.run
         const result = await operation(structuredClone(record.input), {
-          executionId: `${record.id}:${record.attempt}`, commandId: record.commandId,
+          executionId: `${record.id}:${record.attempt}`, commandId: record.commandId, previousStage: record.stage,
           signal,
           async step<T>(key: string, operation: () => Promise<T>): Promise<T> {
             assertActive()

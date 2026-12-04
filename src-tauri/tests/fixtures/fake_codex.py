@@ -122,9 +122,21 @@ for line in connections():
             out({'id':9900,'method':'item/commandExecution/requestApproval','params':{'threadId':t['id'],'turnId':t['turns'][-1]['id'],'command':'echo fixture','reason':'Fixture approval'}})
     elif method=='thread/name/set':
         threads[p['threadId']]['name']=p['name'];persist();reply({})
+    elif method=='thread/revert':
+        assert Path('paginated').exists()
+        t=threads[p['threadId']]
+        stop=next(i for i,turn in enumerate(t['turns']) if turn['id']==p['beforeTurnId'])
+        t['turns']=t['turns'][:stop]
+        persist();reply({'thread':{**t,'turns':[]}})
+    elif method=='thread/fork':
+        parent=threads[p['threadId']]
+        stop=next(i+1 for i,t in enumerate(parent['turns']) if t['id']==p['lastTurnId'])
+        tid='session-'+str(len(threads)+1)
+        threads[tid]={**parent,'id':tid,'cwd':p['cwd'],'turns':parent['turns'][:stop]}
+        persist();reply({'thread':threads[tid]})
     elif method=='thread/start':
         tid='session-'+str(len(threads)+1)
-        threads[tid]={'id':tid,'cwd':p.get('cwd',os.getcwd()),'preview':'','source':'vscode','updatedAt':1,'status':{'type':'idle'},'turns':[]}
+        threads[tid]={'id':tid,'cwd':p.get('cwd',os.getcwd()),'preview':'','source':'vscode','historyMode':'paginated' if Path('paginated').exists() else 'legacy','updatedAt':1,'status':{'type':'idle'},'turns':[]}
         reply({'thread':threads[tid],**sandbox_state(p)})
     elif method=='thread/list' and Path('fake-list-pages.json').exists():
         Path('fake-list-entered').write_text('entered')
@@ -160,6 +172,17 @@ for line in connections():
         t['status']={'type':'active'}
         t['turns'].append(turn);t['preview']=text;persist();reply({'turn':turn})
         event('turn/started',{'threadId':t['id'],'turn':turn})
+        if text in ('approve-command', 'approve-permissions'):
+            params={'threadId':t['id'],'turnId':turn['id'],'itemId':'approval-item-'+str(n)}
+            if text=='approve-command':
+                approval_id=9100+n;method='item/commandExecution/requestApproval'
+                params.update(command='echo fixture',availableDecisions=['accept','decline'])
+            else:
+                approval_id='permissions-'+str(n);method='item/permissions/requestApproval'
+                params.update(permissions={'network':{'enabled':True}})
+            pending_tools[approval_id]=(t,turn)
+            out({'id':approval_id,'method':method,'params':params})
+            continue
         if text=='capability-tool':
             tool_id=9000+n;pending_tools[tool_id]=(t,turn)
             out({'id':tool_id,'method':'item/tool/call','params':{'threadId':t['id'],'turnId':turn['id'],'callId':'tool-call-'+str(n),'tool':'nooki_capabilities','arguments':{'action':'search','query':'notes'}}})

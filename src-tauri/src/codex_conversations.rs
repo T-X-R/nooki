@@ -1,6 +1,7 @@
 use crate::capability_bridge::CapabilityBridge;
+use crate::conversation_host::ConversationApprovalMode;
 use crate::conversation_documents::{self, DocumentInputs};
-use crate::conversation_instructions::CONVERSATION_INSTRUCTIONS;
+use crate::conversation_instructions::{CODEX_DOCUMENT_INSTRUCTIONS, CONVERSATION_INSTRUCTIONS};
 use crate::conversation_skills::SkillReference;
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU64, Ordering}}};
@@ -29,9 +30,13 @@ struct Client {
   reader: Mutex<Option<tokio::task::AbortHandle>>,
   pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>,
   next: AtomicU64,
+  routes: Mutex<crate::codex_edits::Routes>,
+  edit_lock: AsyncMutex<()>,
   alive: AtomicBool,
   events: broadcast::Sender<Value>,
   fresh: Mutex<HashSet<String>>,
+  manual_threads: Mutex<HashSet<String>>,
+  approvals: AsyncMutex<Vec<Value>>,
   answers: AsyncMutex<HashSet<(String, String)>>,
 }
 impl Drop for Client {
@@ -48,13 +53,33 @@ fn capability_dynamic_tool(root: &Path) -> Value {
     "inputSchema":crate::capability_bridge::tool_input_schema()
   })
 }
+static NEXT_APPROVAL: AtomicU64 = AtomicU64::new(1);
+
+fn thread_approvals(requests: &[Value], id: &Value) -> Value {
+  json!(requests.iter().filter(|request| request["params"]["threadId"] == *id).collect::<Vec<_>>())
+}
+
+fn approval_event(requests: &[Value], id: &Value) -> Value {
+  json!({"method":"workbench/approvals","params":{"threadId":id,"approvals":thread_approvals(requests, id)}})
+}
+
 impl Client {
+  fn set_manual(&self, id: &str, enabled: bool) -> Result<(), String> {
+    let mut threads = self.manual_threads.lock().map_err(|_| "Codex approval state unavailable")?;
+    if enabled { threads.insert(id.to_owned()); } else { threads.remove(id); }
+    Ok(())
+  }
+
   async fn send(&self, value: Value) -> Result<(), String> {
     let result = self.connection.lock().await.send(Message::Text(value.to_string().into())).await;
     if result.is_err() { self.alive.store(false, Ordering::Relaxed); }
     result.map_err(|_| "Codex connection closed".into())
   }
-  async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
+  async fn request(&self, method: &str, mut params: Value) -> Result<Value, String> {
+    if let Some(chat) = params["threadId"].as_str() {
+      let native = self.routes.lock().map_err(|_| "Chat routing unavailable")?.native(chat)?.to_owned();
+      params["threadId"] = json!(native);
+    }
     let id = self.next.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = oneshot::channel();
     self.pending.lock().map_err(|_| "Codex requests unavailable")?.insert(id, sender);
@@ -68,7 +93,13 @@ impl Client {
       Err(error) => Err(error),
     };
     self.pending.lock().map_err(|_| "Codex requests unavailable")?.remove(&id);
-    result
+    let mut result = result?;
+    let routes = self.routes.lock().map_err(|_| "Chat routing unavailable")?;
+    if let Some(thread) = result.get_mut("thread") { routes.project(thread); }
+    if method == "thread/list" {
+      if let Some(threads) = result["data"].as_array_mut() { threads.retain_mut(|t| routes.project(t)); }
+    }
+    Ok(result)
   }
 }
 
@@ -105,8 +136,8 @@ impl CodexConversations {
   }
   fn developer_instructions(&self, thread_id: &str) -> String {
     if self.capability_bridge.is_some() && !self.capability_tools_enabled(thread_id) {
-      format!("{CONVERSATION_INSTRUCTIONS}\nThis conversation predates Nooki capability tools. If the user asks to use an installed Nooki capability, explain that they need to start a new conversation.")
-    } else { CONVERSATION_INSTRUCTIONS.into() }
+      format!("{CODEX_DOCUMENT_INSTRUCTIONS}\nThis conversation predates Nooki capability tools. If the user asks to use an installed Nooki capability, explain that they need to start a new conversation.")
+    } else { CODEX_DOCUMENT_INSTRUCTIONS.into() }
   }
   fn workspace(&self) -> PathBuf { let path = self.root.join("conversation-workspace"); path.canonicalize().unwrap_or(path) }
   async fn connect(&self) -> Result<Arc<Client>, String> {
@@ -120,7 +151,8 @@ impl CodexConversations {
     };
     let (writer, mut reader) = connection.split();
     let (events, _) = broadcast::channel(2048);
-    let client = Arc::new(Client { connection: AsyncMutex::new(writer), reader: Mutex::new(None), pending: Mutex::new(HashMap::new()), next: AtomicU64::new(1), alive: AtomicBool::new(true), events, fresh: Mutex::new(HashSet::new()), answers: AsyncMutex::new(HashSet::new()) });
+    let routes = if self.goal_requests { Default::default() } else { crate::codex_edits::Routes::load(&self.root)? };
+    let client = Arc::new(Client { routes: Mutex::new(routes), edit_lock: AsyncMutex::new(()), connection: AsyncMutex::new(writer), reader: Mutex::new(None), pending: Mutex::new(HashMap::new()), next: AtomicU64::new(1), alive: AtomicBool::new(true), events, fresh: Mutex::new(HashSet::new()), answers: AsyncMutex::new(HashSet::new()), manual_threads: Mutex::new(HashSet::new()), approvals: AsyncMutex::new(Vec::new()) });
     let weak = Arc::downgrade(&client);
     let sink = self.sink.clone();
     let capability_bridge = self.capability_bridge.clone();
@@ -130,10 +162,17 @@ impl CodexConversations {
         if message.is_close() { break; }
         let Message::Text(line) = message else { continue };
         let Some(client) = weak.upgrade() else { break };
-        let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+        let Ok(mut message) = serde_json::from_str::<Value>(&line) else { continue };
+        if let Some(native) = message["params"]["threadId"].as_str() {
+          let chat = client.routes.lock().ok().and_then(|r| r.public(native).map(str::to_owned));
+          let Some(chat) = chat else {
+            if message.get("id").is_some() { let _ = client.send(json!({"id":message["id"],"error":{"code":-32000,"message":"This turn was replaced"}})).await; }
+            continue;
+          };
+          message["params"]["threadId"] = json!(chat);
+        }
         if message.get("method").is_some() && message.get("id").is_some() {
           if goal_requests { sink(message); continue; }
-          // Workspace writes need no escalation. Interactive actions outside that scope stay declined.
           let method = message["method"].as_str().unwrap_or("");
           if method == "item/tool/call" && message["params"]["tool"] == crate::capability_bridge::TOOL_NAME {
             let client = client.clone();
@@ -152,7 +191,20 @@ impl CodexConversations {
             });
             continue;
           }
-          let response = if method.ends_with("requestApproval") { json!({"id":message["id"],"result":{"decision":"decline"}}) }
+          let id = &message["params"]["threadId"];
+          if matches!(method, "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" | "item/permissions/requestApproval")
+            && id.as_str().is_some_and(|id| client.manual_threads.lock().is_ok_and(|threads| threads.contains(id))) {
+            let mut requests = client.approvals.lock().await;
+            if !requests.iter().any(|request| request["id"] == message["id"]) {
+              let mut pending = message.clone();
+              pending["requestToken"] = json!(NEXT_APPROVAL.fetch_add(1, Ordering::Relaxed).to_string());
+              requests.push(pending);
+            }
+            sink(approval_event(&requests, id));
+            continue;
+          }
+          let response = if method == "item/permissions/requestApproval" { json!({"id":message["id"],"result":{"permissions":{},"scope":"turn"}}) }
+            else if method.ends_with("requestApproval") { json!({"id":message["id"],"result":{"decision":"decline"}}) }
             else { json!({"id":message["id"],"error":{"code":-32601,"message":"This Nooki conversation supports document edits in its workspace. Ask the user in your reply for other interactive actions."}}) };
           let _ = client.send(response).await;
           sink(json!({"method":"workbench/action-declined","params":{"threadId":message["params"]["threadId"],"message":"The requested interactive action is not supported in this conversation."}}));
@@ -165,6 +217,16 @@ impl CodexConversations {
           }
         } else {
           let method = message["method"].as_str().unwrap_or("");
+          if !goal_requests && matches!(method, "serverRequest/resolved" | "turn/completed") {
+            let params = &message["params"];
+            let mut requests = client.approvals.lock().await;
+            let before = requests.len();
+            requests.retain(|r| r["params"]["threadId"] != params["threadId"] || match method {
+              "turn/completed" => r["params"]["turnId"] != params["turn"]["id"],
+              _ => r["id"] != params["requestId"],
+            });
+            if requests.len() != before { sink(approval_event(&requests, &params["threadId"])); }
+          }
           // Do not expose raw model internals. The public reasoning summary is the process UI.
           if !method.starts_with("codex/event/") && method != "item/reasoning/textDelta" {
             sink(public_event(message.clone()));
@@ -175,6 +237,8 @@ impl CodexConversations {
       if let Some(client) = weak.upgrade() {
         client.alive.store(false, Ordering::Relaxed);
         if let Ok(mut pending) = client.pending.lock() { for (_, sender) in pending.drain() { let _ = sender.send(Err("Codex connection closed".into())); } }
+        let mut requests = client.approvals.lock().await;
+        for pending in requests.drain(..) { sink(approval_event(&[], &pending["params"]["threadId"])); }
         let _ = client.events.send(json!({"method":"workbench/disconnected"}));
         if goal_requests { sink(json!({"method":"workbench/disconnected"})); }
       }
@@ -185,27 +249,12 @@ impl CodexConversations {
     *current = Some(client.clone());
     Ok(client)
   }
-  async fn owned_thread(&self, client: &Client, id: &str) -> Result<Value, String> {
-    let result = client.request("thread/read", json!({"threadId":id,"includeTurns":false})).await?;
+  async fn owned_thread(&self, client: &Client, id: &str, include_turns: bool) -> Result<Value, String> {
+    let mut result = client.request("thread/read", json!({"threadId":id,"includeTurns":include_turns})).await?;
     let document_workspace = conversation_documents::workspace(&self.root, id);
     let expected = document_workspace.canonicalize().unwrap_or(document_workspace);
     if result["thread"]["cwd"].as_str() != self.workspace().to_str() && result["thread"]["cwd"].as_str() != expected.to_str() { return Err("This session does not belong to Nooki conversations".into()); }
-    Ok(result["thread"].clone())
-  }
-  async fn turns_page(&self, client: &Client, thread_id: &str, cursor: Option<&str>, limit: usize) -> Result<Value, String> {
-    const CURSOR_PREFIX: &str = "nooki-legacy-turn:";
-    let result = client.request("thread/read", json!({"threadId":thread_id,"includeTurns":true})).await?;
-    let turns = result["thread"]["turns"].as_array().ok_or("Codex returned invalid history")?;
-    let end = if let Some(cursor) = cursor {
-      let id = cursor.strip_prefix(CURSOR_PREFIX).ok_or("Unsupported conversation history cursor")?;
-      turns.iter().position(|turn| turn["id"] == id).ok_or("Conversation history cursor is no longer available")?
-    } else { turns.len() };
-    let start = end.saturating_sub(limit);
-    let data: Vec<_> = turns[start..end].iter().rev().cloned().collect();
-    let next_cursor = if start > 0 {
-      Some(format!("{CURSOR_PREFIX}{}", turns[start]["id"].as_str().ok_or("Codex returned a turn without an ID")?))
-    } else { None };
-    Ok(json!({"data":data,"nextCursor":next_cursor}))
+    Ok(result["thread"].take())
   }
   pub async fn models(&self) -> Result<Value, String> {
     let client = self.connect().await?;
@@ -228,7 +277,7 @@ impl CodexConversations {
   }
   pub async fn change(&self, id: &str, action: ConversationAction) -> Result<(), String> {
     let client = self.connect().await?;
-    let thread = self.owned_thread(&client, id).await?;
+    let thread = self.owned_thread(&client, id, false).await?;
     if thread["status"]["type"] == "active" { return Err("请等待会话完成后再操作 / Wait for this conversation to finish".into()); }
     if matches!(action, ConversationAction::Delete) {
       let mut cursor = None;
@@ -251,6 +300,54 @@ impl CodexConversations {
     let client=self.connect().await?;
     let _=client.request("thread/name/set",json!({"threadId":thread["id"],"name":title})).await;
     thread["name"]=json!(title);Ok(thread)
+  }
+  pub async fn edit_history(&self, id: &str, edit: &crate::conversation_host::EditTarget, request: &str) -> Result<Value, String> {
+    let client = self.connect().await?;
+    let _guard = client.edit_lock.lock().await;
+    if request.is_empty() || !request.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid edit request".into()); }
+    let receipt = self.root.join("codex-edit-receipts").join(format!("{request}.json"));
+    if client.routes.lock().map_err(|_| "Chat routing unavailable")?.applied(id, request) {
+      return self.read(id, None).await;
+    }
+    let intent = read_receipt(&receipt, id)?;
+    if intent.as_ref().is_some_and(|r| r["done"] == true) { return self.read(id, None).await; }
+    let source = self.owned_thread(&client, id, true).await?;
+    let turns = source["turns"].as_array().ok_or("Invalid Codex history")?;
+    let ids: Vec<_> = turns.iter().map(|t| &t["id"]).collect();
+    if intent.as_ref().is_some_and(|r| r["prefix"] == json!(ids)) {
+      // The app closed after the server reverted but before the local acknowledgement.
+      write_receipt(&receipt, &json!({"threadId":id,"done":true}))?;
+      return self.read(id, None).await;
+    }
+    let prefix = edit.prefix(turns)?;
+    if source["status"]["type"] == "active" { return Err("Wait for the current turn to finish".into()); }
+    if source["historyMode"] == "paginated" {
+      write_receipt(&receipt, &json!({"threadId":id,"prefix":ids[..prefix.len()]}))?;
+      client.request("thread/resume", json!({"threadId":id,"excludeTurns":true})).await?;
+      client.request("thread/revert", json!({"threadId":id,"beforeTurnId":edit.turn_id})).await?;
+      write_receipt(&receipt, &json!({"threadId":id,"done":true}))?;
+    } else {
+      let mut params = json!({"cwd":self.workspace(),"approvalPolicy":"never","sandbox":"read-only","developerInstructions":self.developer_instructions(id)});
+      let result = if let Some(last) = prefix.last() {
+        params["threadId"] = json!(id);
+        params["lastTurnId"] = last["id"].clone();
+        client.request("thread/fork", params).await?
+      } else {
+        if self.capability_tools_enabled(id) { params["dynamicTools"] = json!([capability_dynamic_tool(&self.root)]); }
+        client.request("thread/start", params).await?
+      };
+      let thread = &result["thread"];
+      let child = thread["id"].as_str().filter(|child| *child != id).ok_or("Missing replacement thread")?;
+      if !thread["turns"].as_array().is_some_and(|history| history.iter().map(|t| &t["id"]).eq(prefix.iter().map(|t| &t["id"]))) {
+        return Err("Codex did not retain the selected history boundary".into());
+      }
+      if let Some(title) = source["name"].as_str().filter(|s| !s.is_empty()) {
+        client.request("thread/name/set", json!({"threadId":child,"name":title})).await?;
+      }
+      client.routes.lock().map_err(|_| "Chat routing unavailable")?.replace(&self.root,id,child,&source["createdAt"],request)?;
+    }
+    if prefix.is_empty() { client.fresh.lock().map_err(|_| "Codex session state unavailable")?.insert(id.into()); }
+    self.read(id, None).await
   }
   pub async fn create_board_thread(&self, title: &str) -> Result<Value, String> {
     let title = title.trim();
@@ -290,7 +387,10 @@ impl CodexConversations {
     let mut params = json!({"cwd":self.workspace(),"ephemeral":false,"approvalPolicy":"never","sandbox":"read-only","developerInstructions":CONVERSATION_INSTRUCTIONS});
     if title.is_some() {
       params["config"] = Self::board_config(&client, &self.workspace()).await?;
-    } else if self.capability_bridge.is_some() { params["dynamicTools"] = json!([capability_dynamic_tool(&self.root)]); }
+    } else {
+      params["developerInstructions"] = json!(CODEX_DOCUMENT_INSTRUCTIONS);
+      if self.capability_bridge.is_some() { params["dynamicTools"] = json!([capability_dynamic_tool(&self.root)]); }
+    }
     let result = client.request("thread/start", params).await?;
     if title.is_some() { Self::verify_board_sandbox(&result)?; }
     let mut thread = result["thread"].clone();
@@ -309,20 +409,42 @@ impl CodexConversations {
   }
   pub async fn read(&self, id: &str, cursor: Option<String>) -> Result<Value, String> {
     let client = self.connect().await?;
-    let mut thread = self.owned_thread(&client, id).await?;
+    const CURSOR_PREFIX: &str = "nooki-legacy-turn:";
+    let fresh = client.fresh.lock().map_err(|_| "Codex session state unavailable")?.contains(id);
+    let mut thread = self.owned_thread(&client, id, !fresh).await?;
     if self.capability_bridge.is_some() { thread["capabilityTools"] = json!(if self.capability_tools_enabled(id) { "available" } else { "new-conversation-required" }); }
-    if client.fresh.lock().map_err(|_| "Codex session state unavailable")?.contains(id) { thread["nextCursor"] = Value::Null; return Ok(thread); }
-    let page = self.turns_page(&client, id, cursor.as_deref(), 30).await?;
-    let mut turns = page["data"].as_array().cloned().unwrap_or_default();
-    turns.reverse();
-    for turn in &mut turns { sanitize_turn(turn); }
-    thread["turns"] = json!(turns);
-    thread["nextCursor"] = page["nextCursor"].clone();
+    thread["approvals"] = thread_approvals(&client.approvals.lock().await[..], &json!(id));
+    thread["nextCursor"] = Value::Null;
+    if fresh { return Ok(thread); }
+    let turns = thread["turns"].as_array_mut().ok_or("Codex returned invalid history")?;
+    if let Some(cursor) = cursor {
+      let boundary = cursor.strip_prefix(CURSOR_PREFIX).ok_or("Unsupported conversation history cursor")?;
+      let end = turns.iter().position(|turn| turn["id"] == boundary).ok_or("Conversation history cursor is no longer available")?;
+      turns.truncate(end);
+    }
+    let start = turns.len().saturating_sub(30);
+    turns.drain(..start);
+    for turn in turns.iter_mut() { sanitize_turn(turn); }
+    if start > 0 {
+      let boundary = turns[0]["id"].as_str().ok_or("Codex returned a turn without an ID")?;
+      thread["nextCursor"] = json!(format!("{CURSOR_PREFIX}{boundary}"));
+    }
     Ok(thread)
+  }
+  pub async fn answer_approval(&self, thread_id: &str, request_id: &Value, request_token: &str, decision: &str) -> Result<(), String> {
+    let current = self.client.lock().await;
+    let client = current.as_ref().filter(|c| c.alive.load(Ordering::Relaxed)).ok_or("Codex is disconnected")?;
+    let mut requests = client.approvals.lock().await;
+    let index = requests.iter().position(|r| r["id"] == *request_id && r["requestToken"] == request_token && r["params"]["threadId"] == thread_id).ok_or("This request is no longer pending")?;
+    let result = crate::task_goals::native_response(&requests[index], &json!({"decision":decision}))?;
+    client.send(json!({"id":request_id,"result":result})).await?;
+    requests.remove(index);
+    (self.sink)(approval_event(&requests, &json!(thread_id)));
+    Ok(())
   }
   pub async fn answer_question(&self, thread_id: &str, turn_id: &str, item_id: &str, answers: &[String]) -> Result<(), String> {
     let client = self.connect().await?;
-    self.owned_thread(&client, thread_id).await?;
+    self.owned_thread(&client, thread_id, false).await?;
     let mut sent = client.answers.lock().await;
     let key = (thread_id.to_string(), item_id.to_string());
     let reply_id = format!("async-answer-{item_id}");
@@ -340,15 +462,12 @@ impl CodexConversations {
     Ok(())
   }
   async fn find_turn(&self, client: &Client, thread_id: &str, turn_id: Option<&str>, request_id: &str) -> Result<Option<Value>, String> {
-    let mut cursor: Option<String> = None;
-    loop {
-      let page = self.turns_page(client, thread_id, cursor.as_deref(), 50).await?;
-      for turn in page["data"].as_array().ok_or("Codex returned invalid history")? {
-        if turn_id == turn["id"].as_str() || turn["items"].as_array().is_some_and(|items| items.iter().any(|item| item["type"] == "userMessage" && item["clientId"] == request_id)) { return Ok(Some(turn.clone())); }
-      }
-      cursor = page["nextCursor"].as_str().map(str::to_owned);
-      if cursor.is_none() { return Ok(None); }
-    }
+    let result = client.request("thread/read", json!({"threadId":thread_id,"includeTurns":true})).await?;
+    let turns = result["thread"]["turns"].as_array().ok_or("Codex returned invalid history")?;
+    Ok(turns.iter().rev().find(|turn| {
+      turn_id.is_some_and(|id| turn["id"] == id) || turn["items"].as_array().is_some_and(|items|
+        items.iter().any(|item| item["type"] == "userMessage" && item["clientId"] == request_id))
+    }).cloned())
   }
   pub async fn run(&self, thread_id: &str, message: &str, context: &str, request_id: &str, cancelled: CancellationToken) -> Result<Value, String> {
     self.run_with_documents(thread_id, message, context, request_id, &DocumentInputs::default(), &[], cancelled).await
@@ -357,9 +476,12 @@ impl CodexConversations {
     if request_id.is_empty() || !request_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid conversation request ID".into()); }
     let client = self.connect().await?;
     let events = client.events.subscribe();
-    self.owned_thread(&client, thread_id).await?;
+    self.owned_thread(&client, thread_id, false).await?;
     let receipt = self.root.join("codex-turn-receipts").join(format!("{request_id}.json"));
     let previous = read_receipt(&receipt, thread_id)?;
+    if previous.as_ref().is_some_and(|receipt| receipt["manualApproval"] == true) {
+      client.set_manual(thread_id, true)?;
+    }
     client.request("thread/resume", json!({"threadId":thread_id,"excludeTurns":true})).await?;
     let turn = self.find_turn(&client, thread_id, previous.as_ref().and_then(|p| p["turnId"].as_str()), request_id).await?
       .ok_or("未找到原执行记录，未重新发送消息。请刷新会话后确认 / Original execution not found. No message was resent. Refresh the conversation to check.")?;
@@ -382,7 +504,7 @@ impl CodexConversations {
     if request_id.is_empty() || !request_id.bytes().all(|b|b.is_ascii_alphanumeric() || b == b'-') { return Err("Invalid conversation request ID".into()); }
     let client = self.connect().await?;
     let events = client.events.subscribe();
-    let session = self.owned_thread(&client, thread_id).await?;
+    let session = self.owned_thread(&client, thread_id, false).await?;
     let fresh = client.fresh.lock().map_err(|_| "Codex session state unavailable")?.contains(thread_id);
     let receipt = self.root.join("codex-turn-receipts").join(format!("{request_id}.json"));
     let previous = read_receipt(&receipt, thread_id)?;
@@ -394,6 +516,13 @@ impl CodexConversations {
     if cancelled.is_cancelled() { return Err("Task cancelled".into()); }
     let document_context = conversation_documents::prepare(&self.root, thread_id, request_id, inputs)?;
     let document_workspace = conversation_documents::workspace(&self.root, thread_id).canonicalize().map_err(|e| e.to_string())?;
+    let read_only = board || options.is_some_and(|o| o.read_only);
+    let mode = options.and_then(|o| o.approval_mode).filter(|_| !read_only);
+    let manual = mode == Some(ConversationApprovalMode::Ask);
+    let full = mode == Some(ConversationApprovalMode::Full);
+    let policy = if mode.is_some() && !full { "on-request" } else { "never" };
+    let reviewer = if mode == Some(ConversationApprovalMode::Assisted) { "auto_review" } else { "user" };
+    client.set_manual(thread_id, manual)?;
     if !fresh {
       let mut params = json!({"threadId":thread_id,"excludeTurns":true,"cwd":document_workspace,"approvalPolicy":"never"});
       if board {
@@ -401,7 +530,9 @@ impl CodexConversations {
         params["config"] = Self::board_config(&client, &document_workspace).await?;
         params["developerInstructions"] = json!(CONVERSATION_INSTRUCTIONS);
       } else {
-        params["sandbox"] = json!("workspace-write");
+        params["sandbox"] = json!(if read_only { "read-only" } else if full { "danger-full-access" } else { "workspace-write" });
+        params["approvalPolicy"] = json!(policy);
+        if mode.is_some() { params["approvalsReviewer"] = json!(reviewer); }
         params["developerInstructions"] = json!(self.developer_instructions(thread_id));
         params["config"] = json!({"sandbox_workspace_write.writable_roots":[],"sandbox_workspace_write.network_access":false,"sandbox_workspace_write.exclude_tmpdir_env_var":true,"sandbox_workspace_write.exclude_slash_tmp":true});
       }
@@ -422,11 +553,14 @@ impl CodexConversations {
         if let Some(value) = &options.effort { params["effort"] = json!(value); }
         if let Some(value) = &options.speed { params["serviceTierForTurn"] = json!(value); }
       }
-      params["sandboxPolicy"] = if board || options.is_some_and(|o| o.read_only) { json!({"type":"readOnly","networkAccess":false}) }
+      params["approvalPolicy"] = json!(policy);
+      if mode.is_some() { params["approvalsReviewer"] = json!(reviewer); }
+      params["sandboxPolicy"] = if full { json!({"type":"dangerFullAccess"}) }
+        else if read_only { json!({"type":"readOnly","networkAccess":false}) }
         else { json!({"type":"workspaceWrite","writableRoots":[document_workspace],"networkAccess":false,"excludeTmpdirEnvVar":true,"excludeSlashTmp":true}) };
       let result = client.request("turn/start", params).await?;
       let turn = result["turn"].clone();
-      if let Err(error) = write_receipt(&receipt, &json!({"threadId":thread_id,"turnId":turn["id"]})) {
+      if let Err(error) = write_receipt(&receipt, &json!({"threadId":thread_id,"turnId":turn["id"],"manualApproval":manual})) {
         let _ = client.request("turn/interrupt",json!({"threadId":thread_id,"turnId":turn["id"]})).await;
         return Err(error);
       }
@@ -442,8 +576,8 @@ impl CodexConversations {
         Some("completed") => {
           if cancelled.is_cancelled() { return Err("Task cancelled".into()); }
           if !conversation_documents::has_output(&self.root, thread_id, request_id) {
-            let latest = self.turns_page(&client, thread_id, None, 1).await?;
-            if latest["data"][0]["id"] != turn_id { return Err("This turn's document result was not retained before newer work. Open the latest document result instead.".into()); }
+            let thread = self.owned_thread(&client, thread_id, true).await?;
+            if !thread["turns"].as_array().and_then(|turns| turns.last()).is_some_and(|last| last["id"] == turn_id) { return Err("This turn's document result was not retained before newer work. Open the latest document result instead.".into()); }
           }
           let artifacts = conversation_documents::complete(&self.root, thread_id, request_id)?;
           return Ok(json!({"threadId":thread_id,"turnId":turn_id,"artifacts":artifacts}));

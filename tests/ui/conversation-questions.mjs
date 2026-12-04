@@ -101,7 +101,7 @@ try {
   await card.locator('summary').click();
   await page.evaluate(() => window.qa.finish());
   await page.locator('.conversation-answer').getByText('周报已完成。', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: '保存到资料库', exact: true }).count(), 1, 'Only the final answer can be saved');
+  assert.equal(await page.getByRole('button', { name: '保存到资料库', exact: true }).count(), 0, 'Ordinary replies have no Library save action');
   await page.reload(); await openThread();
   await page.locator('.conversation-turn-process > summary').click();
   await card.getByText('已回答', { exact: true }).waitFor();

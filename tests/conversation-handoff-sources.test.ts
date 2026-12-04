@@ -7,7 +7,7 @@ const values=new Map<string,string>()
 Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage:{getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value)},__TAURI_INTERNALS__:{invoke:async(command:string,args:any)=>{
   calls.push({command,args})
   if(command==='conversation_handoff_sources') return Array.from({length:sourceCount},(_,i)=>({reference:{kind:'library-document',documentId:`document-${i}`,title:`Source ${i}`,revision:'original',snapshotId:'manual-send'},content:'Retained original text',documentDate:'2026-11-26'}))
-  if(command==='conversation_run') return {threadId:'chat',turnId:'turn'}
+  if(command==='conversation_run' || command==='conversation_reconnect') return {threadId:'chat',turnId:'turn'}
   throw new Error(`Unexpected ${command}`)
 }}}})
 const {respond}=await import('../src/features/conversation/conversation-jobs.ts')
@@ -42,4 +42,22 @@ test('invalid offers, board sessions and cancellation fail before native work; c
   await assert.rejects(respond.run(input,context()),/50/)
   assert.equal(calls.some(c=>c.command==='conversation_run'),false)
   sourceCount=2
+})
+
+test('recovering an edit sends only if the agent turn could not yet have started', async () => {
+  const edit = { turnId: 'turn', itemId: 'user', lastTurnId: 'turn' }
+  for (const previousStage of [null, 'sources', 'edit-history', 'codex-turn']) {
+    calls.length = 0
+    const stages: string[] = []
+    await respond.recover!({ ...input, edit }, {
+      ...context(), previousStage,
+      step: async <T>(key: string, operation: () => Promise<T>) => {
+        stages.push(key)
+        return key === 'edit-history' ? true as T : operation()
+      },
+    })
+    const started = previousStage === 'codex-turn'
+    assert.deepEqual(stages, started ? ['codex-turn'] : ['sources', 'edit-history', 'codex-turn'])
+    assert.deepEqual(calls.map(c => c.command), started ? ['conversation_reconnect'] : ['conversation_handoff_sources', 'conversation_run'])
+  }
 })

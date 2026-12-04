@@ -1,7 +1,45 @@
 use app_lib::{capability_bridge::CapabilityBridge, codex_conversations::CodexConversations, conversation_documents::{self, Attachment, DocumentInputs}, conversation_host::ConversationHost, source_snapshots, document_library::{self, DocumentPublication}};
 use serde_json::{json, Value};
+use app_lib::conversation_host::{ConversationApprovalMode, TurnOptions};
 use std::{path::PathBuf, sync::{Arc, Mutex}};
 use tokio_util::sync::CancellationToken;
+#[tokio::test]
+async fn editing_replaces_the_suffix_in_the_same_chat_and_keeps_its_workspace() {
+  for paginated in [false, true] {
+    let (root, bridge, _) = fixture();
+    if paginated { std::fs::create_dir_all(root.join("conversation-workspace")).unwrap(); std::fs::write(root.join("conversation-workspace/paginated"), "").unwrap(); }
+    let source = bridge.create().await.unwrap();
+    let id = source["id"].as_str().unwrap();
+    for (request,message) in [("first","first"),("second","second"),("third","third")] {
+      bridge.run(id,message,"",request,CancellationToken::new()).await.unwrap();
+    }
+    let file = conversation_documents::workspace(&root, id).join("draft.md");
+    std::fs::write(&file, "already saved locally").unwrap();
+    let mut target = app_lib::conversation_host::EditTarget { turn_id:"turn-2".into(),item_id:"user-2".into(),last_turn_id:"wrong".into() };
+    assert!(bridge.edit_history(id,&target,"edit").await.is_err());
+    target.last_turn_id = "turn-3".into();
+    let retained = bridge.edit_history(id,&target,"edit").await.unwrap();
+    assert_eq!(retained["id"], id);
+    assert_eq!(retained["turns"].as_array().unwrap().len(), 1);
+    assert_eq!(bridge.edit_history(id,&target,"edit").await.unwrap()["turns"], retained["turns"]);
+    bridge.run(id,"revised","","edit",CancellationToken::new()).await.unwrap();
+    drop(bridge);
+    let bridge = CodexConversations::new(root.join("codex").to_string_lossy().into(),root.clone(),Arc::new(|_|{}));
+    let history = bridge.read(id,None).await.unwrap();
+    assert_eq!(history["turns"].as_array().unwrap().len(),2);
+    assert_eq!(history["turns"][1]["items"][0]["content"][0]["text"],"revised");
+    let listed = bridge.list(None,false).await.unwrap();
+    assert_eq!(listed["data"].as_array().unwrap().len(),1);
+    assert_eq!(listed["data"][0]["id"],id);
+    let first = app_lib::conversation_host::EditTarget {turn_id:"turn-1".into(),item_id:"user-1".into(),last_turn_id:"turn-2".into()};
+    assert_eq!(bridge.edit_history(id,&first,"first-edit").await.unwrap()["turns"],json!([]));
+    bridge.run(id,"new beginning","","first-edit",CancellationToken::new()).await.unwrap();
+    assert_eq!(bridge.read(id,None).await.unwrap()["turns"].as_array().unwrap().len(),1);
+    assert_eq!(std::fs::read_to_string(file).unwrap(),"already saved locally");
+    drop(bridge); let _ = std::fs::remove_dir_all(root);
+  }
+}
+
 #[tokio::test]
 async fn async_question_answers_steer_the_original_turn_and_survive_history() {
   let (root, bridge, events) = fixture(); let bridge = Arc::new(bridge);
@@ -213,6 +251,33 @@ async fn native_sessions_stream_resume_and_recover_completed_turns_without_dupli
   drop(reopened); let _=std::fs::remove_dir_all(root);
 }
 #[tokio::test]
+async fn reconnect_checks_a_long_history_once_without_resubmitting() {
+  let (root, bridge, _) = fixture();
+  let workspace = root.join("conversation-workspace");
+  std::fs::create_dir_all(&workspace).unwrap();
+  let id = "session-long";
+  let turns: Vec<_> = (1..=175).map(|index| json!({
+    "id":format!("turn-{index}"), "status":if index == 1 { "interrupted" } else { "completed" },
+    "items":[{"type":"userMessage","clientId":format!("request-{index}")}]
+  })).collect();
+  std::fs::write(workspace.join("fake-history.json"), json!({
+    (id):{"id":id,"cwd":workspace,"turns":turns,"status":{"type":"idle"}}
+  }).to_string()).unwrap();
+
+  let mut reads = Vec::new();
+  for (request, expected_error) in [("request-1", "Codex turn interrupted"), ("absent", "Original execution not found")] {
+    let trace = workspace.join("fake-requests.jsonl");
+    std::fs::write(&trace, "").unwrap();
+    let result = bridge.reconnect(id, request, CancellationToken::new()).await.unwrap_err();
+    assert!(result.contains(expected_error), "{result}");
+    let requests: Vec<Value> = std::fs::read_to_string(&trace).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert!(!requests.iter().any(|r| r["method"] == "turn/start"));
+    reads.push(requests.iter().filter(|r| r["method"] == "thread/read" && r["params"]["includeTurns"] == true).count());
+  }
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+  assert_eq!(reads, [1, 1], "One full history read per reconnect in a 175-turn conversation");
+}
+#[tokio::test]
 async fn thread_history_paginates_without_requesting_unsupported_turn_listing() {
   let (root, bridge, _) = fixture();
   let thread = bridge.create().await.unwrap(); let id = thread["id"].as_str().unwrap();
@@ -327,15 +392,105 @@ fn platform_source_snapshots_are_immutable_and_cannot_read_unselected_documents(
 async fn composer_options_reach_the_codex_turn() {
   let (root, bridge, _) = fixture();
   let thread = bridge.create().await.unwrap();
-  let options = app_lib::conversation_host::TurnOptions { read_only: true, model: Some("local-model".into()), effort: Some("high".into()), speed: Some("priority".into()) };
+  let options = serde_json::from_value(json!({"readOnly":true,"model":"local-model","effort":"high","speed":"priority"})).unwrap();
   bridge.run_with_options(thread["id"].as_str().unwrap(), "hello", "", "custom-options", &DocumentInputs::default(), &[], Some(&options), CancellationToken::new()).await.unwrap();
   let log = std::fs::read_to_string(root.join("conversation-workspace/fake-requests.jsonl")).unwrap();
   let turn = log.lines().map(|line| serde_json::from_str::<Value>(line).unwrap()).find(|r| r["method"] == "turn/start").unwrap();
   let params = &turn["params"];
   assert_eq!(params["sandboxPolicy"], json!({"type":"readOnly","networkAccess":false}));
+  assert_eq!(params["approvalPolicy"], "never");
   assert_eq!(params["model"], "local-model");
   assert_eq!(params["effort"], "high");
   assert_eq!(params["serviceTierForTurn"], "priority");
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn conversation_approval_modes_apply_to_each_turn() {
+  use ConversationApprovalMode::{Ask, Assisted, Full};
+  let (root, bridge, _) = fixture();
+  let thread = bridge.create().await.unwrap();
+  let id = thread["id"].as_str().unwrap();
+  let trace = root.join("conversation-workspace/fake-requests.jsonl");
+  // Returning to Ask after Full must reinstate the workspace and network restrictions.
+  for (index, (mode, policy, reviewer, sandbox)) in [
+    (Ask, "on-request", "user", "workspaceWrite"),
+    (Assisted, "on-request", "auto_review", "workspaceWrite"),
+    (Full, "never", "user", "dangerFullAccess"),
+    (Ask, "on-request", "user", "workspaceWrite"),
+  ].into_iter().enumerate() {
+    let request_id = format!("approval-mode-{index}");
+    let options = TurnOptions { approval_mode: Some(mode), read_only: false, model: None, effort: None, speed: None };
+    bridge.run_with_options(id, "hello", "", &request_id, &DocumentInputs::default(), &[], Some(&options), CancellationToken::new()).await.unwrap();
+    let requests = std::fs::read_to_string(&trace).unwrap();
+    let turn = requests.lines().map(|line| serde_json::from_str::<Value>(line).unwrap())
+      .find(|r| r["method"] == "turn/start" && r["params"]["clientUserMessageId"] == request_id).unwrap();
+    let params = &turn["params"];
+    assert_eq!(params["approvalPolicy"], policy);
+    assert_eq!(params["approvalsReviewer"], reviewer);
+    assert_eq!(params["sandboxPolicy"]["type"], sandbox);
+    if sandbox == "workspaceWrite" {
+      assert_eq!(params["sandboxPolicy"]["networkAccess"], false);
+      assert_eq!(params["sandboxPolicy"]["writableRoots"], json!([conversation_documents::workspace(&root, id).canonicalize().unwrap()]));
+    }
+  }
+  drop(bridge); let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn conversation_approval_requests_are_scoped_and_answered_once() {
+  let (root, bridge, _) = fixture();
+  let bridge = Arc::new(bridge);
+  let thread = bridge.create().await.unwrap();
+  let other = bridge.create().await.unwrap();
+  let id = thread["id"].as_str().unwrap();
+  let other_id = other["id"].as_str().unwrap();
+  for (index, (prompt, method, decision, result)) in [
+    ("approve-command", "item/commandExecution/requestApproval", Some("accept"), json!({"decision":"accept"})),
+    ("approve-permissions", "item/permissions/requestApproval", Some("decline"), json!({"permissions":{},"scope":"turn"})),
+    ("approve-permissions", "item/permissions/requestApproval", Some("accept"), json!({"permissions":{"network":{"enabled":true}},"scope":"turn"})),
+    ("approve-command", "item/commandExecution/requestApproval", None, Value::Null),
+  ].into_iter().enumerate() {
+    let worker = bridge.clone();
+    let session = id.to_owned();
+    let token = CancellationToken::new();
+    let run_token = token.clone();
+    let handle = tokio::spawn(async move {
+      let options = TurnOptions { approval_mode: Some(ConversationApprovalMode::Ask), read_only: false, model: None, effort: None, speed: None };
+      worker.run_with_options(&session, prompt, "", &format!("approval-request-{index}"), &DocumentInputs::default(), &[], Some(&options), run_token).await
+    });
+    let pending = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+      loop {
+        let history = bridge.read(id, None).await.unwrap();
+        if let Some(request) = history["approvals"].as_array().and_then(|requests| requests.first()) { break request.clone(); }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+      }
+    }).await.expect("The server request should be visible while the turn is running");
+    assert_eq!(pending["method"], method);
+    let approval_id = &pending["id"];
+    let request_token = pending["requestToken"].as_str().unwrap();
+    assert!(bridge.answer_approval(id, approval_id, "obsolete", "accept").await.is_err());
+    assert!(!approval_id.is_null());
+    assert!(bridge.read(other_id, None).await.unwrap()["approvals"].as_array().is_none_or(Vec::is_empty));
+    let Some(decision) = decision else {
+      token.cancel();
+      assert!(tokio::time::timeout(std::time::Duration::from_secs(5), handle).await.unwrap().unwrap().is_err());
+      assert!(bridge.read(id, None).await.unwrap()["approvals"].as_array().is_none_or(Vec::is_empty));
+      assert!(bridge.answer_approval(id, approval_id, request_token, "accept").await.is_err(), "An unanswered request expires when its turn is interrupted");
+      continue;
+    };
+    assert!(bridge.answer_approval(other_id, approval_id, request_token, decision).await.is_err());
+    assert!(bridge.answer_approval(id, approval_id, request_token, "invalid").await.is_err());
+    bridge.answer_approval(id, approval_id, request_token, decision).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), handle).await.unwrap().unwrap().unwrap();
+    assert!(bridge.answer_approval(id, approval_id, request_token, decision).await.is_err());
+    assert!(bridge.read(id, None).await.unwrap()["approvals"].as_array().is_none_or(Vec::is_empty));
+    let log = std::fs::read_to_string(root.join("conversation-workspace/fake-requests.jsonl")).unwrap();
+    let replies: Vec<Value> = log.lines().map(|line| serde_json::from_str::<Value>(line).unwrap())
+      .filter(|r| r.get("method").is_none() && &r["id"] == approval_id).collect();
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0]["result"], result);
+  }
   drop(bridge); let _ = std::fs::remove_dir_all(root);
 }
 
@@ -461,6 +616,7 @@ async fn board_turns_use_a_named_codex_thread_and_disable_configured_tools() {
   }
   for call in calls.iter().filter(|call| call["method"] == "turn/start") {
     assert_eq!(call["params"]["sandboxPolicy"], json!({"type":"readOnly","networkAccess":false}));
+    assert_eq!(call["params"]["approvalPolicy"], "never");
   }
   drop(bridge);
   let _ = std::fs::remove_dir_all(root);

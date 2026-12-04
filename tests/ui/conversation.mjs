@@ -63,14 +63,45 @@ await page.addInitScript((installed)=>{
   }
   if(command==='tasks_read')return tasks;
   if(command==='tasks_write'){tasks=args.records;return}
+  if(command==='conversation_models')window.qa.modelReads=(window.qa.modelReads||0)+1;
   if(command==='conversation_models')return {models:[{model:'local-model',displayName:'Local model',isDefault:true,defaultReasoningEffort:'medium',supportedReasoningEfforts:[{reasoningEffort:'medium'},{reasoningEffort:'high'}],serviceTiers:[{id:'priority',name:'Fast'}]}]};
   if(command==='skill_pool_list')return [{name:'test-skill',title:'Test skill',description:'test'}];
   if(command==='conversation_list' && args.cursor)return {data:[{id:'earliest',preview:'更早创建但最近更新',createdAt:0,updatedAt:9999999999,turns:[]}],nextCursor:null};
   if(command==='conversation_list')return {data:[...(current ? [{...current,turns:[]}] : []),{...old,turns:[]},...(window.qa.additional || [])],nextCursor:window.qa.more ? 'older-page' : null};
+  if(command==='conversation_answer_approval'){
+   const {threadId,requestId,requestToken,decision}=args;
+   if(threadId!==old.id || !old.approvals?.some(request=>request.id===requestId && request.requestToken===requestToken)) throw new Error('Unknown approval request');
+   (window.qa.approvalReplies??=[]).push({threadId,requestId,decision});
+   old.approvals=old.approvals.filter(request=>request.id!==requestId);
+   return;
+  }
   if(command==='conversation_read'){await new Promise(r=>setTimeout(r,window.qa.readDelay));return structuredClone(args.id==='old'?old:current??{id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]})}
+  if(command==='conversation_edit_history'){
+   window.qa.editRequest=args;
+   await new Promise(resolve=>window.qa.applyEdit=resolve);
+   const index=old.turns.findIndex(turn=>turn.id===args.edit.turnId);
+   if(index<0 || args.threadId!==old.id) throw new Error('Unexpected edit target');
+   old.turns=old.turns.slice(0,index);
+   return structuredClone(old);
+  }
   if(command==='conversation_create'){await new Promise(r=>setTimeout(r,700));if(window.qa.failCreate){window.qa.failCreate=false;throw new Error('模拟创建失败')}return {id:'new-session',preview:'',createdAt:2,updatedAt:2,turns:[]}}
+  if(command==='conversation_run' && args.request.threadId==='old'){
+   window.qa.edited=args.request;
+   old.turns.push({id:'edited-turn',status:'completed',items:[{id:'edited-user',type:'userMessage',clientId:args.request.requestId,content:[{type:'text',text:args.request.message}]},{id:'edited-answer',type:'agentMessage',text:'重新生成的回复'}]});
+   return {threadId:old.id,turnId:'edited-turn'};
+  }
   if(command==='conversation_run')return new Promise(resolve=>{
    window.qa.options=args.request.options;
+   if(current){
+    const turn={id:'follow-up',status:'inProgress',items:[{id:'follow-up-user',type:'userMessage',clientId:args.request.requestId,content:[{type:'text',text:args.request.message}]}]};
+    window.qa.startFollowUp=()=>{current.turns.push(turn);window.qa.emit('turn/started',{threadId:current.id,turn})};
+    window.qa.finishFollowUp=()=>{
+     turn.status='completed';turn.items.push({id:'follow-up-answer',type:'agentMessage',text:'第二轮回复'});
+     window.qa.emit('turn/completed',{threadId:current.id,turn});
+     resolve({threadId:current.id,turnId:turn.id,artifacts:[]});
+    };
+    return;
+   }
    window.qa.startTurn=()=>{
     const user={id:'native-user',type:'userMessage',clientId:args.request.requestId,content:[{type:'text',text:args.request.message}]};
     const turn={id:'native-turn',status:'inProgress',startedAt:100,items:[user,{id:'native-progress',type:'agentMessage',phase:'commentary',text:'核对资料的进展'},{id:'native-summary',type:'reasoning',summary:['公开思考摘要']},{id:'native-tool',type:'commandExecution',command:'read document',aggregatedOutput:'工具结果',status:'completed'}]};
@@ -82,7 +113,7 @@ await page.addInitScript((installed)=>{
     current.turns[0].status='completed';
     current.turns[0].completedAt=165; current.turns[0].durationMs=65000;
     window.qa.emit('turn/completed',{threadId:current.id,turn:current.turns[0]});
-    resolve({threadId:current.id,turnId:current.turns[0].id});
+    resolve({threadId:current.id,turnId:current.turns[0].id,artifacts:[{id:"result-file",name:"result.md",content:"保存测试正文",before:null}]});
    };
   });
   throw new Error('Unexpected '+command);
@@ -155,6 +186,9 @@ assert.equal(await page.locator('.conversation-toolbar').getByText('Codex', {exa
 assert.equal(await page.getByRole('button', {name:'刷新对话'}).count(), 0);
 const historyProcess=page.locator('.conversation-turn-process');
 await historyProcess.waitFor();
+const markdownAnswer=page.locator('.conversation-answer').filter({has:page.locator('.conversation-code-block')});
+await markdownAnswer.getByRole('button',{name:'复制回复'}).click();
+assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await page.evaluate(()=>window.qa.old.turns[0].items.find(i=>i.id==='old-answer').text));
 const weeklyCard=page.locator('.conversation-artifact').filter({hasText:'工作周报.md'});
 await weeklyCard.waitFor();
 await weeklyCard.getByRole('button',{name:'预览',exact:true}).click();
@@ -241,8 +275,15 @@ await composer.press('Shift+Enter');
 assert.equal(await composer.inputValue(), 'nooki\n', 'Shift+Enter still inserts a newline');
 const add = page.getByRole('button',{name:'添加到消息',exact:true});
 await add.click();
-await page.getByRole('menuitem',{name:'调用技能'}).click();
-await page.getByRole('option',{name:/test-skill/}).click();
+const additions=page.getByRole('menu',{name:'添加到消息',exact:true});
+await additions.getByRole('menuitem',{name:'引用资料',exact:true}).waitFor();
+assert.equal(await additions.getByRole('menuitem',{name:'上传附件',exact:true}).isVisible(),true);
+const addMenuBounds=await additions.boundingBox(), addButtonBounds=await add.boundingBox();
+assert.ok(addMenuBounds.y+addMenuBounds.height<=addButtonBounds.y,'Add opens above the bottom-left trigger');
+await additions.getByRole('menuitem',{name:/每日总结/}).click();
+assert.match(await composer.inputValue(),/qa\.commands/);
+await add.click();
+await additions.getByRole('menuitem',{name:/test-skill/i}).click();
 assert.match(await composer.inputValue(), /\$test-skill/);
 await add.click();
 await page.getByRole('menuitem',{name:'引用资料',exact:true}).click();
@@ -252,12 +293,37 @@ await add.click();
 await page.getByRole('menuitem',{name:'引用资料',exact:true}).click();
 await page.locator('.conversation-picker-list').getByRole('checkbox').first().check();
 await page.getByRole('button',{name:'关闭资料选择'}).click();
-await page.getByRole('button',{name:/文件权限/}).click();
-await page.getByRole('option',{name:'只读文件'}).click();
+const permission=page.getByRole('button',{name:/会话权限/});
+await permission.click();
+const permissionMenu=page.getByRole('listbox',{name:'会话权限'});
+for(const label of ['请求批准','帮我批准','完全权限']) {
+ const option=permissionMenu.getByRole('option',{name:new RegExp(label)});
+ await option.waitFor();
+ const title=option.getByText(label,{exact:true});
+ const lineCount=await title.evaluate(el=>{
+   const range=document.createRange(); range.selectNodeContents(el);
+   return new Set([...range.getClientRects()].map(r=>r.top)).size;
+ });
+ assert.equal(lineCount,1,label+' fits without wrapping');
+}
+await permissionMenu.getByRole('option',{name:/帮我批准/}).click();
+assert.equal(await page.evaluate(()=>window.qa.modelReads||0),0, 'Opening a chat does not query the model catalog');
 await page.getByLabel('模型、思考程度与速度').click();
-await page.getByLabel('思考程度',{exact:true}).selectOption('high');
-await page.getByLabel('速度',{exact:true}).selectOption('priority');
-await composer.click();
+const modelPanel=page.locator('.composer-model-panel');
+assert.equal(await modelPanel.getByRole('combobox').count(),0, 'Model preferences use the same styled surface');
+const model=modelPanel.getByRole('radio',{name:'Local model',exact:true});
+await model.waitFor();
+assert.equal(await model.isChecked(),true);
+const high=modelPanel.getByRole('radio',{name:/^(high|高)$/i});
+await modelPanel.getByText('high',{exact:true}).click();
+assert.equal(await high.isChecked(),true);
+const fast=modelPanel.getByRole('radio',{name:'Fast',exact:true});
+await modelPanel.getByRole('radio',{name:'标准',exact:true}).focus();
+await page.keyboard.press('ArrowRight');
+assert.equal(await fast.isChecked(),true);
+await page.keyboard.press('Escape');
+await modelPanel.waitFor({state:'hidden'});
+assert.equal(await page.getByLabel('模型、思考程度与速度').evaluate(el=>el===document.activeElement),true);
 await page.locator('.conversation-composer input[type="file"]').setInputFiles({name:'附件.txt',mimeType:'text/plain',buffer:Buffer.from('测试附件')});
 await page.getByText('附件.txt',{exact:true}).waitFor();
 await page.getByRole('textbox',{name:'消息',exact:true}).fill('马上显示的新会话');
@@ -281,7 +347,7 @@ assert.equal(await newSession.count(),1);
 const user=page.locator('.conversation-user').filter({hasText:'马上显示的新会话'});
 assert.equal(await user.count(),1);
 assert.equal(await page.getByText('正在生成…',{exact:true}).isVisible(),true, 'First turn has a placeholder before output');
-assert.deepEqual(await page.evaluate(()=>window.qa.options), {readOnly:true,model:'local-model',effort:'high',speed:'priority'});
+assert.deepEqual(await page.evaluate(()=>window.qa.options), {approvalMode:'assisted',model:'local-model',effort:'high',speed:'priority'});
 await page.evaluate(()=>window.qa.startTurn()); await page.waitForTimeout(100);
 assert.equal(await user.count(),1, 'Native user event must replace the pending message');
 assert.deepEqual(await attachmentOrder(user),['conversation-message-sources','conversation-message-sources','conversation-message-body'],'Retained attachments appear above the message text');
@@ -332,7 +398,37 @@ await page.evaluate(()=>window.dispatchEvent(new Event('focus'))); await page.wa
 assert.equal(await liveProcess.getAttribute('open'),'', 'Refreshing completed history preserves a manual expansion');
 assert.equal(await liveProcess.locator(':scope > summary').innerText(),'用时 1分 5秒', 'Completed duration stays fixed after refresh');
 await liveProcess.locator(':scope > summary').click();
-await page.getByRole('button',{name:'保存到资料库',exact:true}).click();
+const finalAnswer=page.locator('.conversation-answer').filter({hasText:'保存测试正文'});
+assert.equal(await finalAnswer.getByRole('button',{name:'保存到资料库'}).count(),0);
+await finalAnswer.getByRole('button',{name:'复制回复'}).click();
+assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'保存测试正文');
+const bubble=page.locator('.conversation-user').filter({hasText:'附件.txt'});
+const actions=bubble.locator('..');
+await actions.getByRole('button',{name:'复制消息'}).click();
+assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'马上显示的新会话');
+const rowWidth=(await actions.boundingBox()).width;
+await actions.getByRole('button',{name:'编辑消息'}).click();
+await actions.screenshot({path:'/private/tmp/nooki-edit-message.png'});
+const edit=bubble.getByRole('textbox',{name:'编辑消息'});
+assert.equal(await bubble.locator('.conversation-message-body').count(),0,'Editing replaces the message body inside its bubble');
+const editingBounds=await edit.boundingBox();
+assert.ok((await bubble.boundingBox()).width>=rowWidth-1,'The editor spans the conversation column');
+assert.equal(await bubble.getByRole('button',{name:'取消'}).isVisible(),true);
+assert.equal(await bubble.getByRole('button',{name:'发送',exact:true}).isVisible(),true);
+assert.equal(await edit.evaluate(el=>el===document.activeElement),true);
+assert.equal(await edit.inputValue(),'马上显示的新会话');
+const end = (await edit.inputValue()).length;
+assert.deepEqual(await edit.evaluate(el=>[el.selectionStart,el.selectionEnd]),[end,end]);
+await edit.press('ArrowLeft');
+await edit.press('x');
+assert.equal(await edit.inputValue(),'马上显示的新会x话');
+assert.equal(await edit.evaluate(el=>el.selectionStart),end);
+await edit.fill('第一行\n第二行\n第三行');
+assert.ok((await edit.boundingBox()).height>editingBounds.height,'The bubble grows for multiline edits');
+await edit.fill('取消这次编辑');
+await edit.press('Escape');
+assert.equal(await user.locator('.conversation-message-body').innerText(),'马上显示的新会话');
+await page.locator('.conversation-artifact').filter({hasText:'result.md'}).getByRole('button',{name:'保存到资料库',exact:true}).click();
 const dialog=page.getByRole('dialog',{name:'保存到资料库',exact:true});
 const folderPicker=dialog.getByRole('button',{name:/^保存到文件夹 /});
 await folderPicker.waitFor();
@@ -375,9 +471,66 @@ await page.getByRole('textbox',{name:'消息',exact:true}).fill('第二轮继续
 await page.getByRole('button',{name:'发送消息',exact:true}).click();
 assert.equal(await composer.inputValue(), '', 'A follow-up message clears as soon as it is submitted');
 await page.locator('.conversation-user').filter({hasText:'第二轮继续修改'}).waitFor();
-assert.equal(await page.getByText('正在生成…',{exact:true}).count(),0, 'Follow-up turns need no generation placeholder');
+await page.getByText('正在生成…',{exact:true}).waitFor();
 assert.equal(await page.getByText('正在准备对话…',{exact:true}).count(),0);
+await page.waitForFunction(()=>!!window.qa.startFollowUp);
+await page.evaluate(()=>window.qa.startFollowUp());
+const followUpRow=page.locator('.conversation-user-row').filter({hasText:'第二轮继续修改'});
+await followUpRow.getByRole('button',{name:'编辑消息'}).waitFor();
+assert.equal(await page.getByText('正在生成…',{exact:true}).isVisible(),true,'Waiting survives native acknowledgement of the follow-up');
+await page.evaluate(()=>window.qa.finishFollowUp());
+await page.getByText('第二轮回复',{exact:true}).waitFor();
+assert.equal(await page.getByText('正在生成…',{exact:true}).count(),0);
+// Opening a running chat restores its outstanding native approvals.
+await page.evaluate(()=>{
+ const thread=window.qa.old;
+ window.qa.readDelay=0;
+ thread.turns.push({id:'approval-turn',status:'inProgress',items:[]});
+ thread.approvals=[{id:12,requestToken:'token-12',method:'item/commandExecution/requestApproval',params:{
+   threadId:thread.id,turnId:'approval-turn',itemId:'tool-12',command:'echo approval-demo',reason:'Verify the local approval flow',
+ }}];
+});
+await page.getByRole('button',{name:'历史测试会话',exact:true}).click();
+const approve=page.getByRole('button',{name:'允许此次操作',exact:true});
+const reject=page.getByRole('button',{name:'拒绝',exact:true});
+await approve.waitFor();
+assert.equal(await page.getByText('echo approval-demo',{exact:true}).isVisible(),true);
+await approve.click();
+await approve.waitFor({state:'hidden'});
+await page.evaluate(()=>{
+ window.qa.old.approvals=[{id:13,requestToken:'token-13',method:'item/commandExecution/requestApproval',params:{
+   threadId:'old',turnId:'approval-turn',itemId:'tool-13',command:'echo second-demo',reason:'Another request',
+ }}];
+ window.dispatchEvent(new Event('focus'));
+});
+await reject.click();
+await reject.waitFor({state:'hidden'});
+assert.deepEqual(await page.evaluate(()=>window.qa.approvalReplies),[
+ {threadId:'old',requestId:12,decision:'accept'},{threadId:'old',requestId:13,decision:'decline'},
+]);
+await composer.fill('原会话的草稿');
+const original=page.locator('.conversation-user-row').filter({hasText:'测试消息'}).first();
+await original.getByRole('button',{name:'编辑消息'}).click();
+await page.locator('.conversation-user').getByRole('textbox',{name:'编辑消息'}).fill('换个角度');
+const submitEdit=page.locator('.conversation-user.is-editing').getByRole('button',{name:'发送',exact:true});
+assert.equal(await submitEdit.isDisabled(),true,'A running turn must settle before editing history');
+await page.evaluate(()=>{window.qa.old.turns.at(-1).status='completed';window.dispatchEvent(new Event('focus'))});
+await submitEdit.click();
+await page.waitForFunction(()=>!!window.qa.applyEdit);
+await page.getByText('正在生成…',{exact:true}).waitFor();
+assert.equal(await original.count(),0,'The pending replacement renders at the edited position');
+assert.equal(await page.locator('.conversation-user').getByText('换个角度',{exact:true}).count(),1);
+await page.evaluate(()=>window.qa.applyEdit());
+await page.waitForFunction(()=>window.qa.edited?.message==='换个角度');
+const editRequest=await page.evaluate(()=>window.qa.editRequest);
+assert.equal(editRequest.threadId,'old');
+assert.deepEqual(editRequest.edit,{turnId:'t1',itemId:'u1',lastTurnId:'approval-turn'});
+await page.getByText('重新生成的回复',{exact:true}).waitFor();
+assert.equal(await composer.inputValue(),'原会话的草稿');
+assert.equal(await original.count(),0);
+assert.equal(await page.locator('.conversation-user').getByText('换个角度',{exact:true}).count(),1);
+assert.equal(await page.getByRole('button',{name:'历史测试会话',exact:true}).getAttribute('aria-current'),'page');
 assert.deepEqual(errors,[]);
-console.log('PASS: loading feedback, public summaries, capability confirmation, live scrolling, process scrolling, immediate session listing, message reconciliation and nested folder saving and per-turn process disclosure');
+console.log('PASS: loading feedback, public summaries, capability confirmation, live scrolling, process scrolling, immediate session listing, message reconciliation and nested folder saving, per-turn process disclosure and in-place message regeneration');
 
 } finally { await browser.close(); }

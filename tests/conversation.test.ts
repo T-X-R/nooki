@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyConversationEvent, conversationAgentName, conversationRuntimeName, libraryContext, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionAnswered, asyncQuestionReply, waitingForInitialResponse, conversationDuration, type Conversation } from '../src/features/conversation/conversation-model.ts'
+import { applyConversationEvent, conversationAgentName, conversationRuntimeName, libraryContext, isConversationProcessItem, isConversationAnswer, isAsyncQuestion, asyncQuestionAnswered, asyncQuestionReply, waitingForResponse, conversationDuration, type Conversation } from '../src/features/conversation/conversation-model.ts'
 import { createTaskRunner } from '../src/platform/task-runner.ts'
 import { parseReferenceHref, referenceHref } from '../packages/capability-contract/src/references.ts'
 
@@ -122,21 +122,23 @@ test('process grouping includes progress and public summaries while keeping fina
 })
 
 
-test('generation placeholder only covers the first turn before any visible process or answer', () => {
-  const user = { id: 'u', type: 'userMessage' }
-  const turn = { id: 't', status: 'inProgress', items: [user] }
-  assert.equal(waitingForInitialResponse([]), true)
-  assert.equal(waitingForInitialResponse([turn]), true)
-  assert.equal(waitingForInitialResponse([{ ...turn, items: [user, { id: 'r', type: 'reasoning', summary: [] }] }]), true)
+test('generation feedback covers the current request until visible output or termination', () => {
+  const turn = { id: 't', status: 'inProgress', items: [{ id: 'u', type: 'userMessage' }] }
+  assert.equal(waitingForResponse(), true)
+  assert.equal(waitingForResponse(turn), true)
+  for (const item of [
+    { id: 'r', type: 'reasoning', summary: [] },
+    { id: 'c', type: 'agentMessage', phase: 'commentary', text: '' },
+    { id: 'a', type: 'agentMessage', text: '' },
+  ]) assert.equal(waitingForResponse({ ...turn, items: [item] }), true)
   for (const item of [
     { id: 'progress', type: 'agentMessage', phase: 'commentary', text: 'Checking' },
     { id: 'summary', type: 'reasoning', summary: ['Public summary'] },
     { id: 'tool', type: 'commandExecution' },
+    { id: 'question', type: 'agentMessage', delivery: 'async', questions: [{ title: 'Which file?' }] },
     { id: 'answer', type: 'agentMessage', text: 'Answer' },
-  ]) assert.equal(waitingForInitialResponse([{ ...turn, items: [user, item] }]), false)
-  assert.equal(waitingForInitialResponse([{ ...turn, status: 'completed' }]), false)
-  assert.equal(waitingForInitialResponse([{ ...turn, status: 'completed' }, { ...turn, id: 'follow-up' }]), false)
-  assert.equal(waitingForInitialResponse([turn], true), false)
+  ]) assert.equal(waitingForResponse({ ...turn, items: [item] }), false)
+  for (const status of ['completed', 'interrupted', 'failed']) assert.equal(waitingForResponse({ ...turn, status }), false)
 })
 
 

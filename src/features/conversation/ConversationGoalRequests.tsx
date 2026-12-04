@@ -5,12 +5,20 @@ import { conversationClient } from './conversation-client.ts'
 
 // Async question items use ConversationQuestion in the native turn timeline.
 export function ConversationGoalRequests({ task, zh, busy, act }: { task: BoardCard; zh: boolean; busy: boolean; act(operation: () => Promise<unknown>): Promise<void> }) {
-  const [answers, setAnswers] = useState<Record<string, string>>({})
   const reply = async (requestId: string | number, response: Record<string, unknown>) => {
     await goalCommand({ op: 'reply', id: task.id, requestId, ...response })
     await conversationClient.read(task.threadId!)
   }
-  return <>{task.requests?.filter(request => request.method !== 'nooki/asyncQuestion').map(request => <section className="conversation-question conversation-goal-request" key={request.id} aria-label={zh ? 'Codex 请求' : 'Codex request'}>
+  return <ConversationRequests requests={task.requests} zh={zh} busy={busy} act={act} reply={reply} />
+}
+
+export function ConversationRequests({ requests, zh, busy, act, reply }: {
+  requests: BoardCard['requests']; zh: boolean; busy: boolean
+  act(operation: () => Promise<unknown>): Promise<void>
+  reply(id: string | number, response: Record<string, unknown>): Promise<void>
+}) {
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  return <>{requests?.filter(request => request.method !== 'nooki/asyncQuestion').map(request => <section className="conversation-question conversation-goal-request" key={request.id} aria-label={zh ? 'Codex 请求' : 'Codex request'}>
     <header><strong>{request.method.includes('requestApproval') ? (zh ? 'Codex 请求授权' : 'Codex requests approval') : (zh ? 'Codex 需要你的输入' : 'Codex needs your input')}</strong></header>
     {request.params.reason && <p>{request.params.reason}</p>}
     {request.params.command && <pre>{request.params.command}</pre>}

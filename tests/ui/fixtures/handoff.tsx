@@ -27,7 +27,7 @@ function Fixture(){
    <button onClick={()=>setMounted(!mounted)}>Toggle chat</button><output data-testid="result">{result}</output>
   </nav>
   <ConversationHandoffDialog language={language}/>
-  {mounted&&<ConversationPage language={language} selectedAgent="codex" onSelected={()=>{}} incomingSelection={{documentIds:[],folders:[]}} onConsumed={()=>{}} targetId={target} onTargetConsumed={()=>setTarget(null)} onDocument={()=>{}} onTask={()=>{}} incomingHandoffId={incoming} onHandoffConsumed={()=>setIncoming(null)}/>}
+  {mounted&&<ConversationPage language={language} selectedAgent="codex" agents={[]} onSelected={()=>{}} incomingSelection={{documentIds:[],folders:[]}} onConsumed={()=>{}} targetId={target} onTargetConsumed={()=>setTarget(null)} onDocument={()=>{}} onTask={()=>{}} incomingHandoffId={incoming} onHandoffConsumed={()=>setIncoming(null)}/>}
  </main>
 }
 createRoot(document.getElementById('root')!).render(<Fixture/>);

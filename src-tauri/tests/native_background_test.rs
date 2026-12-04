@@ -35,6 +35,42 @@ impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.ro
 fn request(thread: &str, id: &str) -> ConversationRequest { ConversationRequest {thread_id:thread.into(),request_id:id.into(),message:"write a document".into(),context:String::new(),documents:DocumentInputs::default(),skills:vec![]} }
 
 #[tokio::test]
+async fn editing_native_chats_retains_only_the_prefix_and_seeds_the_new_agent_once() {
+    for agent in ["claude", "pi"] {
+        let f = Fixture::new(agent, "branch");
+        fs::write(f.root.join("timeline"), "").unwrap();
+        let host = f.host();
+        let original = host.create(agent).await.unwrap()["id"].as_str().unwrap().to_owned();
+        for message in ["inherited-input", "superseded-input", "later-input"] {
+            let mut input = request(&original, message);
+            input.message = message.into();
+            host.run(&input, &f.pool(), CancellationToken::new()).await.unwrap();
+        }
+        let target = app_lib::conversation_host::EditTarget { turn_id:"superseded-input".into(), item_id:"user-superseded-input".into(), last_turn_id:"later-input".into() };
+        let retained = host.edit_history(&original, &target, "edited-input").await.unwrap();
+        assert_eq!(retained["agent"], agent);
+        assert_eq!(retained["turns"].as_array().unwrap().len(), 1);
+        assert_eq!(retained["id"], original);
+        assert!(host.reconnect(&original, "later-input", CancellationToken::new()).await.is_err());
+        for message in ["edited-input", "follow-up"] {
+            let mut input = request(&original, message);
+            input.message = message.into();
+            f.host().run(&input, &f.pool(), CancellationToken::new()).await.unwrap();
+        }
+        let sent = fs::read_to_string(f.root.join("prompts")).unwrap();
+        let prompts: Vec<_> = sent.lines().collect();
+        assert_eq!(prompts.len(), 5);
+        assert!(prompts[3].contains("edited-input") && prompts[3].contains("inherited-input"));
+        assert!(!prompts[3].contains("superseded-input") && !prompts[3].contains("later-input"));
+        assert!(prompts[4].contains("follow-up") && !prompts[4].contains("inherited-input"));
+        let history = f.host().read(&original,None).await.unwrap();
+        assert_eq!(history["turns"][1]["id"], "edited-input");
+        assert_eq!(history["turns"].as_array().unwrap().len(),3);
+        assert_eq!(history["turns"][2]["id"], "follow-up");
+    }
+}
+
+#[tokio::test]
 async fn both_agents_survive_detached_observers_and_finish_once() {
     for agent in ["claude","pi"] {
         for finish_offline in [false,true] {
@@ -78,6 +114,42 @@ async fn both_agents_survive_detached_observers_and_finish_once() {
             f.stopped().await;
         }
     }
+}
+
+#[tokio::test]
+async fn reopened_history_keeps_claude_tool_commentary_in_order() {
+    assert_tool_commentary_history("claude").await;
+}
+
+#[tokio::test]
+async fn reopened_history_keeps_pi_tool_commentary_in_order() {
+    assert_tool_commentary_history("pi").await;
+}
+
+async fn assert_tool_commentary_history(agent: &str) {
+    let fixture = Fixture::new(agent, "timeline");
+    fs::write(fixture.root.join("timeline"), "").unwrap();
+    let host = fixture.host();
+    let thread = host.create(agent).await.unwrap()["id"].as_str().unwrap().to_owned();
+    host.run(&request(&thread, "timeline"), &fixture.pool(), CancellationToken::new()).await.unwrap();
+    drop(host);
+
+    let view = fixture.host().read(&thread, None).await.unwrap();
+    let items = view["turns"][0]["items"].as_array().unwrap();
+    let sequence: Vec<_> = items.iter().map(|item| {
+        if item["type"] == "agentMessage" {
+            (item["phase"].as_str().unwrap_or_default(), item["text"].as_str().unwrap_or_default())
+        } else {
+            (item["type"].as_str().unwrap_or_default(), "")
+        }
+    }).collect();
+    assert_eq!(sequence, [
+        ("userMessage", ""),
+        ("commentary", "Checking the document."),
+        ("commandExecution", ""),
+        ("final", "The document is ready."),
+    ], "{agent} should preserve interleaved activity and deliver each paragraph once");
+    assert_eq!(items[2]["status"], "completed");
 }
 
 #[tokio::test]

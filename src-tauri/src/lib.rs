@@ -9,6 +9,7 @@ mod app_update;
 mod desktop_pet;
 pub mod task_worker;
 pub mod codex_conversations;
+mod codex_edits;
 mod codex_background;
 pub mod conversation_documents;
 pub mod conversation_host;
@@ -279,8 +280,21 @@ async fn conversation_change(id: String, action: codex_conversations::Conversati
   Ok(serde_json::Value::Null)
 }
 #[tauri::command]
-async fn conversation_create(state: tauri::State<'_, PlatformState>, pool: tauri::State<'_, skill_pool::SkillPool>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
-  bridge.create(&resolved_agent(&state, &pool)?).await
+async fn conversation_create(agent: Option<String>, state: tauri::State<'_, PlatformState>, pool: tauri::State<'_, skill_pool::SkillPool>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
+  let selected = match agent {
+    Some(agent) => {
+      let available = pool.agents().builtin(pool.directory()).iter().any(|tool| tool.id == agent && tool.detected);
+      if !available { return Err("所选 Agent 在本机不可用 / Selected agent is unavailable".into()); }
+      agent
+    }
+    None => resolved_agent(&state, &pool)?,
+  };
+  bridge.create(&selected).await
+}
+#[tauri::command]
+async fn conversation_edit_history(thread_id: String, edit: conversation_host::EditTarget, request_id: String, state: tauri::State<'_, PlatformState>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
+  if task_goals::conversation_card(state.data_dir(), &thread_id)?.is_some() { return Err("Task conversations are controlled by their Goal worker".into()); }
+  bridge.edit_history(&thread_id, &edit, &request_id).await
 }
 #[tauri::command]
 async fn conversation_create_board_thread(title: String, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<serde_json::Value, String> {
@@ -292,6 +306,10 @@ async fn conversation_read(id: String, cursor: Option<String>, state: tauri::Sta
     return task_worker::request(state.data_dir(), serde_json::json!({"op":"history","id":card["id"]})).await;
   }
   bridge.read(&id, cursor).await
+}
+#[tauri::command]
+async fn conversation_answer_approval(thread_id: String, request_id: serde_json::Value, request_token: String, decision: String, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<(), String> {
+  bridge.answer_approval(&thread_id, &request_id, &request_token, &decision).await
 }
 #[tauri::command]
 async fn conversation_answer_question(thread_id: String, turn_id: String, item_id: String, answers: Vec<String>, state: tauri::State<'_, PlatformState>, bridge: tauri::State<'_, conversation_host::ConversationHost>) -> Result<(), String> {
@@ -830,7 +848,7 @@ pub fn run() {
       conversation_handoff_host::conversation_handoff_sources,
       capability_schedules::capability_schedule_pending, capability_schedules::capability_schedule_list, capability_schedules::capability_schedule_control, capability_schedules::capability_schedule_failed,
       capability_conversations::capability_conversation_pending, capability_conversations::capability_conversation_dispatch_failed, capability_conversations::capability_conversation_sources, capability_conversations::capability_conversation_result,
-      conversation_models, conversation_list, conversation_change, conversation_create, conversation_create_board_thread, conversation_read, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
+      conversation_models, conversation_list, conversation_change, conversation_create, conversation_edit_history, conversation_create_board_thread, conversation_read, conversation_answer_approval, conversation_answer_question, conversation_reconnect, conversation_run, conversation_publish,
       library_capture_sources, library_read_snapshot,
       library_management::library_organization, library_management::library_change,
       library_management::library_history,
