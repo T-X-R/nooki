@@ -60,3 +60,19 @@ test('format-2 compatibility declarations enforce each required service and perm
  }
  for(const version of ['1.0.0-beta','01.0.0'])assert.throws(()=>validateArchiveManifest({...manifest,version}))
 })
+
+test('package icons are optional, declared static assets checked before packaging', async () => {
+ const root=await mkdtemp(join(tmpdir(),'nooki-icon-package-'))
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#91bcb0"/></svg>'
+ const withIcon={...manifest,minPlatformVersion:'0.45.0',icon:'assets/icon.svg',assets:{'assets/icon.svg':'image/svg+xml'}}
+ try {
+  await mkdir(join(root,'assets'));await writeFile(join(root,'manifest.json'),JSON.stringify(withIcon));await writeFile(join(root,'roll.js'),'export function run(){return 1}')
+  await writeFile(join(root,'assets/icon.svg'),svg)
+  assert.ok((await archiveFiles(root,withIcon)).some(file=>file.path==='assets/icon.svg'))
+  assert.throws(()=>validateArchiveManifest({...withIcon,minPlatformVersion:'0.44.4'}),/icon/i)
+  assert.throws(()=>validateArchiveManifest({...withIcon,assets:{}}),/icon/i)
+  assert.throws(()=>validateArchiveManifest({...withIcon,icon:'https://example.com/icon.svg'}))
+  await writeFile(join(root,'assets/icon.svg'),svg.replace('<circle','<script/><circle'))
+  await assert.rejects(archiveFiles(root,withIcon),/SVG/)
+ } finally { await rm(root,{recursive:true,force:true}) }
+})

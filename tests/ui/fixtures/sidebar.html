@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Sidebar and native window fixture</title></head><body><div id="root"></div>
+<script type="module">
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import '../../../src/shared/i18n.ts'
+import '../../../src/app/global.css'
+import { Sidebar } from '../../../src/app/Sidebar.tsx'
+import { WindowTitlebar } from '../../../src/app/WindowTitlebar.tsx'
+import { useWorkbench } from '../../../src/platform/preferences.ts'
+const callbacks = new Map(), listeners = new Map(); let nextId = 1
+window.qa = { calls: [], fullscreen: false, opened: null, emitResize() { for (const [id, event] of listeners) if (event === 'tauri://resize') callbacks.get(id)?.({ event, id, payload: { width: 1240, height: 820 } }) } }
+window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener(_event, id) { listeners.delete(id) } }
+window.__TAURI_INTERNALS__ = {
+  metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+  transformCallback(fn) { const id = nextId++; callbacks.set(id, fn); return id }, unregisterCallback(id) { callbacks.delete(id) },
+  async invoke(command, args = {}) {
+    window.qa.calls.push([command, args])
+    if (command === 'plugin:window|title') return 'Nooki'
+    if (command === 'plugin:window|is_fullscreen') return window.qa.fullscreen
+    if (command === 'plugin:window|set_fullscreen') { window.qa.fullscreen = args.value; window.qa.emitResize(); return }
+    if (command === 'plugin:event|listen') { listeners.set(args.handler, args.event); return args.handler }
+    if (command.startsWith('plugin:')) return null
+    throw new Error('Unexpected command: ' + command)
+  },
+}
+useWorkbench.setState({ language: 'zh', theme: 'dark' })
+document.documentElement.dataset.theme = 'dark'
+const root = createRoot(document.getElementById('root'))
+const makeCapability = (index, options = {}) => ({ enabled: true, manifest: { id: `example.${index}`, name: `Capability ${index}`, locales: { zh: { name: `能力示例 ${index}` }, en: { name: `Capability ${index}` } }, version: '1.0.0', icon: index % 2 ? 'pencil-2' : 'file-text', entrypoints: ['page'], permissions: [], minPlatformVersion: '0.1.0' }, ...options })
+let installed = [...Array.from({ length: 18 }, (_, i) => makeCapability(i + 1)), makeCapability(19, { enabled: false }), makeCapability(20, { manifest: { ...makeCapability(20).manifest, entrypoints: ['job'] } })]
+let activeView = 'capabilities', activeCapabilityId = null
+function render() { root.render(React.createElement('div', { className: 'app-shell' }, React.createElement(WindowTitlebar), React.createElement('div', { className: 'app-workspace' }, React.createElement(Sidebar, { activeView, activeCapabilityId, installed, onNavigate(view) { activeView = view; render() }, onNewConversation() {}, onOpenCapability(id) { window.qa.opened = id; activeView = 'capability'; activeCapabilityId = id; render() } }), React.createElement('main', { style: { padding: 40 } }, 'Sidebar verification')))) }
+window.qa.disable = id => { installed = installed.map(c => c.manifest.id === id ? { ...c, enabled: false } : c); render() }
+window.qa.empty = () => { installed = []; render() }
+render()
+</script></body></html>

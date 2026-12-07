@@ -1451,3 +1451,39 @@ browser fixtures and deterministic clock tests.
 In Settings, the user can grant a package access to an entire workspace module or turn that module off. Only operations declared in the installed manifest are available. Existing installations keep their previous access until the user makes a choice. Explicit whole-module access needs approval again when a package update changes the manifest.
 
 With Library access, `documents.listGrants()` includes current Library documents. Use the returned grant and document IDs with `documents.readSelected()`. For generated files, `artifacts.listGrants()` returns the module's file references when the package has declared `artifacts.read-selected`. Pass its grant ID and a reference to `artifacts.readSelected()`. With Task board access, `board.list()` exposes current task references and their grant IDs for declared task operations. Revision checks and review of delegation or sending a message still apply.
+
+
+## Capability identity icons (Nooki 0.45.0+)
+
+Format-2 manifests may declare an optional `icon` as a built-in name or a path to a declared
+`assets/*.svg` or `assets/*.png` resource. Set `minPlatformVersion` to `0.45.0` or later when using
+this field. For example:
+
+```json
+{
+  "icon": "assets/icon.svg",
+  "assets": { "assets/icon.svg": "image/svg+xml" }
+}
+```
+
+Create an icon that represents the capability's function and remains recognizable at 20–32 px.
+The scaffold creates an ID-based geometric starting mark; replace it during capability authoring.
+Keep the same identity on ordinary package updates. The packer never calls an image service.
+Check the icon in both light and dark themes. SVG `currentColor` is normalized to a fixed midtone for image rendering; explicit hexadecimal colors are preferred.
+Use a square `viewBox` (for example `0 0 24 24`), explicit hexadecimal colors, and simple shapes.
+Supported SVG tags are `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, and `polygon`.
+The root must declare `xmlns="http://www.w3.org/2000/svg"` and `viewBox`. Scripts, styles, text,
+external resources, entities, animation and references are rejected. Use paths for any lettering.
+An SVG or PNG icon is limited to 32 KiB; PNG dimensions are at most 1024 × 1024. `npm run check`
+and `npm run pack` validate icon bytes and declarations without executing package code.
+
+Built-in names: `document`, `pencil-2`, `magic-wand`, `chat`, `cards`, `notebook`, `presentation`,
+`checklist`, `text`, `chart`, `code`, and `music`. Legacy `file-text` remains an alias of `document`.
+Legacy format-1 manifests may retain built-in names; asset paths are a format-2 feature.
+
+Nooki displays the same identity in the sidebar, capability catalog and access-management UI.
+User overrides take priority over the package icon, are local preferences keyed by package ID,
+and survive package updates. The user can choose a built-in symbol, upload SVG/PNG/JPEG/WebP,
+or restore the package default from the capability's menu. Uploads are decoded to a 128 × 128 PNG.
+Missing or unusable icons fall back to the package name's short mark and an ID-derived stable color.
+Old archives without an icon remain valid; absence never prevents installation.

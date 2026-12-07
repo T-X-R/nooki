@@ -31,6 +31,7 @@ pub mod artifact_store;
 pub mod activity_store;
 mod artifact_access;
 mod passive_assets;
+mod capability_icons;
 pub mod capability_authority;
 pub mod capability_agent_runs;
 pub mod capability_agent_review;

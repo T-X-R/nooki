@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ArtifactGrant, BoardGrant, DocumentGrant } from '../../../packages/capability-contract/src/index.ts'
 import type { InstalledCapability } from '../../platform/capability-host.ts'
-import { ChevronRightIcon } from '@radix-ui/react-icons'
+import { ArchiveIcon, ChatBubbleIcon, ChevronRightIcon, DashboardIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import { capabilityCopy, CapabilityIcon } from '../capabilities/capability-presentation.tsx'
+import { CapabilitySearch } from '../capabilities/CapabilitySearch.tsx'
+import { matchesCapabilitySearch } from '../capabilities/capability-search.ts'
 import '../library/library-selection.css'
 
 const resources = {
@@ -71,12 +73,12 @@ export function GrantList({ kind, language, names }: { kind: Resource; language:
 
 const moduleGroups = { workspace: { zh: '工作区', en: 'Workspace' } } as const
 const modules = {
-  board: { group: 'workspace', zh: '任务板', en: 'Task board' },
-  conversations: { group: 'workspace', zh: '会话', en: 'Conversations' },
-  library: { group: 'workspace', zh: '资料库', en: 'Library' },
+  board: { group: 'workspace', zh: '任务板', en: 'Task board', Icon: DashboardIcon },
+  conversations: { group: 'workspace', zh: '会话', en: 'Conversations', Icon: ChatBubbleIcon },
+  library: { group: 'workspace', zh: '资料库', en: 'Library', Icon: ArchiveIcon },
 } as const
 type Module = keyof typeof modules
-type ModuleChoice = { module: Module; enabled: boolean | null }
+type ModuleChoice = { module: Module; enabled: boolean }
 type Choices = Record<string, ModuleChoice[]>
 
 export function AccessSettings({ language, installed }: { language: Language; installed: InstalledCapability[] }) {
@@ -84,6 +86,7 @@ export function AccessSettings({ language, installed }: { language: Language; in
   const [choices, setChoices] = useState<Choices | null>(null)
   const [open, setOpen] = useState('')
   const [query, setQuery] = useState('')
+  const [packageQuery, setPackageQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -104,38 +107,49 @@ export function AccessSettings({ language, installed }: { language: Language; in
     } catch (reason) { setError(String(reason)) }
     finally { setBusy(false) }
   }
+  const matchingPackages = installed.filter(cap => matchesCapabilitySearch(cap, packageQuery))
   return <div className="module-access">
-    <p>{zh ? '展开能力包，管理它可以使用的工作区模块。' : 'Choose which workspace modules each package can use.'}</p>
+    <div className="module-intro">
+      <p>{zh ? '管理能力包可使用的工作区模块。' : 'Manage the workspace modules each package can use.'}</p>
+      <details className="module-help">
+        <summary aria-label={zh ? '模块授权说明' : 'About module access'}><InfoCircledIcon /></summary>
+        <p>{zh ? '关闭开关会停用该模块的授权，重新开启后可在整个模块内使用能力包声明的功能。旧能力包会保留原有授权范围，直到你主动更改开关。' : 'Turning off the switch disables access to this module. Turning it back on allows declared operations across the module. Older packages keep their existing access scope until you change the switch.'}</p>
+      </details>
+    </div>
+    {installed.length > 0 && <CapabilitySearch language={language} value={packageQuery} onChange={setPackageQuery} />}
     {error && <p role="alert">{error} <button className="quiet-button" onClick={() => setRevision(n => n + 1)}>{zh ? '重新加载' : 'Reload'}</button></p>}
     {!choices && !error && <p role="status">{zh ? '正在读取…' : 'Loading…'}</p>}
     {choices && !installed.length && <p>{zh ? '还没有安装能力包。' : 'No packages installed.'}</p>}
-    {choices && installed.map(cap => {
+    {choices && installed.length > 0 && !matchingPackages.length && <p role="status">{zh ? '没有找到匹配的能力包' : 'No matching capabilities found'}</p>}
+    {choices && matchingPackages.length > 0 && <div className="module-list">{matchingPackages.map(cap => {
       const id = cap.manifest.id
       const name = capabilityCopy(cap, language).name
       const rows = choices[id] ?? []
       const count = rows.filter(row => row.enabled === true).length
       const filtered = rows.filter(row => modules[row.module][language].toLowerCase().includes(query.trim().toLowerCase()))
       return <section key={id} className="module-package">
-        <button className="module-header" aria-expanded={open === id} onClick={() => { setOpen(open === id ? '' : id); setQuery('') }}>
-          <span className="capability-card-icon"><CapabilityIcon name={cap.manifest.icon} /></span>
-          <strong>{name}</strong><small>{zh ? `已开通 ${count} / ${rows.length} 个模块` : `${count} of ${rows.length} modules enabled`}</small><ChevronRightIcon />
+        <button className="module-header" aria-expanded={open === id} aria-controls={`module-access-${id}`} onClick={() => { setOpen(open === id ? '' : id); setQuery('') }}>
+          <CapabilityIcon capability={cap} />
+          <strong>{name}</strong><small>{!rows.length ? (zh ? '未请求模块' : 'No modules requested') : (zh ? `${count} / ${rows.length} 已开通` : `${count} / ${rows.length} enabled`)}</small><ChevronRightIcon />
         </button>
-        {open === id && <div className="module-body">
+        <div id={`module-access-${id}`} className="module-expansion" aria-hidden={open !== id} inert={open !== id}>
+        <div className="module-body"><div className="module-body-content">
           {rows.length > 5 && <input type="search" aria-label={zh ? '查找模块' : 'Find module'} placeholder={zh ? '查找模块' : 'Find module'} value={query} onChange={event => setQuery(event.target.value)} />}
           {!rows.length ? <p>{zh ? '此能力包未请求工作区模块。' : 'This package requests no workspace modules.'}</p> :
-            <><p>{zh ? '开启后，能力包可以在整个模块内使用它声明的功能。' : 'Enabling a module allows declared operations across that module.'}</p>
             <div className="module-rows">{Object.entries(moduleGroups).map(([group, label]) => {
               const items = filtered.filter(row => modules[row.module].group === group)
               return items.length > 0 && <section key={group}>
               {rows.length > 5 && <h3>{label[language]}</h3>}
-              {items.map(({ module, enabled }) => <div key={module} className="module-row">
-              <span>{modules[module][language]}</span>
-              {enabled === null && <button className="quiet-button" disabled={busy || !!error} title={zh ? '关闭原有授权' : 'Turn off existing access'} onClick={() => void change(cap, module, false)}>{zh ? '沿用原授权 · 关闭' : 'Existing access · Turn off'}</button>}
-              <button className="pet-switch" role="switch" aria-checked={enabled === true} aria-label={name + ' · ' + modules[module][language]} disabled={busy || !!error} onClick={() => void change(cap, module, enabled !== true)}><span className="pet-switch-track" aria-hidden="true" /></button>
-              </div>)}</section>
-            })}{!filtered.length && <p>{zh ? '没有匹配的模块' : 'No matching modules'}</p>}</div></>}
-        </div>}
+              {items.map(({ module, enabled }) => {
+                const { Icon, [language]: label } = modules[module]
+                return <div key={module} className="module-row">
+                  <span className="module-name"><Icon aria-hidden="true" />{label}</span>
+                  <button className="pet-switch" role="switch" aria-checked={enabled} aria-label={name + ' · ' + label} disabled={busy || !!error} onClick={() => void change(cap, module, !enabled)}><span className="pet-switch-track" aria-hidden="true" /></button>
+                </div>
+              })}</section>
+            })}{!filtered.length && <p>{zh ? '没有匹配的模块' : 'No matching modules'}</p>}</div>}
+        </div></div></div>
       </section>
-    })}
+    })}</div>}
   </div>
 }

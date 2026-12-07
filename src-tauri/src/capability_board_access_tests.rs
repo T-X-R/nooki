@@ -5,6 +5,33 @@ fn archive(id:&str,permissions:Value)->Vec<u8>{
     let mut zip=zip::ZipWriter::new(std::io::Cursor::new(vec![]));for(name,text)in[("manifest.json",manifest.to_string()),("main.js","export function mount(){}".into())]{zip.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(text.as_bytes()).unwrap();}zip.finish().unwrap().into_inner()
 }
 #[test]
+fn module_switch_reports_legacy_access_and_can_disable_it_without_expanding_scope() {
+    use crate::capability_runtime::module_access::{whole_module, WorkspaceModule};
+    let root = std::env::temp_dir().join(format!("nooki-module-switch-{}", crate::capability_authority::nonce().unwrap()));
+    let state = PlatformState::load(root.clone()).unwrap();
+    state.activate_archive(&archive("example.editor", json!(["board.read", "documents.read-selected"])), None).unwrap();
+    let binding = InvocationBinding { context: state.isolated_context("example.editor", "1.0.0").unwrap(), restored: None, parent: None };
+    let choices = |state: &PlatformState| serde_json::to_value(state.module_access().unwrap()).unwrap();
+    assert_eq!(choices(&state)["example.editor"], json!([
+        {"module": "board", "enabled": true}, {"module": "library", "enabled": true}
+    ]));
+    assert!(!whole_module(&root, &binding.context, WorkspaceModule::Board).unwrap());
+    assert!(!whole_module(&root, &binding.context, WorkspaceModule::Library).unwrap());
+    state.set_module_access("example.editor", "1.0.0", WorkspaceModule::Board, false).unwrap();
+    assert!(call(&state, &binding, "board.list", &json!({})).is_err());
+    assert_eq!(choices(&state)["example.editor"], json!([
+        {"module": "board", "enabled": false}, {"module": "library", "enabled": true}
+    ]));
+    drop(state);
+    let state = PlatformState::load(root.clone()).unwrap();
+    assert_eq!(choices(&state)["example.editor"][0]["enabled"], false);
+    state.set_module_access("example.editor", "1.0.0", WorkspaceModule::Board, true).unwrap();
+    assert!(whole_module(&root, &binding.context, WorkspaceModule::Board).unwrap());
+    assert!(call(&state, &binding, "board.list", &json!({})).is_ok());
+    assert!(!whole_module(&root, &binding.context, WorkspaceModule::Library).unwrap());
+    std::fs::remove_dir_all(root).unwrap();
+}
+#[test]
 fn scoped_task_editor_preserves_ownership_versions_and_exact_update_receipts(){
     let root=std::env::temp_dir().join(format!("nooki-task-editor-{}",crate::capability_authority::nonce().unwrap()));let state=PlatformState::load(root.clone()).unwrap();
     for id in ["example.editor","example.peer"]{state.activate_archive(&archive(id,json!(["board.create","board.read","board.update"])),None).unwrap();}
