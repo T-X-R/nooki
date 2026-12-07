@@ -140,7 +140,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
             </footer>
           </article>
         })}</div>
-        {!filteredCapabilities.length && <div className="capability-filter-empty" role="status"><span>{query.trim() ? (zh ? '没有找到匹配的能力包' : 'No matching capabilities found') : t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => { setQuery(''); setFilter('all') }}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
+        {!filteredCapabilities.length && <p className="capability-filter-empty" role="status">{t('noFilteredCapabilities')}</p>}
         </div>
       </section>}
 

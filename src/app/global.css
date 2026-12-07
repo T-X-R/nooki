@@ -247,7 +247,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .capability-catalog .capability-card footer > span.is-enabled { color: var(--positive); }
 .capability-catalog .capability-card .secondary-button { min-height: 28px; font-size: 12px; }
 .capability-cards { display: grid; gap: 0; margin-top: 12px; }
-.capability-filter-empty { display: flex; min-height: 112px; align-items: center; justify-content: space-between; gap: 20px; padding: 0 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--ink-soft); font-size: 11px; }
+.capability-filter-empty { margin: 0; padding: 40px 16px; text-align: center; color: var(--ink-muted); font-size: 12px; }
 .capability-card { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 17px 0; border-bottom: 1px solid var(--line); background: transparent; }
 .capability-card-icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
 .capability-card-icon svg { width: 16px; height: 16px; }
