@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ArtifactGrant, BoardGrant, DocumentGrant } from '../../../packages/capability-contract/src/index.ts'
 import type { InstalledCapability } from '../../platform/capability-host.ts'
-import { ArchiveIcon, ChatBubbleIcon, ChevronRightIcon, DashboardIcon, DotsHorizontalIcon, InfoCircledIcon } from '@radix-ui/react-icons'
+import { ArchiveIcon, ChatBubbleIcon, ChevronRightIcon, DashboardIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import { capabilityCopy, CapabilityIcon } from '../capabilities/capability-presentation.tsx'
-import { LibraryMenu } from '../library/LibraryMenu.tsx'
 import '../library/library-selection.css'
 
 const resources = {
@@ -77,7 +76,7 @@ const modules = {
   library: { group: 'workspace', zh: '资料库', en: 'Library', Icon: ArchiveIcon },
 } as const
 type Module = keyof typeof modules
-type ModuleChoice = { module: Module; enabled: boolean | null }
+type ModuleChoice = { module: Module; enabled: boolean }
 type Choices = Record<string, ModuleChoice[]>
 
 export function AccessSettings({ language, installed }: { language: Language; installed: InstalledCapability[] }) {
@@ -110,7 +109,7 @@ export function AccessSettings({ language, installed }: { language: Language; in
       <p>{zh ? '管理能力包可使用的工作区模块。' : 'Manage the workspace modules each package can use.'}</p>
       <details className="module-help">
         <summary aria-label={zh ? '模块授权说明' : 'About module access'}><InfoCircledIcon /></summary>
-        <p>{zh ? '开启后，能力包可以在整个模块内使用它声明的功能。部分旧能力包仍沿用原有的单项资源授权，可在对应模块的更多菜单中关闭。' : 'Enabling a module allows declared operations across that module. Some older packages retain individual resource access; turn it off from the corresponding module’s more menu.'}</p>
+        <p>{zh ? '关闭开关会停用该模块的授权，重新开启后可在整个模块内使用能力包声明的功能。旧能力包会保留原有授权范围，直到你主动更改开关。' : 'Turning off the switch disables access to this module. Turning it back on allows declared operations across the module. Older packages keep their existing access scope until you change the switch.'}</p>
       </details>
     </div>
     {error && <p role="alert">{error} <button className="quiet-button" onClick={() => setRevision(n => n + 1)}>{zh ? '重新加载' : 'Reload'}</button></p>}
@@ -139,12 +138,7 @@ export function AccessSettings({ language, installed }: { language: Language; in
                 const { Icon, [language]: label } = modules[module]
                 return <div key={module} className="module-row">
                   <span className="module-name"><Icon aria-hidden="true" />{label}</span>
-                  <div className="module-actions">
-                    {enabled === null && open === id && <LibraryMenu label={name + ' · ' + label + ' · ' + (zh ? '更多授权操作' : 'More access actions')} icon={<DotsHorizontalIcon />}>
-                      <button role="menuitem" disabled={busy || !!error} onClick={() => void change(cap, module, false)}>{zh ? '关闭原授权' : 'Turn off existing access'}</button>
-                    </LibraryMenu>}
-                    <button className="pet-switch" role="switch" aria-checked={enabled === true} aria-label={name + ' · ' + label} disabled={busy || !!error} onClick={() => void change(cap, module, enabled !== true)}><span className="pet-switch-track" aria-hidden="true" /></button>
-                  </div>
+                  <button className="pet-switch" role="switch" aria-checked={enabled} aria-label={name + ' · ' + label} disabled={busy || !!error} onClick={() => void change(cap, module, !enabled)}><span className="pet-switch-track" aria-hidden="true" /></button>
                 </div>
               })}</section>
             })}{!filtered.length && <p>{zh ? '没有匹配的模块' : 'No matching modules'}</p>}</div>}

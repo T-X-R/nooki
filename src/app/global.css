@@ -614,8 +614,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .module-row + .module-row { border-top: 1px solid var(--line); }
 .module-name { display: flex; align-items: center; gap: 10px; margin-inline-end: auto; font-size: 12px; }
 .module-name > svg { flex-shrink: 0; color: var(--ink-muted); }
-.module-actions { display: flex; align-items: center; gap: 10px; flex: none; }
-.module-actions .icon-button { width: 28px; height: 28px; color: var(--ink-muted); }
 .module-row .pet-switch { width: auto; flex: none; }
 .module-rows h3 { color: var(--ink-muted); font-size: 12px; margin-block: 12px 4px; }
 .module-body input[type=search] { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }

@@ -22,7 +22,7 @@ impl CapabilityPermission {
 #[serde(rename_all = "camelCase")]
 pub struct ModuleAccess {
   module: WorkspaceModule,
-  enabled: Option<bool>,
+  enabled: bool,
 }
 
 impl CapabilityRegistry {
@@ -38,11 +38,8 @@ impl CapabilityRegistry {
       let modules: std::collections::BTreeSet<_> = item.manifest.permissions.iter().filter_map(|p| p.workspace_module()).collect();
       let id = &item.manifest.id;
       let choices = modules.into_iter().map(|module| {
-        // Create/publish-only modules already have their entire declared scope at installation.
-        use CapabilityPermission::*;
-        let has_selected_scope = item.manifest.permissions.iter().any(|p| p.workspace_module() == Some(module)
-          && matches!(p, BoardRead | BoardUpdate | BoardAttachDelivery | BoardRequestDelegation | DocumentsReadSelected | ArtifactsReadSelected));
-        let enabled = self.module_setting(id, module).or_else(|| (!has_selected_scope).then_some(true));
+        // Existing selected-resource access is enabled without granting whole-module scope.
+        let enabled = self.module_setting(id, module) != Some(false);
         ModuleAccess { module, enabled }
       }).collect();
       (id.clone(), choices)

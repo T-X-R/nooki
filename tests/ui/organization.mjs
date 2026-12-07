@@ -20,7 +20,7 @@ try {
     };
     const persist = () => localStorage.setItem('qa-organization', JSON.stringify(data));
     window.qa = { data, failDelete: '', loseDeleteResponse: '', failArchive: false, failList: false, deleted: [], pages: [], updateChecks: 0, updateInstalls: [], updateAvailable: true };
-    const modules = { 'example.reader': [{ module: 'board', enabled: false }, { module: 'library', enabled: null }] };
+    const modules = { 'example.reader': [{ module: 'board', enabled: false }, { module: 'library', enabled: true }] };
     let callbackId = 0;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => ++callbackId, unregisterCallback: () => {}, invoke: async (command, args = {}) => {
@@ -149,16 +149,17 @@ try {
   await page.getByRole('button', { name: '测试 Claude Code' }).waitFor();
   assert.equal(await page.evaluate(() => window.qa.agent), 'claude');
   await page.getByRole('button', { name: '授权管理', exact: true }).click();
-  const pkg = page.getByRole('button', { name: /Reader.*个模块/ });
+  const pkg = page.getByRole('button', { name: /Reader.*已开通/ });
   await pkg.click();
   const library = page.getByRole('switch', { name: 'Reader · 资料库' });
-  await library.click();
-  await pkg.getByText('已开通 1 / 2 个模块').waitFor();
-  await pkg.click();
-  await pkg.click();
   assert.equal(await library.getAttribute('aria-checked'), 'true');
   await library.click();
-  await pkg.getByText('已开通 0 / 2 个模块').waitFor();
+  await pkg.getByText('0 / 2 已开通').waitFor();
+  await pkg.click();
+  await pkg.click();
+  assert.equal(await library.getAttribute('aria-checked'), 'false');
+  await library.click();
+  await pkg.getByText('1 / 2 已开通').waitFor();
   await page.getByRole('button', { name: '应用更新', exact: true }).click();
   const updateSection = page.locator('.settings-page');
   await updateSection.getByText('Update test notes').waitFor();
