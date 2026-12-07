@@ -49,7 +49,7 @@ try {
   await page.locator('.authoring-action').getByRole('alert').filter({ hasText: 'Clipboard unavailable' }).waitFor()
   assert.equal(await page.getByRole('button', { name: '复制开发指令' }).isEnabled(), true)
   await page.goto(base)
-  await page.getByRole('button', { name: '我的能力包', exact: true }).click()
+  await page.getByRole('button', { name: '灵感', exact: true }).click()
   await page.getByRole('button', { name: '制作能力包' }).click()
   const authoring = page.getByRole('dialog', { name: '制作能力包' })
   await authoring.waitFor()

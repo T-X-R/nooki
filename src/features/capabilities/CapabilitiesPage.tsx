@@ -89,7 +89,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
   return (
     <div className="content-column capabilities-page">
       <div className="page-header-row">
-        <h1 className="page-section-title">{t('capabilities')}</h1>
+        <h1 className="page-section-title">{t('myCapabilities')}</h1>
         <div className="intro-actions">
           <button className="quiet-button" onClick={() => setIntegrationOpen(true)}><CodeIcon />{t('developerCenter')}</button>
           {catalog.length > 0 && importButton}

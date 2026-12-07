@@ -31,7 +31,7 @@ try {
   await page.getByRole('heading', { name: '任务板', exact: true }).waitFor()
   // Background native WebViews can suspend animation frames while accepting AX input.
   await page.evaluate(() => { window.qaPauseFrames = true })
-  await page.getByRole('button', { name: '我的能力包', exact: true }).evaluate(button => button.click())
+  await page.getByRole('button', { name: '灵感', exact: true }).evaluate(button => button.click())
   await page.getByRole('heading', { name: '我的能力包', exact: true }).waitFor({ timeout: 3000 })
   assert.equal(await page.getByRole('heading', { name: '任务板', exact: true }).count(), 0)
   await page.getByRole('heading', { name: '导入第一个能力包' }).waitFor()
