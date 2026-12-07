@@ -4,6 +4,8 @@ import type { ArtifactGrant, BoardGrant, DocumentGrant } from '../../../packages
 import type { InstalledCapability } from '../../platform/capability-host.ts'
 import { ArchiveIcon, ChatBubbleIcon, ChevronRightIcon, DashboardIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import { capabilityCopy, CapabilityIcon } from '../capabilities/capability-presentation.tsx'
+import { CapabilitySearch } from '../capabilities/CapabilitySearch.tsx'
+import { matchesCapabilitySearch } from '../capabilities/capability-search.ts'
 import '../library/library-selection.css'
 
 const resources = {
@@ -84,6 +86,7 @@ export function AccessSettings({ language, installed }: { language: Language; in
   const [choices, setChoices] = useState<Choices | null>(null)
   const [open, setOpen] = useState('')
   const [query, setQuery] = useState('')
+  const [packageQuery, setPackageQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -104,6 +107,7 @@ export function AccessSettings({ language, installed }: { language: Language; in
     } catch (reason) { setError(String(reason)) }
     finally { setBusy(false) }
   }
+  const matchingPackages = installed.filter(cap => matchesCapabilitySearch(cap, packageQuery))
   return <div className="module-access">
     <div className="module-intro">
       <p>{zh ? '管理能力包可使用的工作区模块。' : 'Manage the workspace modules each package can use.'}</p>
@@ -112,10 +116,12 @@ export function AccessSettings({ language, installed }: { language: Language; in
         <p>{zh ? '关闭开关会停用该模块的授权，重新开启后可在整个模块内使用能力包声明的功能。旧能力包会保留原有授权范围，直到你主动更改开关。' : 'Turning off the switch disables access to this module. Turning it back on allows declared operations across the module. Older packages keep their existing access scope until you change the switch.'}</p>
       </details>
     </div>
+    {installed.length > 0 && <CapabilitySearch language={language} value={packageQuery} onChange={setPackageQuery} />}
     {error && <p role="alert">{error} <button className="quiet-button" onClick={() => setRevision(n => n + 1)}>{zh ? '重新加载' : 'Reload'}</button></p>}
     {!choices && !error && <p role="status">{zh ? '正在读取…' : 'Loading…'}</p>}
     {choices && !installed.length && <p>{zh ? '还没有安装能力包。' : 'No packages installed.'}</p>}
-    {choices && installed.length > 0 && <div className="module-list">{installed.map(cap => {
+    {choices && installed.length > 0 && !matchingPackages.length && <p role="status">{zh ? '没有找到匹配的能力包' : 'No matching capabilities found'}</p>}
+    {choices && matchingPackages.length > 0 && <div className="module-list">{matchingPackages.map(cap => {
       const id = cap.manifest.id
       const name = capabilityCopy(cap, language).name
       const rows = choices[id] ?? []

@@ -11,6 +11,8 @@ import { CapabilityIcon, capabilityCopy } from './capability-presentation.tsx'
 import { DeveloperCenterModal } from './DeveloperCenterModal.tsx'
 import { CapabilityIconDialog } from './CapabilityIconDialog.tsx'
 import { PackageImportModal } from './PackageImportModal.tsx'
+import { CapabilitySearch } from './CapabilitySearch.tsx'
+import { matchesCapabilitySearch } from './capability-search.ts'
 
 type CapabilityFilter = 'all' | 'enabled' | 'disabled'
 
@@ -24,11 +26,13 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
   const [rollbackError, setRollbackError] = useState('')
   const [iconTarget, setIconTarget] = useState<InstalledCapability | null>(null)
   const [filter, setFilter] = useState<CapabilityFilter>('all')
+  const [query, setQuery] = useState('')
   const available = listAvailableCapabilities()
   const installedById = new Map(installed.map((capability) => [capability.manifest.id, capability]))
   const zh = language === 'zh'
   const catalog = [...installed, ...available.filter(item => !installedById.has(item.manifest.id))]
-  const filteredCapabilities = catalog.filter(item => filter === 'all' || installedById.get(item.manifest.id)?.enabled === (filter === 'enabled'))
+  const filteredCapabilities = catalog.filter(item => matchesCapabilitySearch(item, query)
+    && (filter === 'all' || installedById.get(item.manifest.id)?.enabled === (filter === 'enabled')))
   const filterOptions = [{ id: 'all', name: zh ? '全部状态' : 'All statuses' }, { id: 'enabled', name: t('enabled') }, { id: 'disabled', name: t('disabled') }]
   const importButton = <button className="primary-button" onClick={() => setImportOpen(true)}><PlusIcon />{t('importCapability')}</button>
 
@@ -95,7 +99,10 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
         {importButton}
       </section> : <section className="capability-catalog">
         <header><h2>{catalog.length === installed.length ? (zh ? '我的能力包' : 'My capabilities') : t('availableCapabilities')} <small>{catalog.length}</small></h2>
-          <DestinationSelect label={t('filterCapabilities')} value={filter} options={filterOptions} disabled={false} onChange={value => setFilter(value as CapabilityFilter)} />
+          <div className="capability-catalog-controls">
+            <CapabilitySearch language={language} value={query} onChange={setQuery} />
+            <DestinationSelect label={t('filterCapabilities')} value={filter} options={filterOptions} disabled={false} onChange={value => setFilter(value as CapabilityFilter)} />
+          </div>
         </header>
         <div className="capability-cards">{filteredCapabilities.map(capability => {
           const id = capability.manifest.id
@@ -118,7 +125,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
             </footer>
           </article>
         })}</div>
-        {!filteredCapabilities.length && <div className="capability-filter-empty"><span>{t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => setFilter('all')}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
+        {!filteredCapabilities.length && <div className="capability-filter-empty" role="status"><span>{query.trim() ? (zh ? '没有找到匹配的能力包' : 'No matching capabilities found') : t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => { setQuery(''); setFilter('all') }}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
       </section>}
 
       {iconTarget && <CapabilityIconDialog capability={iconTarget} onClose={() => setIconTarget(null)} />}
