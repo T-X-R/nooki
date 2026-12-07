@@ -21,7 +21,7 @@ try {
   await first.click()
   assert.equal(await page.evaluate(() => window.qa.opened), 'example.1')
   assert.equal(await first.getAttribute('aria-current'), 'page')
-  assert.equal(await rail.getByRole('button', { name: '探索灵感', exact: true }).getAttribute('aria-current'), null)
+  assert.equal(await rail.getByRole('button', { name: '我的能力包', exact: true }).getAttribute('aria-current'), null)
   await toggle.click()
   assert.equal(await apps.isVisible(), false)
   await page.reload()

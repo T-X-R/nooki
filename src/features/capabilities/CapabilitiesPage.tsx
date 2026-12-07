@@ -1,10 +1,9 @@
 import { AnimatePresence } from 'motion/react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRightIcon, CodeIcon, CubeIcon, DotsHorizontalIcon, PlusIcon } from '@radix-ui/react-icons'
 import type { InstalledCapability } from '../../platform/capability-host.ts'
 import { getCapabilityLoadError, inspectCapabilityRollback, type CapabilityRollbackReview, installCapabilityPackage, listAvailableCapabilities, rollbackCapabilityPackage, setCapabilityPackageEnabled, uninstallCapabilityPackage } from '../../platform/capability-runtime.ts'
-import { DestinationSelect } from '../../shared/DestinationSelect.tsx'
 import { LibraryMenu } from '../library/LibraryMenu.tsx'
 import { useWorkbench } from '../../platform/preferences.ts'
 import { CapabilityIcon, capabilityCopy } from './capability-presentation.tsx'
@@ -27,13 +26,18 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
   const [iconTarget, setIconTarget] = useState<InstalledCapability | null>(null)
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const [query, setQuery] = useState('')
+  const tabsId = useId()
   const available = listAvailableCapabilities()
   const installedById = new Map(installed.map((capability) => [capability.manifest.id, capability]))
   const zh = language === 'zh'
   const catalog = [...installed, ...available.filter(item => !installedById.has(item.manifest.id))]
   const filteredCapabilities = catalog.filter(item => matchesCapabilitySearch(item, query)
     && (filter === 'all' || installedById.get(item.manifest.id)?.enabled === (filter === 'enabled')))
-  const filterOptions = [{ id: 'all', name: zh ? '全部状态' : 'All statuses' }, { id: 'enabled', name: t('enabled') }, { id: 'disabled', name: t('disabled') }]
+  const filterOptions: { id: CapabilityFilter; name: string; count: number }[] = [
+    { id: 'all', name: t('all'), count: catalog.length },
+    { id: 'enabled', name: t('enableCapability'), count: installed.filter(item => item.enabled).length },
+    { id: 'disabled', name: t('disableCapability'), count: installed.filter(item => !item.enabled).length },
+  ]
   const importButton = <button className="primary-button" onClick={() => setImportOpen(true)}><PlusIcon />{t('importCapability')}</button>
 
   const install = async (id: string) => {
@@ -98,12 +102,23 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
         <p>{zh ? '选择本地能力包，安装后就可以从这里打开。' : 'Choose a local package, then open it here once installed.'}</p>
         {importButton}
       </section> : <section className="capability-catalog">
-        <header><h2>{catalog.length === installed.length ? (zh ? '我的能力包' : 'My capabilities') : t('availableCapabilities')} <small>{catalog.length}</small></h2>
-          <div className="capability-catalog-controls">
-            <CapabilitySearch language={language} value={query} onChange={setQuery} />
-            <DestinationSelect label={t('filterCapabilities')} value={filter} options={filterOptions} disabled={false} onChange={value => setFilter(value as CapabilityFilter)} />
+        <header>
+          <div className="capability-status-tabs" role="tablist" aria-label={t('filterCapabilities')} onKeyDown={event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+            event.preventDefault()
+            const index = filterOptions.findIndex(option => option.id === filter)
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? filterOptions.length - 1
+              : (index + (event.key === 'ArrowRight' ? 1 : filterOptions.length - 1)) % filterOptions.length
+            setFilter(filterOptions[next].id)
+            event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[next]?.focus()
+          }}>
+            {filterOptions.map(option => <button key={option.id} type="button" role="tab" id={`${tabsId}-${option.id}`} aria-selected={filter === option.id} aria-controls={`${tabsId}-results`} tabIndex={filter === option.id ? 0 : -1} onClick={() => setFilter(option.id)}>
+              {option.name} <span>{option.count}</span>
+            </button>)}
           </div>
+          <CapabilitySearch language={language} value={query} onChange={setQuery} />
         </header>
+        <div id={`${tabsId}-results`} role="tabpanel" aria-labelledby={`${tabsId}-${filter}`}>
         <div className="capability-cards">{filteredCapabilities.map(capability => {
           const id = capability.manifest.id
           const current = installedById.get(id)
@@ -126,6 +141,7 @@ export function CapabilitiesPage({ installed, onRefresh, onOpenCapability, onNot
           </article>
         })}</div>
         {!filteredCapabilities.length && <div className="capability-filter-empty" role="status"><span>{query.trim() ? (zh ? '没有找到匹配的能力包' : 'No matching capabilities found') : t('noFilteredCapabilities')}</span><button className="text-button" onClick={() => { setQuery(''); setFilter('all') }}>{t('showAllCapabilities')}<ArrowRightIcon /></button></div>}
+        </div>
       </section>}
 
       {iconTarget && <CapabilityIconDialog capability={iconTarget} onClose={() => setIconTarget(null)} />}
